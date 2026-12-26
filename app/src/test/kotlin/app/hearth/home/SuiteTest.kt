@@ -490,9 +490,9 @@ class SuiteTest {
 
     /** Android's start screen has the background of the theme chosen in Hearth. */
     @Test fun startScreenFollowsTheTheme() {
-        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
         fun bg(mode: ThemeMode): Int {
-            val a = android.view.ContextThemeWrapper(app, app.hearth.home.ui.startTheme(mode)).obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenBackground))
+            val a = android.view.ContextThemeWrapper(context, app.hearth.home.ui.startTheme(mode)).obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenBackground))
             return a.getColor(0, 0).also { a.recycle() }
         }
         assertEquals(0xFF140B08.toInt(), bg(ThemeMode.DARK))
