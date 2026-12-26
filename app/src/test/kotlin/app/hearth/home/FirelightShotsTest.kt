@@ -1116,6 +1116,9 @@ abstract class FirelightShotsTest {
     @Test fun realSlider() = real("real_slider", library()) { vm -> vm.dialog = Dlg.Slider("Background blur", 0, 30, 12, "") {} }
     @Test fun realText() = real("real_text", library()) { vm -> vm.dialog = Dlg.Text("Name of the game", "EarthBound") {} }
     @Test fun realAddPlatform() = real("real_add_platform", library()) { vm -> vm.dialog = Dlg.AddSystem }
+    @Test fun realDownloadUpdate() = real("real_download_update", library()) { vm -> vm.busy = "Downloading and verifying"; vm.download = AppViewModel.Download("Version 0.3.1 is available", "Downloading from GitHub", 0.52f) }
+    @Test fun realDownloadUnknown() = real("real_download_unknown", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading") }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneDownload() = real("real_phone_download", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
     @Test fun realMessage() = real("real_message", library()) { vm -> vm.busy = "Finding artwork 48 of 112"; vm.stoppable = true }
     /** Android's "Remove animations" stops Hearth's too, and gives them back. */
     @Test fun androidStopsTheAnimations() = real("real_still", library { it.copy(animations = true) }, then = { vm, settle ->

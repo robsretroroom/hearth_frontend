@@ -140,6 +140,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busyState = v
             if (v == null && old != null) noteFinished(old)
         }
+    /** An app that is being downloaded: Hearth's own update or an emulator. [progress] is 0 to 1, or null while its size is not known. */
+    data class Download(val name: String, val sub: String, val progress: Float? = null)
+    /** Set together with [busy], and drawn in place of its line. */
+    var download by mutableStateOf<Download?>(null)
     /** The last few finished jobs: title and the time they ended. */
     var finished by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private fun noteFinished(line: String) {
@@ -1851,9 +1855,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         dialog = null
         viewModelScope.launch {
+            download = Download(emu.name, "Downloading")
             busy = "Downloading " + emu.name
-            val res = withContext(Dispatchers.IO) { runCatching { Installer.download(ctx, rel, asset, emu) } }
+            val res = withContext(Dispatchers.IO) { runCatching { Installer.download(ctx, rel, asset, emu) { download = download?.copy(progress = it) } } }
             busy = null
+            download = null
             res.onSuccess { Updater.install(ctx, it) }.onFailure { dialog = Dlg.Info("Could not install " + emu.name, it.message ?: "Something went wrong", bad = true) }
         }
     }
@@ -2075,9 +2081,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun installUpdate() {
         val u = update ?: return
         viewModelScope.launch {
+            download = Download("Version " + u.version + " is available", "Downloading from GitHub")
             busy = "Downloading and verifying"
-            val r = withContext(Dispatchers.IO) { runCatching { Updater.download(ctx, u) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.download(ctx, u) { download = download?.copy(progress = it) } } }
             busy = null
+            download = null
             r.onSuccess { Updater.install(ctx, it) }.onFailure { fail(it.message ?: "Update failed") }
         }
     }

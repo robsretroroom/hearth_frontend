@@ -12,6 +12,8 @@ import app.hearth.home.ui.firelight.FireStarting
 import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireMessage
 import app.hearth.home.ui.firelight.FireLoadingLine
+import app.hearth.home.ui.firelight.FireDownloading
+import app.hearth.home.ui.firelight.FireEmberDot
 import app.hearth.home.ui.firelight.FireBackdrop
 import app.hearth.home.ui.firelight.FireApp
 import androidx.activity.compose.BackHandler
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -38,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.width
@@ -299,7 +304,30 @@ private fun Overlays(vm: AppViewModel) {
     AnimatedVisibility(launching != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         FireStarting(FireApp.Hearth, launching ?: "", p.fire)
     }
-    AnimatedVisibility(busy != null && launching == null, enter = fadeIn(), exit = fadeOut()) {
+    // a download is drawn like in every app, on a solid panel and without the line under the header. While it fades out it shows what it last was
+    val download = vm.download
+    val lastDownload = remember { arrayOfNulls<AppViewModel.Download>(1) }
+    if (download != null) lastDownload[0] = download
+    AnimatedVisibility(download != null && launching == null, enter = fadeIn(), exit = fadeOut()) {
+        lastDownload[0]?.let { dl ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Row(
+                    Modifier.padding(top = LocalTopInset.current + 6.dp).padding(horizontal = 16.dp).widthIn(max = 400.dp).fillMaxWidth()
+                        .fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    FireEmberDot(true, p.fire)
+                    FireDownloading(dl.progress, p.fire, false, Modifier.weight(1f), LocalAnim.current) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Label(dl.name, size = 15, weight = FontWeight.SemiBold)
+                            SubLabel(dl.sub, size = 13)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    AnimatedVisibility(busy != null && download == null && launching == null, enter = fadeIn(), exit = fadeOut()) {
         // the loading line under the header, and what is going on (with Stop) on a solid pill
         val m = busy?.let { Regex("(\\d+) of (\\d+)").find(it) }
         val part = m?.let { (it.groupValues[1].toFloatOrNull() ?: 0f) / (it.groupValues[2].toFloatOrNull() ?: 1f).coerceAtLeast(1f) }

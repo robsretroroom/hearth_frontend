@@ -63,14 +63,18 @@ object Net {
         }
     }
 
-    /** Downloads to [dest] and returns the SHA-256 of what was written. */
-    fun download(url: String, dest: File, headers: Map<String, String> = emptyMap()): String {
+    /** Downloads to [dest] and returns the SHA-256 of what was written. [progress] hears how far it is, 0 to 1, at each new percent; null when the size is not known. */
+    fun download(url: String, dest: File, headers: Map<String, String> = emptyMap(), progress: (Float?) -> Unit = {}): String {
         testAnswer?.let { dest.parentFile?.mkdirs(); dest.writeBytes(it(url)); return "" }
         val c = open(url, headers)
         try {
             if (c.responseCode !in 200..299) throw IOException("HTTP " + c.responseCode)
             val md = MessageDigest.getInstance("SHA-256")
             dest.parentFile?.mkdirs()
+            val all = c.contentLengthLong
+            var done = 0L
+            var told = 0L
+            progress(if (all > 0) 0f else null)
             c.inputStream.use { input ->
                 dest.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -79,6 +83,8 @@ object Net {
                         if (n < 0) break
                         md.update(buf, 0, n)
                         out.write(buf, 0, n)
+                        done += n
+                        if (all > 0 && done * 100 / all != told) { told = done * 100 / all; progress((done.toFloat() / all).coerceAtMost(1f)) }
                     }
                 }
             }

@@ -73,10 +73,10 @@ object Installer {
     }
 
     /** Downloads one asset to the cache folder and checks that it is the emulator it should be. Returns the file. */
-    fun download(ctx: Context, rel: EmuRelease, asset: ReleaseAsset, emu: EmulatorDef): File {
+    fun download(ctx: Context, rel: EmuRelease, asset: ReleaseAsset, emu: EmulatorDef, progress: (Float?) -> Unit = {}): File {
         if (!asset.url.startsWith("https://github.com/${rel.repo}/releases/download/")) throw IOException("Not a release file of ${rel.repo}")
         val dest = File(ctx.cacheDir, "emulator.apk")
-        Net.download(asset.url, dest)
+        Net.download(asset.url, dest, progress = progress)
         val pkg = ctx.packageManager.getPackageArchiveInfo(dest.path, 0)?.packageName
         if (pkg == null) { dest.delete(); throw IOException("The download is not a valid app") }
         if (emu.packages.isNotEmpty() && emu.packages.none { pkg.startsWith(it) }) {

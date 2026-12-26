@@ -78,12 +78,12 @@ object Updater {
     }
 
     /** Downloads the APK and compares it with the published checksum. Throws when they differ or no checksum exists. */
-    fun download(ctx: Context, info: UpdateInfo): File {
+    fun download(ctx: Context, info: UpdateInfo, progress: (Float?) -> Unit = {}): File {
         val apk = info.apkUrl ?: throw IOException("The release has no APK")
         val sha = info.shaUrl ?: throw IOException("The release has no .sha256 file, so the download cannot be verified")
         val expected = Regex("[0-9a-fA-F]{64}").find(Net.get(sha))?.value?.lowercase() ?: throw IOException("The checksum file is not valid")
         val dest = File(ctx.cacheDir, "update.apk")
-        val actual = Net.download(apk, dest)
+        val actual = Net.download(apk, dest, progress = progress)
         if (actual != expected) {
             dest.delete()
             throw IOException("Checksum mismatch. The download was discarded.")

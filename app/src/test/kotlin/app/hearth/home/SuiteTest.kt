@@ -488,6 +488,34 @@ class SuiteTest {
         assertNull(other.options); assertNull(other.intent.identifier)
     }
 
+    /** A download tells how far it is, and says nothing about it when the server names no size. */
+    @Test fun downloadsTellHowFarTheyAre() {
+        val body = ByteArray(300_000) { it.toByte() }
+        fun fetch(length: Boolean): List<Float?> {
+            val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+            val answer = kotlin.concurrent.thread {
+                server.accept().use { s ->
+                    val r = s.getInputStream().bufferedReader()
+                    while (!r.readLine().isNullOrEmpty()) { /* the request's lines */ }
+                    val o = s.getOutputStream()
+                    o.write(("HTTP/1.1 200 OK\r\n" + (if (length) "Content-Length: " + body.size + "\r\n" else "") + "Connection: close\r\n\r\n").toByteArray())
+                    o.write(body); o.flush()
+                }
+            }
+            val heard = mutableListOf<Float?>()
+            val dest = File.createTempFile("download", ".bin")
+            Net.testAnswer = null
+            Net.download("http://127.0.0.1:" + server.localPort + "/a.apk", dest) { heard += it }
+            answer.join(5000); server.close()
+            assertTrue("the whole file arrived", dest.readBytes().contentEquals(body)); dest.delete()
+            return heard
+        }
+        val known = fetch(true)
+        assertEquals(0f, known.first()); assertEquals(1f, known.last())
+        assertTrue("it only grows", known.filterNotNull().zipWithNext().all { (a, b) -> b > a })
+        assertEquals("no size, no number", listOf<Float?>(null), fetch(false))
+    }
+
     /** Android's start screen has the background of the theme chosen in Hearth. */
     @Test fun startScreenFollowsTheTheme() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
