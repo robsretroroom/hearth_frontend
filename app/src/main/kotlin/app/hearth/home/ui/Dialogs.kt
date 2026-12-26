@@ -283,7 +283,7 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
         }
         if (!isApp) SettingRow("Launch method", "Now: " + vm.methodOf(g).label + ". Change it if the game does not start") { vm.dialog = Dlg.LaunchMethod(g, g.systemId) }
         if (!isApp && d.settings.perGameEmulator) {
-            SettingRow("Emulator", if (m?.emulatorId == null) "Platform default" else null, emu?.name) { vm.dialog = Dlg.Emulator(g.systemId, g.id) }
+            SettingRow("Emulator", if (m?.emulatorId != null) null else if (vm.makerOf(g) != null) "The app that made it" else "Platform default", emu?.name) { vm.dialog = Dlg.Emulator(g.systemId, g.id) }
         }
         if (emu != null && (emu.kind == LaunchKind.LEARNED || emu.kind == LaunchKind.SHORTCUT)) {
             SettingRow("Pin a launch shortcut", if (m?.learned != null) "Already saved" else "Opens the emulator so you can pin one for this game") { vm.teachShortcut(g) }
@@ -476,7 +476,7 @@ private fun EmulatorDialog(vm: AppViewModel, e: Dlg.Emulator) {
     }
     DTitle(if (e.gameId != null) "Emulator for this game" else "Emulator for this platform")
     LazyColumn(Modifier.heightIn(max = dlgMax(340.dp))) {
-        if (e.gameId != null) item { SettingRow("Use the platform's emulator", null, if (current == null) "Selected" else null, Modifier.focusRequester(fr)) { pick(null) } }
+        if (e.gameId != null) item { SettingRow(if (vm.gameById(e.gameId)?.let { vm.makerOf(it) } != null) "Use the app that made it" else "Use the platform's emulator", null, if (current == null) "Selected" else null, Modifier.focusRequester(fr)) { pick(null) } }
         items(rec, key = { it.id }) { emu -> EmuRow(vm, emu, current) { pick(emu.id) } }
         if (rest.isNotEmpty()) item { SectionTitle("Other emulators") }
         items(rest, key = { "r" + it.id }) { emu -> EmuRow(vm, emu, current) { pick(emu.id) } }

@@ -69,6 +69,8 @@ data class GameEntry(
     val discs: Int = 1,
     /** Free value for virtual systems, for example a Steam app id. */
     val extra: String? = null,
+    /** The package of the app that wrote this file and knows the game (Skewer's .nutshell files). */
+    val madeBy: String? = null,
 )
 
 @Serializable

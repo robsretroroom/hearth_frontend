@@ -926,10 +926,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun allEmulators(): List<EmulatorDef> = Catalog.all(data.value)
 
+    /** The app that wrote the game's file, when Hearth knows it. Only that app has the game built. */
+    fun makerOf(g: GameEntry): EmulatorDef? = g.madeBy?.let { pkg -> allEmulators().find { pkg in it.packages } }
+
+    /** The emulator picked for this game, else the app that wrote its file, else the platform's. */
     fun emulatorFor(g: GameEntry): EmulatorDef? {
         val d = data.value
         val sys = d.systems.find { it.id == g.systemId } ?: return null
-        val id = d.meta[g.id]?.emulatorId ?: sys.emulatorId
+        val id = d.meta[g.id]?.emulatorId ?: makerOf(g)?.id ?: sys.emulatorId
         return allEmulators().find { it.id == id }
     }
 

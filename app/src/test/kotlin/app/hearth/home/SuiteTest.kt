@@ -521,6 +521,21 @@ class SuiteTest {
             found.map { File(it.path).name },
         )
         assertTrue("the title has no bracket", found.any { it.title == "Pokemon Legends Z-A" })
+        assertEquals("who wrote it", listOf(null, null, null, null, "app.hearth.skewer", "app.hearth.skewer", null), found.map { it.madeBy })
+    }
+
+    /** A .nutshell file starts in the app that wrote it, whatever the platform uses. An emulator picked for the game itself comes first. */
+    @Test fun nutshellStartsInTheAppThatWroteIt() {
+        val dir = File(tmp.root, "switch").path
+        fun game(id: String, by: String?) = GameEntry(id, "switch", id, "$dir/$id.nutshell", madeBy = by)
+        val skewer = game("a", "app.hearth.skewer"); val peanuts = game("b", "dev.nxnative.android.peanuts"); val unknown = game("c", "some.other.app"); val plain = game("d", null); val picked = game("e", "app.hearth.skewer")
+        val vm = hearth(AppData(
+            settings = library(File(dir)).settings.copy(romRoot = ""),
+            systems = listOf(SystemCfg("switch", "Nintendo Switch", dir, listOf("nup"), "peanuts", catalogId = "switch")),
+            games = mapOf("switch" to listOf(skewer, peanuts, unknown, plain, picked)),
+            meta = mapOf("e" to GameMeta(emulatorId = "peanuts")),
+        ))
+        assertEquals(listOf("skewer", "peanuts", "peanuts", "peanuts", "peanuts"), listOf(skewer, peanuts, unknown, plain, picked).map { vm.emulatorFor(it)?.id })
     }
 
     /** A download tells how far it is, and says nothing about it when the server names no size. */

@@ -55,6 +55,7 @@ object Scanner {
                 id = gameId(it.path), systemId = sys.id,
                 title = if (cleanNames) clean(stem) else stem,
                 path = it.path, discs = discCount[it.path] ?: 1,
+                madeBy = if (it.extension.equals("nutshell", true)) entryLines(it)?.first else null,
             )
         }.sortedBy { it.title.lowercase() }
     }
@@ -64,12 +65,15 @@ object Scanner {
     /** The title ID in a file's name, the last bracket of 16 hex digits. */
     private fun titleInName(f: File): Long? = titleId.findAll(f.nameWithoutExtension).lastOrNull()?.groupValues?.get(1)?.toULongOrNull(16)?.toLong()
 
-    /** The title ID of a .nutshell file: in its name, or in its second line when the file was renamed. */
-    private fun entryTitle(f: File): Long? = titleInName(f) ?: runCatching {
+    /** The two lines of a .nutshell file: the package of the app that wrote it, and the title ID. Null for a file that is something else. */
+    private fun entryLines(f: File): Pair<String, String>? = runCatching {
         if (f.length() > 512) return@runCatching null
-        val lines = f.readLines()
-        if (lines.size < 2 || !lines[0].startsWith("Peanuts Native ")) null else lines[1].trim().takeIf { it.length == 16 }?.toULongOrNull(16)?.toLong()
+        val lines = f.readLines().map { it.trim() }
+        if (lines.size < 2 || !lines[0].startsWith("Peanuts Native ")) null else lines[0].removePrefix("Peanuts Native ").trim() to lines[1]
     }.getOrNull()
+
+    /** The title ID of a .nutshell file: in its name, or in its second line when the file was renamed. */
+    private fun entryTitle(f: File): Long? = titleInName(f) ?: entryLines(f)?.second?.takeIf { it.length == 16 }?.toULongOrNull(16)?.toLong()
 
     /**
      * The title ID of a .nup, from the list of packages at its start; from its name when the file can't be read. An update's ID is the
