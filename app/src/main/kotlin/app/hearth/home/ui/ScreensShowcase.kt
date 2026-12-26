@@ -405,7 +405,8 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
         // without games, or without artwork, A presses the button on the screen; Favorites and Recent have none when they are empty
         if (g == null) { if (!special) add("A" to "Select") }
         else add("A" to (if (noArt) "Select" else if (d.settings.gamePageFirst && !upright()) "Open" else "Play"))
-        if (g != null) { add("X" to "Options"); add("Y" to (if (showFav) "~Favorite" else "Favorite")) }
+        // without artwork no game is on the screen, only the button
+        if (g != null && !noArt) { add("X" to "Options"); add("Y" to (if (showFav) "~Favorite" else "Favorite")) }
         add("B" to "Systems"); add("Start" to "Menu")
     }
 
