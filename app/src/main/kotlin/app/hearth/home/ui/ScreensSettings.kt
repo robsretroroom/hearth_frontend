@@ -237,10 +237,11 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
                         }
                     }
                 }
-                // what the focused row does, in full: the line under a setting is cut after two lines
+                // what the focused row does, in full: the line under a setting is cut after two lines. Beside a note, which is no setting, it is empty
                 if (wide) {
                     val a = about
-                    FireAboutPanel(a?.first ?: settingsCards[page].title, a?.second ?: settingsCards[page].sub, p.fire, Modifier.width(244.dp))
+                    if (a != null && a.first.isEmpty()) Box(Modifier.width(244.dp).fillMaxHeight().fireGlass(p.fire, shape))
+                    else FireAboutPanel(a?.first ?: settingsCards[page].title, a?.second ?: settingsCards[page].sub, p.fire, Modifier.width(244.dp))
                 }
             }
         }
@@ -250,7 +251,8 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
 /** A note that the controller can stop on, so a long text at the end of a page can always be scrolled into view and read. */
 @Composable
 private fun Note(text: String) {
-    FocusBox({}, Modifier.fillMaxWidth(), readOnly = true) {
+    val about = LocalAbout.current
+    FocusBox({}, Modifier.fillMaxWidth(), onFocus = { about?.invoke("", null) }, readOnly = true) {
         SubLabel(text, Modifier.padding(horizontal = 16.dp, vertical = 9.dp), 14, 6)
     }
 }
