@@ -308,7 +308,9 @@ private fun Overlays(vm: AppViewModel) {
     val download = vm.download
     val lastDownload = remember { arrayOfNulls<AppViewModel.Download>(1) }
     if (download != null) lastDownload[0] = download
-    AnimatedVisibility(download != null && launching == null, enter = fadeIn(), exit = fadeOut()) {
+    // the Activity tab of the quick menu has its own card for it, and the panel would cover the tab's title
+    val onCard = vm.qam && vm.qamTab == "activity"
+    AnimatedVisibility(download != null && !onCard && launching == null, enter = fadeIn(), exit = fadeOut()) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Row(
