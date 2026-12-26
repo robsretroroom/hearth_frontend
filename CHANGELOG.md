@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-rc14
+**Firelight:** one cream item, and downloads that show how far they are. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Only the item with the focus is cream (dark brown on Light). Main buttons like Play, Next and Save are in the accent colour and turn cream when they get the focus.
+- Hearth's own update and emulator downloads show a percentage and a bar.
+- The gaps in the logos are real holes, so what is behind them shows through.
+
 ## 0.3.0-rc13
 **Firelight:** honest hints, and the handover to Skewer. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
