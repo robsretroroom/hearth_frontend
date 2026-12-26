@@ -25,6 +25,7 @@ import app.hearth.home.ui.firelight.FireQuickRow
 import app.hearth.home.ui.firelight.FirePal
 import app.hearth.home.ui.firelight.FireMode
 import app.hearth.home.ui.firelight.FireEmberDot
+import app.hearth.home.ui.firelight.FireDownloading
 import app.hearth.home.ui.firelight.FireBarTrack
 import android.content.Context
 import android.content.Intent
@@ -848,16 +849,35 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
 
 private val countRegex = Regex("^(.*?)\\s+(\\d+) of (\\d+)$")
 
+/** A download that runs, drawn as on the panel over the screens. Only there to be read, like the other cards here. */
+@Composable
+private fun DownloadCard(d: AppViewModel.Download, onFocus: () -> Unit) {
+    val p = LocalPal.current
+    FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, onFocus = onFocus, readOnly = true) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            FireEmberDot(true, p.fire)
+            FireDownloading(d.progress, p.fire, LocalItemFocused.current, Modifier.weight(1f), LocalAnim.current) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Label(d.name, size = 14, weight = FontWeight.SemiBold)
+                    SubLabel(d.sub, size = 12)
+                }
+            }
+        }
+    }
+}
+
 private fun LazyListScope.activityTab(vm: AppViewModel, d: AppData, onItem: (String, String?) -> Unit) {
     val now = vm.busy
-    if (now != null) {
+    val download = vm.download
+    if (now != null || download != null) {
         item {
-            val m = countRegex.find(now)
-            if (m != null) {
+            val m = countRegex.find(now ?: "")
+            if (download != null) DownloadCard(download) { onItem("", null) }
+            else if (m != null) {
                 val done = m.groupValues[2].toFloatOrNull() ?: 0f
                 val all = m.groupValues[3].toFloatOrNull() ?: 1f
                 InfoCard(m.groupValues[1].trimEnd('…', '.', ' '), m.groupValues[2] + " / " + m.groupValues[3], frac = if (all > 0f) done / all else 0f, onFocus = { onItem("", null) })
-            } else InfoCard(now.trimEnd('…', '.', ' '), "Working", onFocus = { onItem("", null) })
+            } else InfoCard((now ?: "").trimEnd('…', '.', ' '), "Working", onFocus = { onItem("", null) })
         }
         if (vm.stoppable) item { QRow("Stop", "Stops the artwork search", icon = Icons.close, onFocus = { onItem("", null) }) { vm.stopFetch() } }
     } else if (vm.finished.isEmpty()) {
