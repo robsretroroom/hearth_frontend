@@ -991,8 +991,11 @@ fun SearchScreen(vm: AppViewModel) {
             Column(Modifier.fillMaxSize().padding(horizontal = pad)) {
                 Box(Modifier.fillMaxWidth().fireGlass(p.fire, RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 13.dp)) {
                     if (vm.query.isEmpty()) Label("Type a title", size = 18, color = LocalPal.current.sub)
+                    // the cursor stands after what was already typed with Hearth's own keys
+                    fun atEnd(t: String) = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
+                    var typed by remember { mutableStateOf(atEnd(vm.query)) }
                     androidx.compose.foundation.text.BasicTextField(
-                        value = vm.query, onValueChange = { vm.query = it },
+                        value = if (typed.text == vm.query) typed else atEnd(vm.query), onValueChange = { typed = it; vm.query = it.text },
                         singleLine = true,
                         textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 18.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
