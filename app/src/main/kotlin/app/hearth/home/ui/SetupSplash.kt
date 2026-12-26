@@ -3,6 +3,7 @@ package app.hearth.home.ui
 import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.FireSplashSpec
 import app.hearth.home.ui.firelight.FireSplashFrame
+import app.hearth.home.ui.firelight.fireFlame
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -57,10 +58,6 @@ private val stones = listOf(
 /** Position of [t] between [a] and [b], from 0 to 1. All times are in percent of the whole splash. */
 private fun seg(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
 
-/** The flame of the logo and the lighter heart cut into it, on the same 48 x 48 grid. */
-private const val FLAME = "M24,37c-4.4,0 -7,-2.8 -7,-6.4c0,-3 2,-5 3.7,-7c0.6,1.6 1.5,2.4 2.5,3c0,-3.2 1.6,-6.4 4,-8.6c0.4,4 4.8,6.2 4.8,12.2c0,3.8 -3,6.8 -8,6.8z"
-private const val FLAME_HEART = "M24,37c-2.2,0 -3.6,-1.4 -3.6,-3.2c0,-1.9 1.4,-3 2.2,-4.2c0.5,0.9 1.2,1.3 1.7,1.7c0.4,-1.4 1.3,-2.4 2,-3.3c0.9,2 1.3,3.2 1.3,4.8c0,2.4 -1.8,4.2 -3.6,4.2z"
-
 private const val SPLASH_MS = FireSplashSpec.TOTAL_MS
 
 /**
@@ -72,8 +69,6 @@ fun SetupSplash(vm: app.hearth.home.AppViewModel) {
     val p = LocalPal.current
     val clock = remember { Animatable(0f) }
     val paths = remember { stones.map { PathParser().parsePathString(it.d).toPath() } }
-    val flame = remember { PathParser().parsePathString(FLAME).toPath() }
-    val heart = remember { PathParser().parsePathString(FLAME_HEART).toPath() }
     LaunchedEffect(Unit) { clock.animateTo(100f, tween(SPLASH_MS, easing = LinearEasing)); vm.endSetupSplash() }
     // one sound for all of it: the stones and the flame are timed in it
     LaunchedEffect(Unit) { Sounds.play(FireSound.SplashHearth) }
@@ -97,8 +92,7 @@ fun SetupSplash(vm: app.hearth.home.AppViewModel) {
                 withTransform({ translate(0f, dy * u); scale(u, u, pivot = Offset.Zero) }) { drawPath(paths[i], p.fire.mark, alpha = a) }
             }
             if (flameAlpha > 0f) withTransform({ scale(u, u, pivot = Offset.Zero); scale(flameScale, flameScale, pivot = Offset(24f, 37f)) }) {
-                drawPath(flame, p.fire.mark, alpha = flameAlpha)
-                drawPath(heart, p.fire.markCut, alpha = flameAlpha)
+                drawPath(fireFlame, p.fire.mark, alpha = flameAlpha)
             }
         }
     }
