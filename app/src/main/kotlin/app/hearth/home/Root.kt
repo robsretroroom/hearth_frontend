@@ -53,7 +53,19 @@ object Root {
     /** Wi-Fi and Bluetooth, fixed commands only. */
     fun setWifi(on: Boolean): Boolean = run(if (on) "svc wifi enable" else "svc wifi disable", 15)?.code == 0
     fun setBluetooth(on: Boolean): Boolean = run(if (on) "svc bluetooth enable" else "svc bluetooth disable", 15)?.code == 0
+    /** The name of the connected Wi-Fi network, and the devices connected over Bluetooth that send input. Fixed commands, only read. */
+    fun wifiName(): String? = run("cmd wifi status", 10)?.let { RadioNames.wifi(it.text) }
+    fun bluetoothInputs(): List<String> = run("cat /proc/bus/input/devices", 10)?.let { RadioNames.inputs(it.text) }.orEmpty()
     fun setVolume(level: Int): Boolean = run("cmd media_session volume --stream 3 --set ${level.coerceIn(0, 100)}", 10)?.code == 0
+    /** The stick lights' colour or their switch, see [StickLights]. Only the two known settings and values of the exact form are written; null removes the colour again. */
+    fun setStickLight(key: String, value: String?): Boolean {
+        val good = when (key) { StickLights.COLOR -> value == null || StickLights.COLORS.matches(value); StickLights.ENABLED -> value != null && StickLights.PAIR.matches(value); else -> false }
+        if (!good) return false
+        // quoted: a colour starts with #, which the shell would take for a comment
+        return run(if (value == null) "settings delete system $key" else "settings put system $key '$value'", 10)?.code == 0
+    }
+    /** Which light settings and lights the device has, for the diagnostics. Only reads. */
+    fun lightNames(): String = run("settings list system | grep -iE 'joystick|led_|light'; ls /sys/class/leds", 10)?.text.orEmpty().trim().take(1500)
     fun reboot(): Boolean = run("svc power reboot || reboot", 10)?.code == 0
     fun powerOff(): Boolean = run("svc power shutdown || reboot -p", 10)?.code == 0
 

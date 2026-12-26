@@ -1,5 +1,32 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.FireSound
+import app.hearth.home.ui.firelight.fireQuickPull
+import app.hearth.home.ui.firelight.fireQuickPlace
+import app.hearth.home.ui.firelight.FireQuickGrip
+import app.hearth.home.ui.firelight.FireQuickMotion
+import app.hearth.home.ui.firelight.fireInk
+import app.hearth.home.ui.firelight.fireBarFade
+import app.hearth.home.RadioNames
+import app.hearth.home.ui.firelight.FireIcons
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import app.hearth.home.ui.firelight.hearth.LocalItemFocused
+import app.hearth.home.ui.firelight.fireGlass
+import app.hearth.home.ui.firelight.FireToggleTile
+import app.hearth.home.ui.firelight.FireSwitch
+import app.hearth.home.ui.firelight.FireQuickSpec
+import app.hearth.home.ui.firelight.FireQuickRow
+import app.hearth.home.ui.firelight.FirePal
+import app.hearth.home.ui.firelight.FireMode
+import app.hearth.home.ui.firelight.FireEmberDot
+import app.hearth.home.ui.firelight.FireDownloading
+import app.hearth.home.ui.firelight.FireBarTrack
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -156,7 +183,8 @@ private fun qamGame(vm: AppViewModel, d: AppData): GameEntry? = when (val cur = 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun QamPanel(vm: AppViewModel) {
-    if (!vm.qam) return
+    FireQuickMotion(vm.qamSlide, vm.qam, LocalAnim.current, onClosed = { vm.qamClosed() })
+    if (!vm.qamUp) return
     val d by vm.data.collectAsState()
     val p = LocalPal.current
     val compact = LocalCompact.current
@@ -173,19 +201,12 @@ fun QamPanel(vm: AppViewModel) {
     var nKey by remember { mutableStateOf<String?>(null) }
     val onItem: (String, String?) -> Unit = { kind, key -> nKind = kind; nKey = key }
     var nAccess by remember { mutableStateOf(Notifs.hasAccess(ctx)) }
-    // like a dialog: pull the controller into the panel, and keep it there
-    LaunchedEffect(Unit) {
-        for (w in longArrayOf(120, 250, 500)) {
-            delay(w)
-            if (!hasFocus && vm.dialog == null) runCatching { fr.requestFocus() }
-        }
-    }
     // When the focused row disappears (an app closed, a notification or the activity log cleared) the focus must stay in the menu
     // and not fall through to the screen below, so it is taken back as soon as it is lost.
     LaunchedEffect(Unit) {
         while (true) {
             delay(60)
-            if (!hasFocus && vm.dialog == null) runCatching { fr.requestFocus() }
+            if (vm.qamFull && !hasFocus && vm.dialog == null) runCatching { fr.requestFocus() }
         }
     }
     LaunchedEffect(tab) { if (tab == "apps") vm.loadRunning() }
@@ -196,22 +217,34 @@ fun QamPanel(vm: AppViewModel) {
             delay(1000)
         }
     }
-    // X dismisses the focused notification (the controller's X button comes through the input bus)
+    // what was selected in another tab does not count
+    LaunchedEffect(tab) { nKind = ""; nKey = null }
+    // like a dialog: pull the controller into the panel, and keep it there. Only once it stands: on its way the focus stays where it was.
+    // After the line above, so what gets the focus here still counts
+    LaunchedEffect(vm.qamFull) { if (vm.qamFull && !hasFocus && vm.dialog == null) runCatching { fr.requestFocus() } }
+    // X dismisses the focused notification, finished job or launch (the controller's X button comes through the input bus)
     val curTab by rememberUpdatedState(tab)
     val curKind by rememberUpdatedState(nKind)
     val curKey by rememberUpdatedState(nKey)
     LaunchedEffect(Unit) {
         InputBus.events.collect { pad ->
             val k = curKey
-            if (pad == Pad.X && curTab == "notifications" && (curKind == "row" || curKind == "x") && k != null) Notifs.dismiss(k)
+            if (pad == Pad.X && curTab == "notifications" && (curKind == "row" || curKind == "x") && k != null) { app.hearth.home.Sounds.play(FireSound.Back); Notifs.dismiss(k) }
+            if (pad == Pad.X && curTab == "activity" && k != null) when (curKind) {
+                "launch", "launch-x" -> vm.dismissLaunch(k)
+                "job", "job-x" -> vm.dismissJob(k)
+            }
         }
     }
     // B: first back to the tab rail, then close
     DisposableEffect(tab) {
-        vm.qamToRail = { if (!railFocused) { runCatching { reqs[tab]?.requestFocus() }; true } else false }
+        // with a finger nothing in the menu has the focus, so there is no rail to go back to: B and Android's back gesture close it
+        vm.qamToRail = { if (hasFocus && !railFocused) { runCatching { reqs[tab]?.requestFocus() }; true } else false }
         onDispose { vm.qamToRail = null; vm.qamCancel = null }
     }
     val close = { vm.qam = false }
+    val leave = { vm.leaveQam() }
+    val letGo = { open: Boolean -> vm.qam = open }
     val cur = vm.current
     val from = when (cur) {
         is Screen.Platforms -> "Systems"
@@ -236,12 +269,14 @@ fun QamPanel(vm: AppViewModel) {
     }
     val dots = mapOf("activity" to (vm.busy != null), "notifications" to (nAccess && waiting > 0))
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
+        Modifier.fillMaxSize().drawBehind { drawRect(p.fire.scrim, alpha = 1f - vm.qamSlide.away) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
     ) {
         val shape = if (compact) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
         val place = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.78f)
-        else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(410.dp, LocalScreenSize.current.width * 0.62f))
+        else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(FireQuickSpec.PANEL_WIDTH, LocalScreenSize.current.width * 0.62f) + cameraEnd()) // the glass goes on to the edge behind the camera
+        // on a card that is only there to be read A does nothing
+        val select = listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back")
         val hints = when {
             vm.qamCancel != null -> listOf("◀▶" to "Change", "A" to "Confirm", "B" to "Cancel")
             railFocused -> listOf("A" to "Open", "B" to "Close")
@@ -250,56 +285,92 @@ fun QamPanel(vm: AppViewModel) {
                 "row" -> listOf("A" to "Open", "X" to "Dismiss", "B" to "Back")
                 "x" -> listOf("A" to "Dismiss", "B" to "Back")
                 "clear" -> listOf("A" to "Clear all", "B" to "Back")
-                else -> listOf("A" to "Select", "B" to "Back")
+                else -> select
             }
-            else -> listOf("A" to "Select", "B" to "Back")
+            tab == "activity" -> when (nKind) {
+                "launch", "job" -> listOf("X" to "Dismiss", "B" to "Back")
+                "launch-x", "job-x" -> listOf("A" to "Dismiss", "B" to "Back")
+                "clear" -> listOf("A" to "Clear all", "B" to "Back")
+                else -> select
+            }
+            else -> select
         }
+        Box(place.fireQuickPlace(vm.qamSlide, compact)) {
         Column(
-            place.clip(shape).background(p.surface)
+            Modifier.fillMaxSize().clip(shape).quickPanel(p.fire, compact)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusProperties { exit = { if (vm.qamLetsGo) FocusRequester.Default else FocusRequester.Cancel } }
                 .focusRequester(fr)
                 .onFocusChanged { hasFocus = it.hasFocus }
                 .focusGroup(),
         ) {
             if (compact) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).tourTarget(vm, "qam-rail").onFocusChanged { railFocused = it.hasFocus }.focusGroup(),
+                    // the row of tabs counts as part of the edge: the menu can be pulled down by it
+                    Modifier.fillMaxWidth().fireQuickPull(vm.qamSlide, true, letGo).padding(start = 12.dp, end = 12.dp, top = FireQuickSpec.TABS_TOP, bottom = 10.dp).tourTarget(vm, "qam-rail").onFocusChanged { railFocused = it.hasFocus }.focusGroup(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     tabs.forEach { (id, _) -> RailButton(vm, id, id == tab, reqs[id]!!, dots[id] == true) }
                 }
                 QamHeader(title, sub, Modifier.padding(horizontal = 18.dp))
-                QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content"), close, nAccess, onItem)
+                QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content"), leave, nAccess, onItem)
             } else {
-                Row(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize().padding(end = cameraEnd())) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp), horizontalArrangement = Arrangement.End) { StatusBar() }
-                        QamHeader(title, sub, Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
-                        QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content"), close, nAccess, onItem)
-                        HintBar(hints)
+                        Row(Modifier.fillMaxWidth().padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 16.dp), horizontalArrangement = Arrangement.End) { StatusBar() }
+                        QamHeader(title, sub, Modifier.padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 8.dp, bottom = 8.dp))
+                        QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content"), leave, nAccess, onItem)
+                        // a tap on the B hint closes the menu, or stops changing a slider
+                        val tapBack = { app.hearth.home.Sounds.tap(FireSound.Back) { val stop = vm.qamCancel; if (stop != null) stop() else close() } }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { Box(Modifier.offset(x = 4.dp)) { HintBar(hints) } } // in line with the content
                     }
                     Column(
-                        Modifier.width(64.dp).fillMaxHeight().padding(top = 16.dp).tourTarget(vm, "qam-rail").onFocusChanged { railFocused = it.hasFocus }.focusGroup(),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.width(64.dp).fillMaxHeight().padding(top = 16.dp).onFocusChanged { railFocused = it.hasFocus }.focusGroup(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        tabs.forEach { (id, _) -> RailButton(vm, id, id == tab, reqs[id]!!, dots[id] == true) }
+                        // the buttons on their own, so the tour marks them and not the empty strip below
+                        Column(Modifier.tourTarget(vm, "qam-rail"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            tabs.forEach { (id, _) -> RailButton(vm, id, id == tab, reqs[id]!!, dots[id] == true) }
+                        }
                     }
                 }
             }
         }
+        FireQuickGrip(vm.qamSlide, compact, p.fire, letGo)
+        }
     }
 }
+
+/** The dark glass of the quick menu, as the kit's FireQuickPanel draws it: opaque enough that nothing behind it shows through its text. */
+private fun Modifier.quickPanel(f: FirePal, sheet: Boolean): Modifier = this
+    .background(when (f.mode) { FireMode.Amoled -> f.solid; FireMode.Light -> f.tint(Color(0xF7FBF4EC)); FireMode.Dark -> f.tint(Color(0xF71E0F09)) })
+    .drawBehind {
+        // the thin edge runs round the panel; only the side it slides in from, against the screen's edge, gets none
+        val w = 1.dp.toPx(); val h = w / 2; val d = (22.dp.toPx() - h) * 2
+        val edge = Path()
+        if (sheet) {
+            edge.moveTo(h, size.height)
+            edge.arcTo(Rect(h, h, h + d, h + d), 180f, 90f, false)
+            edge.arcTo(Rect(size.width - h - d, h, size.width - h, h + d), 270f, 90f, false)
+            edge.lineTo(size.width - h, size.height)
+        } else {
+            edge.moveTo(size.width, h)
+            edge.arcTo(Rect(h, h, h + d, h + d), 270f, -90f, false)
+            edge.arcTo(Rect(h, size.height - h - d, h + d, size.height - h), 180f, -90f, false)
+            edge.lineTo(size.width, size.height - h)
+        }
+        drawPath(edge, f.line, style = Stroke(w))
+    }
 
 @Composable
 private fun QamHeader(title: String, sub: String, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Label(title, size = 22, weight = FontWeight.SemiBold)
+        Label(title, size = 24, weight = FontWeight.SemiBold)
         SubLabel(sub, size = 13, maxLines = 1)
     }
 }
 
-/** A round tab button: a filled circle with a soft shadow, the accent when it is the open tab. */
+/** A round tab button: glass, tinted with the accent when it is the open tab. */
 @Composable
 private fun RailButton(vm: AppViewModel, id: String, active: Boolean, req: FocusRequester, dot: Boolean) {
     val p = LocalPal.current
@@ -309,14 +380,11 @@ private fun RailButton(vm: AppViewModel, id: String, active: Boolean, req: Focus
         FocusBox(
             { vm.qamTab = id; fm.moveFocus(if (compact) FocusDirection.Down else FocusDirection.Left) },
             Modifier.size(44.dp).focusRequester(req), CircleShape,
-            background = if (active) p.accent else p.btn, onFocus = { vm.qamTab = id },
+            background = if (active) p.accent.copy(alpha = 0.22f) else p.btn, onFocus = { if (vm.qamTab != id) app.hearth.home.Sounds.play(FireSound.Tab); vm.qamTab = id },
         ) {
-            SvgIcon(QIcons.tab[id] ?: Icons.settings, Modifier.align(Alignment.Center), 22.dp, if (active) p.onAccent else p.sub)
+            SvgIcon(QIcons.tab[id] ?: Icons.settings, Modifier.align(Alignment.Center), 20.dp, if (LocalItemFocused.current) p.fire.onFocusAccent else if (active) p.accent else p.sub, 2f)
         }
-        if (dot) Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(9.dp).clip(CircleShape)
-                .background(if (active) p.onAccent else p.accent),
-        )
+        if (dot) FireEmberDot(true, p.fire, Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp))
     }
 }
 
@@ -343,12 +411,14 @@ private fun QamContent(
         }
     }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
-        LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier.fillMaxWidth().fireBarFade(), contentPadding = PaddingValues(
+            // beside the round tabs the same room on both sides: 18 from the handle, and 18 to the buttons (8 here, 10 in their bar)
+            start = if (LocalCompact.current) 18.dp else FireQuickSpec.CONTENT_START, end = if (LocalCompact.current) 18.dp else FireQuickSpec.ROOM - 10.dp, top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 "quick" -> quickTab(vm, d, ctx)
                 "game" -> gameTab(vm, d, close)
                 "apps" -> appsTab(vm, close)
-                "activity" -> activityTab(vm, d)
+                "activity" -> activityTab(vm, d, onItem)
                 "notifications" -> notificationsTab(nAccess, ctx, close, onItem)
                 else -> shortcutsTab(vm, d, ctx, close)
             }
@@ -358,66 +428,56 @@ private fun QamContent(
 
 // ---------- shared pieces ----------
 
-/** A row card of the menu: optional icon, title with a second line, a value, a tag or a chevron. [danger] makes it a red button. */
+/** A row of the menu, the kit's FireQuickRow: an icon, the title with a second line, a value or a tag, and "›" when it opens something. */
 @Composable
 private fun QRow(
     title: String, sub: String? = null, value: String? = null, icon: List<String>? = null, chevron: Boolean = false,
-    danger: Boolean = false, tag: String? = null, onFocus: (() -> Unit)? = null, onClick: () -> Unit,
+    tag: String? = null, onFocus: (() -> Unit)? = null, /** Switches the device off: red. */ danger: Boolean = false, onClick: () -> Unit,
 ) {
-    val p = LocalPal.current
-    val fg = if (danger) Color.White else p.text
-    val faint = if (danger) Color.White.copy(alpha = 0.8f) else p.sub
-    FocusBox(
-        onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), RoundedCornerShape(14.dp),
-        background = if (danger) Color(0xFFD93B3B) else p.btn, onFocus = onFocus,
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (icon != null) SvgIcon(icon, size = 20.dp, color = fg)
-            Column(Modifier.weight(1f)) {
-                Label(title, size = 15, color = fg, weight = FontWeight.Medium)
-                if (sub != null) Label(sub, size = 12, color = faint, maxLines = 2)
+    val f = LocalPal.current.fire
+    FocusBox(onClick, Modifier.fillMaxWidth(), plain = true, onFocus = onFocus) {
+        val on = LocalItemFocused.current
+        FireQuickRow(title, f, on, icon = icon, sub = sub, animate = LocalAnim.current, danger = danger, trailing = {
+            val c = if (danger) f.onDanger.copy(alpha = 0.88f) else fireInk(on, f.onFocusSub, f.sub, LocalAnim.current)
+            Row(Modifier.widthIn(max = 170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val text = value ?: tag
+                if (text != null) Label(text, Modifier.weight(1f, fill = false), 14, c, FontWeight.Medium)
+                if (chevron) Label("\u203A", size = 18, color = c)
             }
-            if (tag != null) Box(Modifier.clip(RoundedCornerShape(50)).background(p.line).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Label(tag, size = 11, color = p.sub)
-            }
-            if (value != null) Label(value, size = 13, color = faint)
-            if (chevron) SvgIcon(QIcons.chevron, size = 16.dp, color = faint)
-        }
+        })
     }
 }
 
-/** A square letter in a colour that comes from the name. */
+/** The sound of a switch, on or off. */
+private fun switched() = app.hearth.home.Sounds.switched()
+
+/** A row with a switch at its end. */
 @Composable
-private fun Avatar(name: String, size: Dp = 34.dp) {
-    val colors = listOf(0xFF5865F2, 0xFF34A853, 0xFFE8590C, 0xFF8E5BD6, 0xFF1F8FB5, 0xFFC2417A)
-    val c = Color(colors[(name.hashCode() and 0x7fffffff) % colors.size])
-    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(c), contentAlignment = Alignment.Center) {
-        Label(name.take(1).uppercase(), size = 14, color = Color.White, weight = FontWeight.Bold)
+private fun QSwitch(title: String, on: Boolean, icon: List<String>? = null, onClick: () -> Unit) {
+    val f = LocalPal.current.fire
+    FocusBox({ onClick(); switched() }, Modifier.fillMaxWidth(), plain = true) {
+        val focused = LocalItemFocused.current
+        FireQuickRow(title, f, focused, icon = icon, animate = LocalAnim.current, trailing = { FireSwitch(on, f, onFocusFill = focused) })
     }
 }
+
 
 /** A card that is only read: a title, a value on the right, optional bar. */
 @Composable
-private fun InfoCard(title: String, value: String?, sub: String? = null, frac: Float? = null, modifier: Modifier = Modifier) {
+private fun InfoCard(title: String, value: String?, sub: String? = null, frac: Float? = null, modifier: Modifier = Modifier, onFocus: (() -> Unit)? = null) {
     val p = LocalPal.current
     // focusable although nothing happens on A, so the controller can scroll to every card and read it
-    FocusBox({}, modifier.fillMaxWidth(), RoundedCornerShape(14.dp), background = p.btn) {
+    FocusBox({}, modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, onFocus = onFocus, readOnly = true) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Label(title, Modifier.weight(1f), 15, weight = FontWeight.Medium)
-            if (value != null) Label(value, Modifier.padding(start = 8.dp), 13, p.sub)
+            Label(title, Modifier.weight(1f), 14, weight = FontWeight.SemiBold)
+            if (value != null) Label(value, Modifier.padding(start = 8.dp), 14, LocalPal.current.sub, FontWeight.SemiBold)
         }
-        if (frac != null) Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(p.line)) {
-            Box(Modifier.fillMaxWidth(frac.coerceIn(0.02f, 1f)).fillMaxHeight().background(p.accent, RoundedCornerShape(50)))
-        }
-        if (sub != null) Label(sub, size = 12, color = p.sub, maxLines = 2)
+        if (frac != null) FireBarTrack(frac, p.fire, LocalPal.current.sub.copy(alpha = 0.25f))
+        if (sub != null) Label(sub, size = 12, color = LocalPal.current.sub, maxLines = 2)
     }
     }
 }
@@ -429,20 +489,24 @@ private fun LazyListScope.quickTab(vm: AppViewModel, d: AppData, ctx: Context) {
     item { BrightnessRow(vm, ctx) }
     item { VolumeRow(vm, ctx) }
     item {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             WifiTile(vm, root, Modifier.weight(1f))
             BluetoothTile(vm, root, Modifier.weight(1f))
-            DndTile(ctx, Modifier.weight(1f))
         }
     }
     item {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DndTile(ctx, Modifier.weight(1f))
             RotationTile(ctx, Modifier.weight(1f))
-            val modes = listOf("Off white", "Dark grey", "Black", "Follow system")
-            Tile("Theme", modes.getOrElse(d.settings.theme.ordinal) { "" }, false, QIcons.theme, Modifier.weight(1f)) {
+        }
+    }
+    item {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("Theme", THEME_NAMES.getOrElse(d.settings.theme.ordinal) { "" }, true, QIcons.theme, Modifier.weight(1f)) {
                 vm.set { x -> x.copy(theme = ThemeMode.values()[(x.theme.ordinal + 1) % ThemeMode.values().size]) }
             }
             Tile("Keep awake", if (d.settings.keepAwake) "On" else "Off", d.settings.keepAwake, QIcons.eye, Modifier.weight(1f)) {
+                switched()
                 vm.set { x -> x.copy(keepAwake = !x.keepAwake) }
             }
         }
@@ -468,28 +532,22 @@ private fun BatteryCard(ctx: Context) {
     var c by remember { mutableStateOf(readCharge(ctx)) }
     LaunchedEffect(Unit) { while (true) { delay(5000); c = readCharge(ctx) } }
     val text = if (!c.charging) "On battery" else if (c.minutes in 1..600) "Charging · full in " + c.minutes + " min" else "Charging"
-    FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(14.dp), background = p.btn) {
+    FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, readOnly = true) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SvgIcon(Icons.battery, size = 20.dp)
             Label(if (c.pct >= 0) c.pct.toString() + "%" else "", size = 18, weight = FontWeight.SemiBold)
-            Label(text, Modifier.weight(1f), 13, p.sub)
+            Label(text, Modifier.weight(1f), 13, LocalPal.current.sub)
         }
     }
 }
 
 @Composable
 private fun Tile(title: String, sub: String, on: Boolean, icon: List<String>, modifier: Modifier, onClick: () -> Unit) {
-    val p = LocalPal.current
-    val fg = if (on) p.onAccent else p.text
-    FocusBox(onClick, modifier.height(104.dp), RoundedCornerShape(14.dp), background = if (on) p.accent else p.btn) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SvgIcon(icon, size = 20.dp, color = fg)
-            Label(title, size = 13, color = fg, weight = FontWeight.SemiBold, maxLines = 2)
-            Label(sub, size = 12, color = fg.copy(alpha = 0.78f), maxLines = 1)
-        }
+    FocusBox(onClick, modifier, plain = true) {
+        FireToggleTile(icon, title, sub, on, LocalPal.current.fire, LocalItemFocused.current, Modifier.fillMaxWidth(), animate = LocalAnim.current)
     }
 }
 
@@ -514,7 +572,11 @@ private fun SliderRow(vm: AppViewModel, title: String, icon: List<String>, value
             .onPreviewKeyEvent { e ->
                 if (!editing) false
                 else if (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) {
-                    if (e.type == KeyEventType.KeyDown) change((now + if (e.key == Key.DirectionRight) 5 else -5).coerceIn(0, 100))
+                    if (e.type == KeyEventType.KeyDown) {
+                        val to = (now + if (e.key == Key.DirectionRight) 5 else -5).coerceIn(0, 100)
+                        app.hearth.home.Sounds.step(to != now)
+                        change(to)
+                    }
                     true
                 } else e.key == Key.DirectionUp || e.key == Key.DirectionDown
             },
@@ -524,14 +586,15 @@ private fun SliderRow(vm: AppViewModel, title: String, icon: List<String>, value
                 if (editing) stop()
                 else { start = now; editing = true; vm.qamCancel = { change(start); stop() } }
             },
-            Modifier.fillMaxWidth().heightIn(min = 60.dp), RoundedCornerShape(14.dp), background = p.btn, contentAlignment = Alignment.CenterStart,
+            Modifier.fillMaxWidth().heightIn(min = 60.dp), RoundedCornerShape(18.dp), background = p.btn, contentAlignment = Alignment.CenterStart,
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SvgIcon(icon, size = 22.dp, color = if (editing) p.accent else p.text)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val focused = LocalItemFocused.current
+                SvgIcon(icon, size = 20.dp, color = fireInk(focused, p.fire.onFocusAccent, p.text, LocalAnim.current), stroke = 2f)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Label(title, size = 14, weight = FontWeight.Medium)
-                        Label(if (editing) "$value%  ·  A to confirm" else "$value%", size = 13, color = if (editing) p.accent else p.sub)
+                        Label(title, size = 14, weight = FontWeight.SemiBold)
+                        Label(if (editing) "$value%  ·  A to confirm" else "$value%", size = 14, color = if (editing) LocalPal.current.accent else LocalPal.current.sub, weight = FontWeight.SemiBold)
                     }
                     Row(
                         Modifier.fillMaxWidth().height(22.dp)
@@ -539,10 +602,11 @@ private fun SliderRow(vm: AppViewModel, title: String, icon: List<String>, value
                             .pointerInput(Unit) { detectHorizontalDragGestures { c, _ -> change((c.position.x / size.width * 100).toInt().coerceIn(0, 100)) } },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val r = if (editing) 10.dp else 8.dp
-                        Box(Modifier.weight(value.coerceAtLeast(1) / 100f).height(6.dp).clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp)).background(p.accent))
-                        Box(Modifier.size(r * 2).clip(CircleShape).background(p.btn).border(2.dp, p.accent, CircleShape))
-                        Box(Modifier.weight((100 - value).coerceAtLeast(1) / 100f).height(6.dp).clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(p.line))
+                        // the bar; while it is being changed it gets a handle, so it shows that left and right move it now
+                        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                            FireBarTrack(value / 100f, p.fire, LocalPal.current.sub.copy(alpha = 0.25f))
+                            if (editing) Box(Modifier.offset(x = (maxWidth - 18.dp) * (value / 100f)).size(18.dp).clip(CircleShape).background(p.accent).border(3.dp, p.fire.focusFill, CircleShape))
+                        }
                     }
                 }
             }
@@ -612,34 +676,47 @@ private fun WifiTile(vm: AppViewModel, root: Boolean, modifier: Modifier) {
             delay(1000)
         }
     }
-    val sub = if (!root) "Opens the panel" else if (!on) "Off" else if (linked) "Connected" else "On"
+    // with root the network's name. Asked for once per connection and not every second, because Magisk may show a note for each request
+    var name by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(root, on, linked) {
+        name = null
+        if (root && on && linked) name = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Root.wifiName() }
+    }
+    val sub = if (!on) "Off" else if (linked) name ?: "Connected" else "On"
     Tile("Wi-Fi", sub, on, QIcons.wifi, modifier) {
-        if (root) { on = !on; vm.rootToggle("wifi", on) } else startIntent(ctx, Intent(android.provider.Settings.Panel.ACTION_WIFI))
+        if (root) { on = !on; switched(); vm.rootToggle("wifi", on) } else startIntent(ctx, Intent(android.provider.Settings.Panel.ACTION_WIFI))
     }
 }
 
-/** Game controllers that are plugged in or paired, not counting virtual ones. */
-private fun controllerCount(): Int = android.view.InputDevice.getDeviceIds().count { id ->
-    val dev = android.view.InputDevice.getDevice(id)
-    dev != null && !dev.isVirtual && (dev.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
-}
+/** Names of the headphones and speakers that play over Bluetooth now. Android tells these without a permission. */
+private fun bluetoothSpeakers(ctx: Context): List<String> = runCatching {
+    ctx.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+        .filter { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER }
+        .map { it.productName?.toString().orEmpty() }
+}.getOrDefault(emptyList())
 
 @Composable
 private fun BluetoothTile(vm: AppViewModel, root: Boolean, modifier: Modifier) {
     val ctx = LocalContext.current
     val bt = remember { ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter }
     var on by remember { mutableStateOf(false) }
-    var pads by remember { mutableIntStateOf(0) }
+    // changes when something connects or disconnects: the names are only asked for again then
+    var around by remember { mutableStateOf<List<Any>>(emptyList()) }
     LaunchedEffect(Unit) {
         while (true) {
             on = runCatching { bt?.isEnabled == true }.getOrDefault(false)
-            pads = runCatching { controllerCount() }.getOrDefault(0)
+            around = listOf(android.view.InputDevice.getDeviceIds().toList(), bluetoothSpeakers(ctx))
             delay(1000)
         }
     }
-    val sub = if (!root) "Opens settings" else if (!on) "Off" else if (pads == 1) "1 controller" else if (pads > 1) "$pads controllers" else "On"
+    var names by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(root, on, around) {
+        names = if (!root || !on || around.isEmpty()) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RadioNames.line(Root.bluetoothInputs() + bluetoothSpeakers(ctx)) }
+    }
+    val sub = if (!on) "Off" else names ?: "On"
     Tile("Bluetooth", sub, on, QIcons.bluetooth, modifier) {
-        if (root) { on = !on; vm.rootToggle("bt", on) } else startIntent(ctx, Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        if (root) { on = !on; switched(); vm.rootToggle("bt", on) } else startIntent(ctx, Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
     }
 }
 
@@ -651,6 +728,7 @@ private fun DndTile(ctx: Context, modifier: Modifier) {
     Tile("Do not disturb", if (!granted) "Allow first" else if (on) "On" else "Off", on && granted, QIcons.moon, modifier) {
         if (granted) {
             on = !on
+            switched()
             runCatching { nm.setInterruptionFilter(if (on) android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY else android.app.NotificationManager.INTERRUPTION_FILTER_ALL) }
         } else startIntent(ctx, Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
     }
@@ -664,6 +742,7 @@ private fun RotationTile(ctx: Context, modifier: Modifier) {
     Tile("Rotation lock", if (!allowed) "Allow first" else if (!auto) "On" else "Off", allowed && !auto, QIcons.lock, modifier) {
         if (allowed) {
             auto = !auto
+            switched() // the tile is the lock
             runCatching { android.provider.Settings.System.putInt(ctx.contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, if (auto) 1 else 0) }
         } else openWriteSettings(ctx)
     }
@@ -681,20 +760,20 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
         val sysName = sys?.name ?: g.systemId
         item {
             val p = LocalPal.current
-            FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(14.dp), background = p.btn) {
+            FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, readOnly = true) {
                 Row(
-                    Modifier.fillMaxWidth().padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    CoverArt(remember(m?.cover) { vm.coverOf(g) }, g.title, sys?.artRatio ?: "2:3", Modifier.height(64.dp))
+                    CoverArt(remember(m?.cover) { vm.coverOf(g) }, g.title, sys?.artRatio ?: "2:3", Modifier.height(64.dp), radius = 8.dp)
                     Column(Modifier.weight(1f)) {
                         Label(m?.titleOverride ?: g.title, size = 16, weight = FontWeight.SemiBold, maxLines = 2)
-                        Label(sysName + " · " + playedText(m?.lastPlayed ?: 0L), size = 12, color = p.sub, maxLines = 2)
+                        Label(sysName + " · " + playedText(m?.lastPlayed ?: 0L) + ((m?.plays ?: 0).let { if (it > 1) " · $it times" else "" }), size = 12, color = LocalPal.current.sub, maxLines = 2)
                     }
                 }
             }
         }
-        item { ToggleRow(if (m?.favorite == true) "Favorite" else "Add to favorites", null, m?.favorite == true) { vm.toggleFavorite(g) } }
+        item { QSwitch("Favorite", m?.favorite == true) { vm.toggleFavorite(g) } }
         if (!isApp) {
             if (d.settings.perGameEmulator) item {
                 QRow("Emulator", null, vm.emulatorFor(g)?.name, chevron = true) { vm.dialog = Dlg.Emulator(g.systemId, g.id) }
@@ -706,8 +785,8 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
                 vm.dialog = Dlg.Pick("Resync " + g.title, listOf("Covers only", "Details only", "Covers and details"), -1) { i -> vm.resyncGame(g, if (i == 0) 0 else if (i == 1) 1 else 2) }
             }
         }
-        if (isApp) item { QRow("Remove from Android", "The app stays installed", icon = QIcons.hide) { vm.removeAndroidApp(g) } }
-        else item { QRow(if (m?.hidden == true) "Show again" else "Hide game", icon = QIcons.hide) { vm.setHidden(g, m?.hidden != true) } }
+        if (isApp) item { QRow("Remove from Android", "The app stays installed", icon = QIcons.hide) { app.hearth.home.Sounds.play(FireSound.Back); vm.removeAndroidApp(g) } }
+        else item { QRow(if (m?.hidden == true) "Show again" else "Hide game", icon = QIcons.hide) { if (m?.hidden != true) app.hearth.home.Sounds.play(FireSound.Back); vm.setHidden(g, m?.hidden != true) } }
         item { QRow("Platform settings", null, sysName, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(g.systemId)) } }
     } else if (cur is Screen.Platforms) {
         item { QRow("Rescan", "Scan every platform again", icon = QIcons.rescan) { close(); vm.rescan() } }
@@ -736,10 +815,7 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
         else -> {
             val n = vm.running.size
             item {
-                val p = LocalPal.current
-                Box(Modifier.clip(RoundedCornerShape(50)).background(p.btn).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Label("Root · " + (if (n == 1) "1 app open" else "$n apps open"), size = 12, color = p.sub)
-                }
+                Label("Root · " + (if (n == 1) "1 app open" else "$n apps open"), size = 12, color = LocalPal.current.sub, weight = FontWeight.Medium)
             }
             if (vm.running.isEmpty()) {
                 item { SubLabel("No other apps are running.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 15, 2) }
@@ -749,12 +825,12 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
                 item(key = a.pkg) {
                     val p = LocalPal.current
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FocusBox({ close(); vm.openApp(a.pkg) }, Modifier.weight(1f).heightIn(min = 52.dp), RoundedCornerShape(14.dp), background = p.btn, contentAlignment = Alignment.CenterStart) {
+                        FocusBox({ close(); vm.openApp(a.pkg) }, Modifier.weight(1f).heightIn(min = 58.dp), background = p.btn, contentAlignment = Alignment.CenterStart) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 AppIcon(a.pkg, 36.dp)
                                 Column(Modifier.weight(1f)) {
-                                    Label(a.label, size = 15, weight = FontWeight.Medium)
-                                    Label(a.memory + "  ·  " + a.ago, size = 12, color = p.sub)
+                                    Label(a.label, size = 15, weight = FontWeight.SemiBold)
+                                    Label(a.memory + "  ·  " + a.ago, size = 12, color = LocalPal.current.sub)
                                 }
                             }
                         }
@@ -763,7 +839,7 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
                 }
             }
             if (vm.running.isNotEmpty()) item {
-                HButton({ vm.confirmCloseAll() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Close all", kind = BtnKind.Danger, size = 44.dp)
+                HButton({ vm.confirmCloseAll() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Close all", size = 44.dp)
             }
         }
     }
@@ -773,36 +849,64 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
 
 private val countRegex = Regex("^(.*?)\\s+(\\d+) of (\\d+)$")
 
-private fun LazyListScope.activityTab(vm: AppViewModel, d: AppData) {
-    val now = vm.busy
-    if (now != null) {
-        item {
-            val m = countRegex.find(now)
-            if (m != null) {
-                val done = m.groupValues[2].toFloatOrNull() ?: 0f
-                val all = m.groupValues[3].toFloatOrNull() ?: 1f
-                InfoCard(m.groupValues[1].trimEnd('…', '.', ' '), m.groupValues[2] + " / " + m.groupValues[3], frac = if (all > 0f) done / all else 0f)
-            } else InfoCard(now.trimEnd('…', '.', ' '), "Working")
-        }
-        if (vm.stoppable) item { QRow("Stop", "Stops the artwork search", icon = Icons.close) { vm.stopFetch() } }
-    } else if (vm.finished.isEmpty()) {
-        item { InfoCard("Now", "Nothing is running") }
-    }
-    vm.finished.forEachIndexed { i, (title, detail) ->
-        item(key = "fin$i$title$detail") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoCard(title, null, detail, modifier = Modifier.weight(1f))
-                HButton({ vm.finished = vm.finished.filterIndexed { j, _ -> j != i } }, icon = Icons.close, size = 40.dp)
+/** A download that runs, drawn as on the panel over the screens. Only there to be read, like the other cards here. */
+@Composable
+private fun DownloadCard(d: AppViewModel.Download, onFocus: () -> Unit) {
+    val p = LocalPal.current
+    FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, onFocus = onFocus, readOnly = true) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            FireEmberDot(true, p.fire)
+            FireDownloading(d.progress, p.fire, LocalItemFocused.current, Modifier.weight(1f), LocalAnim.current) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Label(d.name, size = 14, weight = FontWeight.SemiBold)
+                    SubLabel(d.sub, size = 12)
+                }
             }
         }
     }
-    if (vm.finished.isNotEmpty()) item(key = "finclear") {
-        HButton({ vm.finished = emptyList() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Clear all", kind = BtnKind.Danger, size = 44.dp)
+}
+
+private fun LazyListScope.activityTab(vm: AppViewModel, d: AppData, onItem: (String, String?) -> Unit) {
+    val now = vm.busy
+    val download = vm.download
+    if (now != null || download != null) {
+        item {
+            val m = countRegex.find(now ?: "")
+            if (download != null) DownloadCard(download) { onItem("", null) }
+            else if (m != null) {
+                val done = m.groupValues[2].toFloatOrNull() ?: 0f
+                val all = m.groupValues[3].toFloatOrNull() ?: 1f
+                InfoCard(m.groupValues[1].trimEnd('…', '.', ' '), m.groupValues[2] + " / " + m.groupValues[3], frac = if (all > 0f) done / all else 0f, onFocus = { onItem("", null) })
+            } else InfoCard((now ?: "").trimEnd('…', '.', ' '), "Working", onFocus = { onItem("", null) })
+        }
+        if (vm.stoppable) item { QRow("Stop", "Stops the artwork search", icon = Icons.close, onFocus = { onItem("", null) }) { vm.stopFetch() } }
+    } else if (vm.finished.isEmpty()) {
+        item { InfoCard("Now", "Nothing is running", onFocus = { onItem("", null) }) }
     }
-    item { QRow("Copy launch log", "For when a game does not start", icon = QIcons.note) { vm.copyLog() } }
-    if (d.log.isNotEmpty()) item { SectionTitle("Recent launches") }
-    d.log.takeLast(6).reversed().forEach { e ->
-        item { InfoCard(e.game, if (e.ok) "OK" else "Failed", e.emulator + if (e.method.isNotBlank()) "  ·  " + e.method else "") }
+    vm.finished.forEachIndexed { i, (title, detail) ->
+        item(key = "fin$i$title$detail") { DismissRow(title, null, detail, "job", vm.jobKey(i), onItem) { vm.dismissJob(vm.jobKey(i)) } }
+    }
+    item { QRow("Copy launch log", "For when a game does not start", icon = FireIcons.page, onFocus = { onItem("", null) }) { vm.copyLog() } }
+    val launches = d.log.takeLast(6).reversed()
+    if (launches.isNotEmpty()) item { SectionTitle("Recent launches") }
+    launches.forEach { e ->
+        val key = vm.launchKey(e)
+        item(key = "log$key") {
+            DismissRow(e.game, if (e.ok) "OK" else "Failed", e.emulator + if (e.method.isNotBlank()) "  ·  " + e.method else "", "launch", key, onItem) { vm.dismissLaunch(key) }
+        }
+    }
+    // one for both lists; what is still running stays
+    if (vm.finished.isNotEmpty() || launches.isNotEmpty()) item(key = "clear") {
+        HButton({ vm.clearActivity() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Clear all", size = 44.dp, onFocus = { onItem("clear", null) })
+    }
+}
+
+/** Something that is over, with an X beside it, as a notification has: a finished job or a launch. X on the controller does the same. */
+@Composable
+private fun DismissRow(title: String, value: String?, sub: String, kind: String, key: String, onItem: (String, String?) -> Unit, dismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        InfoCard(title, value, sub, modifier = Modifier.weight(1f), onFocus = { onItem(kind, key) })
+        HButton(dismiss, icon = Icons.close, size = 40.dp, onFocus = { onItem("$kind-x", key) })
     }
 }
 
@@ -831,7 +935,7 @@ private fun LazyListScope.notificationsTab(access: Boolean, ctx: Context, close:
     }
     list.forEach { n -> item(key = n.key) { NotifRow(n, close, onItem) } }
     if (list.isNotEmpty()) item(key = "clear") {
-        HButton({ Notifs.clearAll() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Clear all", kind = BtnKind.Danger, size = 44.dp, onFocus = { onItem("clear", null) })
+        HButton({ app.hearth.home.Sounds.play(FireSound.Back); Notifs.clearAll() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Clear all", size = 44.dp, onFocus = { onItem("clear", null) })
     }
 }
 
@@ -839,15 +943,13 @@ private fun LazyListScope.notificationsTab(access: Boolean, ctx: Context, close:
 private fun StepCard(n: Int, title: String, text: String, button: String, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.btn).padding(12.dp),
+        Modifier.fillMaxWidth().fireGlass(p.fire, RoundedCornerShape(18.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) {
-            Label(n.toString(), size = 13, color = p.onAccent, weight = FontWeight.Bold)
-        }
+        Label(n.toString(), Modifier.padding(horizontal = 6.dp), 22, p.accent, FontWeight.SemiBold)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Label(title, size = 15, weight = FontWeight.Medium)
-            Label(text, size = 12, color = p.sub, maxLines = 4)
+            Label(title, size = 15, weight = FontWeight.SemiBold)
+            Label(text, size = 12, color = LocalPal.current.sub, maxLines = 4)
         }
         CButton(button, onClick)
     }
@@ -856,24 +958,25 @@ private fun StepCard(n: Int, title: String, text: String, button: String, onClic
 @Composable
 private fun NotifRow(n: NItem, close: () -> Unit, onItem: (String, String?) -> Unit) {
     val p = LocalPal.current
+    val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FocusBox(
-            { close(); Notifs.open(n) }, Modifier.weight(1f).heightIn(min = 56.dp), RoundedCornerShape(14.dp),
+            { close(); Notifs.open(ctx, n) }, Modifier.weight(1f).heightIn(min = 56.dp), RoundedCornerShape(18.dp),
             background = p.btn, onFocus = { onItem("row", n.key) }, contentAlignment = Alignment.CenterStart,
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppIcon(n.pkg, 32.dp)
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Label(n.app, Modifier.weight(1f), 11, p.sub)
-                        Label(shortAgo(n.whenMs), Modifier.padding(start = 8.dp), 11, p.sub)
+                        Label(n.app, Modifier.weight(1f), 11, LocalPal.current.sub)
+                        Label(shortAgo(n.whenMs), Modifier.padding(start = 8.dp), 11, LocalPal.current.sub)
                     }
-                    Label(if (n.hidden) "Contents hidden" else n.title, size = 13, weight = FontWeight.SemiBold)
-                    if (!n.hidden && n.text.isNotBlank()) Label(n.text, size = 12, color = p.sub, maxLines = 2)
+                    Label(if (n.hidden) "Contents hidden" else n.title, size = 14, weight = FontWeight.SemiBold)
+                    if (!n.hidden && n.text.isNotBlank()) Label(n.text, size = 13, color = LocalPal.current.sub, maxLines = 2)
                 }
             }
         }
-        HButton({ Notifs.dismiss(n.key) }, icon = Icons.close, size = 40.dp, onFocus = { onItem("x", n.key) })
+        HButton({ app.hearth.home.Sounds.play(FireSound.Back); Notifs.dismiss(n.key) }, icon = Icons.close, size = 40.dp, onFocus = { onItem("x", n.key) })
     }
 }
 
@@ -884,35 +987,33 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
     LaunchedEffect(m.playing) { while (m.playing) { tick = android.os.SystemClock.elapsedRealtime(); delay(1000) } }
     val pos = if (m.playing) (m.pos + ((tick - m.at) * m.speed).toLong()).coerceAtMost(if (m.dur > 0) m.dur else Long.MAX_VALUE) else m.pos
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.btn).padding(12.dp),
+        Modifier.fillMaxWidth().fireGlass(p.fire, RoundedCornerShape(18.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(p.line), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(p.solid), contentAlignment = Alignment.Center) {
                 val art = m.art
                 if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else SvgIcon(QIcons.note, size = 24.dp, color = p.sub)
+                else SvgIcon(QIcons.note, size = 24.dp, color = LocalPal.current.sub)
             }
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Label(m.app, Modifier.weight(1f), 11, p.sub)
-                    Label(if (m.playing) "Now playing" else "Paused", Modifier.padding(start = 8.dp), 11, p.sub)
+                    Label(m.app, Modifier.weight(1f), 11, LocalPal.current.sub)
+                    Label(if (m.playing) "Now playing" else "Paused", Modifier.padding(start = 8.dp), 11, LocalPal.current.sub)
                 }
                 Label(m.title, size = 14, weight = FontWeight.SemiBold)
-                if (m.artist.isNotBlank()) Label(m.artist, size = 12, color = p.sub)
+                if (m.artist.isNotBlank()) Label(m.artist, size = 12, color = LocalPal.current.sub)
             }
         }
         if (m.dur > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label(clock(pos), size = 10, color = p.sub)
-            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(50)).background(p.line)) {
-                Box(Modifier.fillMaxWidth((pos.toFloat() / m.dur).coerceIn(0.02f, 1f)).fillMaxHeight().background(p.text, RoundedCornerShape(50)))
-            }
-            Label(clock(m.dur), size = 10, color = p.sub)
+            Label(clock(pos), size = 10, color = LocalPal.current.sub)
+            FireBarTrack(pos.toFloat() / m.dur, p.fire, p.text.copy(alpha = 0.16f), Modifier.weight(1f), height = 4.dp)
+            Label(clock(m.dur), size = 10, color = LocalPal.current.sub)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             HButton({ Notifs.previous() }, icon = QIcons.prev, size = 40.dp, onFocus = { onItem("media", null) })
             Box(Modifier.width(18.dp))
-            HButton({ Notifs.playPause() }, icon = if (m.playing) QIcons.pause else QIcons.play, kind = BtnKind.Primary, size = 46.dp, onFocus = { onItem("media", null) })
+            HButton({ Notifs.playPause() }, icon = if (m.playing) QIcons.pause else QIcons.play, kind = BtnKind.Page, size = 46.dp, onFocus = { onItem("media", null) })
             Box(Modifier.width(18.dp))
             HButton({ Notifs.next() }, icon = QIcons.next, size = 40.dp, onFocus = { onItem("media", null) })
         }
@@ -927,6 +1028,6 @@ private fun LazyListScope.shortcutsTab(vm: AppViewModel, d: AppData, ctx: Contex
     item { QRow("Android settings", icon = QIcons.phone, chevron = true) { startIntent(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) } }
     if (d.settings.rootGranted) {
         item { QRow("Reboot", icon = QIcons.reboot, tag = "Root") { vm.dialog = Dlg.Confirm("Reboot the device?", "Apps you have open will close.", true) { vm.rootPower(true) } } }
-        item { QRow("Power off", icon = QIcons.power, danger = true) { vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true) { vm.rootPower(false) } } }
+        item { QRow("Power off", icon = QIcons.power, tag = "Root", danger = true) { vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) { vm.rootPower(false) } } }
     }
 }

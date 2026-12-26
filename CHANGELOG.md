@@ -1,5 +1,157 @@
 # Changelog
 
+## 0.3.0-rc15
+**Firelight:** Skewer's games, and downloads in the quick menu. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Switch: Hearth finds the `.nutshell` files that Skewer writes for the games it has built. A game that also has a `.nup` shows only once.
+- The Activity tab of the quick menu shows a download with its percentage and bar.
+- Showcase without artwork no longer shows hints for Options and Favorite, because no game is on the screen.
+- Settings: beside a note the panel is empty. Before, it still described the line above.
+
+## 0.3.0-rc14
+**Firelight:** one cream item, and downloads that show how far they are. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Only the item with the focus is cream (dark brown on Light). Main buttons like Play, Next and Save are in the accent colour and turn cream when they get the focus.
+- Hearth's own update and emulator downloads show a percentage and a bar.
+- The gaps in the logos are real holes, so what is behind them shows through.
+
+## 0.3.0-rc13
+**Firelight:** honest hints, and the handover to Skewer. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- A button's hint is only there while the button does something: in empty lists, an empty search, Running apps without apps, and on lines that are only there to be read. Those lines make no sound when pressed.
+- Two hints were missing: X Options on a game's page and Y Favorite in the PC list.
+- Order of platforms: A says Pick up, then Drop.
+- Running apps: "Close all" is gone when no app is open. When the last app closes, the focus goes to the back arrow.
+- Skewer is a new emulator for Switch games. Hearth can install it, and its Starting screen hands over to it. Peanuts Native stays the default.
+- Search held upright: opened or touched with a finger it uses Android's keyboard, also with a controller. Opened with a button it shows Hearth's own keys.
+- The themes are called Light, Dark, AMOLED and Follow system everywhere.
+- Android's "Remove animations" stops Hearth's animations too.
+- Android's own screen while Hearth starts follows the theme chosen in Hearth.
+
+## 0.3.0-rc12
+**Firelight:** Settings in a new order. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Settings start with Hearth's own pages: Library, Artwork, Emulators, Home and layout, Backup. After a line come the three that every app of the suite has: Look and sound, Controls, System. L1 and R1 follow the same order.
+- The tabs in Settings fade out at an end where more of them lie.
+
+## 0.3.0-rc11
+**Firelight:** the handover to Cauldron, second part. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- The Starting picture stays until the game has the screen, also when the other app takes long to open. Before, the game list could show for a moment.
+- The update check finds the highest version. Before, it could miss a new pre-release (0.3.0-rc10 was not found).
+
+## 0.3.0-rc10
+**Firelight:** the handover to Cauldron. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Starting a game in Cauldron: Cauldron's Starting picture appears in place of Hearth's, without sliding in from the side or from below. This needs Cauldron 0.3.0-rc7 or newer.
+- A game started from Hearth always reaches Cauldron, also when Cauldron is already open.
+- Android's own screen while Hearth starts has Firelight's dark brown instead of the old blue-grey.
+- Downloaded updates and emulators are deleted once they are installed, when they are broken, or after a day.
+
+## 0.3.0-rc9
+**Firelight:** the quick menu's edge. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- The quick menu's thin edge runs along its upper and lower side too, and held upright down both sides, instead of ending after the corners.
+
+## 0.3.0-rc8
+**Firelight:** lists for settings and rounder corners. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Box art shape (on a platform's page), Games, Sort games by and Controller open a list with all choices, instead of jumping to the next one with every press. B closes the list without a change.
+- The quick menu held sideways has round corners on its open side, and its thin edge follows them, held upright too.
+
+## 0.3.0-rc7
+**Firelight:** a softer picture on the game's page. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- A game's page held sideways: the picture no longer ends in a visible border. It gets more and more transparent on its way down, and its own colours shine on softly behind the words.
+
+## 0.3.0-rc6
+**Firelight:** a new picture on the game's page and a new cover shape. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- A game's page held sideways shows its picture as a big banner that melts into the warm background. More of the picture is visible, and the words stand on a calm ground.
+- New cover shape 4:3, for wide boxes such as those of the SNES and the N64 in the US and Europe. Choose it in a platform's settings, or for Favorites and Recent in Settings, Home and layout. Covers you already have are cropped until you get new ones.
+- Favorites and Recent: wide pictures fill 16:9 and 4:3 covers, and Showcase held upright shows square and wide covers whole, like the grid.
+- Showcase: "Last played" is always at the bottom left of a cover and the star of a favorite at the top right, held upright too.
+- Hearth tells Cauldron the shape of each platform's covers, for a coming version of Cauldron.
+
+## 0.3.0-rc5
+**Firelight:** more of the picture on a game's page. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- A game's page held sideways shows far more of its picture. There is only one soft fade, from the bottom up to the name; the dark strip at the top and the dark corner are gone. The platform's name and the clock have small labels of their own, and the words stand a little lower.
+- New: "Match the sticks" in Settings, Look and sound, below "Stick lights". If the right stick has another tint than the left, change its red, green and blue until both look the same. It then applies to every accent colour.
+
+## 0.3.0-rc4
+**Firelight:** clearer sounds and the stick lights. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- The sounds are clearer and no longer sound distorted.
+- New: "Stick lights" in Settings, Look and sound. The lights around the thumb sticks follow the accent colour, also during games. Only on devices that have such lights, and it needs root. Off brings your own colour back.
+- Starting a game with Cauldron: Hearth sends the game's name, the look and the sound volume along, so a new Cauldron can match it.
+
+## 0.3.0-rc3
+**Firelight:** all sounds equally loud. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- All sounds are now equally loud and clearly stronger. "Sound volume" in Settings, Look and sound still turns them up and down.
+- Starting a game and power off have new, short sounds that fit the others.
+- The sound at the end of a list is a little higher, so small speakers can play it.
+
+## 0.3.0-rc2
+**Firelight:** pictures that stay, and new menu sounds. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+Pictures
+- Covers, backgrounds, logos and wide pictures no longer get lost, also when the device switches off while Hearth is saving. The old picture goes only when the new one is safely saved.
+- At every start Hearth checks its pictures. One it lost track of is linked again without the internet; one that is really gone is fetched again by itself once there is a connection (with "Pick covers automatically" on).
+- No answer from a source no longer counts as "nothing found": Hearth tries again later.
+- A picture you removed stays removed until you pick a new one or fetch the artwork again yourself.
+- Hearth keeps a copy of its library and uses it when the file is damaged.
+- "Copy launch log" and "Diagnostics" say what happened to your pictures, without web addresses.
+
+Sounds
+- New menu sounds: small, dark snaps, pops and ticks. A new favorite has its own sound.
+- They follow the media volume, so the volume keys change them. "Sound volume" in Settings, Look and sound sets how loud they are next to your games.
+- A sounds like going forward, also on "Save". B, "Cancel" and removing something sound like going back.
+
+## 0.3.0-rc1
+**Firelight:** Hearth has a new look, a new sound, and one folder for all its apps. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+New look
+- Every screen is redrawn: warm light, smoked glass, a cream glow on what is selected, and small embers that show what is on, ready or done. In Dark, Light and AMOLED, and the accent colour now colours all of it.
+- The start page has a wide "Continue" card with the artwork of your last game.
+- The platforms at the top scroll inside their bar and no longer push the other buttons away.
+- Settings are eight cards, sorted by what they are for.
+- The Start menu opens where you open it from, at the bottom.
+
+Held upright
+- Showcase and the game page are one screen: all about a game stands below its cover, and A or a tap on the cover starts it. A cover at the side only comes to the middle.
+- Play, the star and the menu are near the thumb, and everything starts below the camera.
+
+Quick Access Menu edition
+- A round button on every screen opens the menu, beside Select. **It replaces the swipe from the right edge,** which got in the way of Android's back gesture.
+- The menu slides in and can be pulled shut with a finger. Held upright it comes from below.
+- Tapping a notification opens its app. Finished jobs and past launches can be removed. Wi-Fi and Bluetooth show their state.
+
+One Hearth folder
+- Games, backups and shared favorites now live in one `Hearth` folder, on internal storage or an SD card, for all Hearth apps. Your files in `Documents/Hearth` are copied, not moved, and an own folder for your games stays where it is.
+- When there are two Hearth folders, Hearth asks which one to keep. Nothing is chosen for you.
+- When the SD card is out, your games stay in the library.
+
+Sounds
+- New sounds, the same family in all Hearth apps. They replace the three sound styles.
+
+Better
+- Choosing pictures for a game keeps the window open, so cover, wide capsule, background and logo are set in one go. The one in use has a check mark.
+- Restoring a backup during the setup goes on with the setup, and missing artwork is fetched at its end.
+- "Reset times played" for one game or for all.
+- Failed starts no longer count as played.
+- Works on Android 12 and newer (before: 15).
+
+Fixed
+- A rare crash at the start.
+- The focus goes straight back to where it was after a dialog, after reordering and when a settings page changes. The controller no longer stops on the button hints.
+- Removing a platform opens the first one, and L1 and R1 always work.
+- Showcase held upright no longer stops halfway on the wrong game.
+
+Good to know
+- Cauldron, Ember and Wildfire get this look with their own updates. Until then everything keeps working together as before.
+
 ## 0.2.2
 **Kindling:** one word for moving on.
 - Setup: the welcome screen's button now says "Next", like every other step. Optional steps keep "Skip", and the last step keeps "Start Hearth". Cauldron and Wildfire use the same labels.

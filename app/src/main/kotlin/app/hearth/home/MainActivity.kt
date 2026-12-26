@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         vm.refreshApps()
         vm.resumeScan()
         vm.syncShared()
+        vm.syncSticks()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,7 +108,13 @@ class MainActivity : ComponentActivity() {
         e.downTime, e.eventTime, e.action, code, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source,
     )
 
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) vm.byTouch = true
+        return super.dispatchTouchEvent(e)
+    }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (KeyEvent.isGamepadButton(e.keyCode) || e.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) vm.byTouch = false
         if (!vm.controller) controllerFromKey(e)
         // any button skips the setup splash; the release of that button is swallowed too, so B cannot also go back
         if (vm.setupSplash || System.currentTimeMillis() - vm.splashEndedAt < 500) {
@@ -138,6 +145,13 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_BUTTON_START -> Pad.START
             KeyEvent.KEYCODE_BUTTON_SELECT -> Pad.SELECT
             else -> null
+        }
+        // the Quick Access Menu is sliding or held by a finger: Select (below) and B turn it around, everything else waits until it stands
+        if (vm.qamMoving && vm.dialog == null && pad != Pad.SELECT && (KeyEvent.isGamepadButton(code) || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) {
+            if (code == backKey && e.action == KeyEvent.ACTION_UP) vm.qam = !vm.qam
+            aDown = false
+            handler.removeCallbacks(longRun)
+            return true
         }
         if (pad != null) {
             // Select opens and closes the Quick Access Menu (when it is on). The search screen keeps Select for clearing the text.
@@ -173,6 +187,23 @@ class MainActivity : ComponentActivity() {
             if (e.action == KeyEvent.ACTION_UP) vm.back()
             return true
         }
-        return super.dispatchKeyEvent(e)
+        return walk(e)
+    }
+
+    private var atEdge = false
+    /** The arrows, as ever. When a press led nowhere, neither to another item nor to anything that answered, it sounds like the end: once, also while it is held. */
+    private fun walk(e: KeyEvent): Boolean {
+        if (e.keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT || e.action != KeyEvent.ACTION_DOWN) {
+            if (e.action == KeyEvent.ACTION_UP) atEdge = false
+            return super.dispatchKeyEvent(e)
+        }
+        val answered = Sounds.count
+        val at = app.hearth.home.ui.LastFocus.current
+        val used = super.dispatchKeyEvent(e)
+        // a dialog and the quick menu keep the focus inside and take the press for it
+        val nowhere = Sounds.count == answered && app.hearth.home.ui.LastFocus.current === at && (!used || ((vm.dialog != null || vm.qamUp) && !Sounds.typing))
+        if (nowhere && !atEdge) Sounds.play(app.hearth.home.ui.firelight.FireSound.Edge)
+        atEdge = nowhere
+        return used
     }
 }

@@ -1,5 +1,21 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.FireSound
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import app.hearth.home.ui.firelight.fireSideFade
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshotFlow
+import app.hearth.home.ui.firelight.FireCameraStrip
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -33,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Modifier
@@ -53,6 +70,8 @@ import app.hearth.home.AppViewModel
 import app.hearth.home.Catalog
 import app.hearth.home.Screen
 import app.hearth.home.SystemCfg
+import app.hearth.home.ui.firelight.FireStatus
+import app.hearth.home.ui.firelight.fireGlass
 import kotlinx.coroutines.delay
 import java.util.Date
 
@@ -96,44 +115,42 @@ fun SvgIcon(paths: List<String>, modifier: Modifier = Modifier, size: Dp = 20.dp
     }
 }
 
+/** The time the clock in the header shows. The picture tests set a fixed one, so a picture only changes when the screen does. */
+val LocalClock = staticCompositionLocalOf<() -> Long> { { System.currentTimeMillis() } }
+
 /** Clock and battery level, refreshed twice a minute. */
 @Composable
-fun StatusBar() {
+private fun timeAndBattery(): Pair<String, Int?> {
+    val now = LocalClock.current
     val ctx = LocalContext.current
-    val p = LocalPal.current
     var time by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(-1) }
     LaunchedEffect(Unit) {
         while (true) {
-            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date())
+            time = android.text.format.DateFormat.getTimeFormat(ctx).format(Date(now()))
             level = batteryLevel(ctx)
             delay(30_000)
         }
     }
-    // display only: Select and the swipe from the right edge open the Quick Access Menu
-    Row(
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Label(time, size = 15)
-        if (level >= 0) {
-            BatteryIcon(level, p.text)
-            Label("$level%", Modifier.padding(start = 0.dp), 15)
-        }
-    }
+    return time to level.takeIf { it >= 0 }
 }
 
-/** A battery drawn as an outline that fills up with the charge. It turns red when nearly empty. */
+/** Held upright: the time and the battery beside the camera, first on every screen. The background goes on behind it. */
 @Composable
-private fun BatteryIcon(level: Int, color: androidx.compose.ui.graphics.Color) {
-    val frac = (level / 100f).coerceIn(0f, 1f)
-    val fill = if (level <= 15) androidx.compose.ui.graphics.Color(0xFFFF6B6B) else color
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 26.dp, height = 13.dp).border(1.5.dp, color, RoundedCornerShape(3.dp)).padding(2.dp)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(fill, RoundedCornerShape(1.dp)))
-        }
-        Box(Modifier.size(width = 2.dp, height = 6.dp).background(color, RoundedCornerShape(topEnd = 1.dp, bottomEnd = 1.dp)))
-    }
+fun CameraStrip() {
+    if (!upright()) return
+    val (time, level) = timeAndBattery()
+    FireCameraStrip(time, level, LocalPal.current.fire, side = 28.dp, camera = LocalCamera.current, height = LocalTopInset.current)
 }
+
+@Composable
+fun StatusBar() {
+    val p = LocalPal.current
+    val (time, level) = timeAndBattery()
+    // display only: Select and the round button beside it open the Quick Access Menu
+    FireStatus(time, level, p.fire)
+}
+
 
 private fun batteryLevel(ctx: Context): Int {
     val i: Intent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return -1
@@ -142,12 +159,19 @@ private fun batteryLevel(ctx: Context): Int {
     return if (l < 0 || s <= 0) -1 else l * 100 / s
 }
 
+/** The widest the platform bar gets on a wide screen: Favorites, Recent and three platforms. */
+private val TABS_WIDTH = 384.dp
+private val TABS_FADE = 34.dp
+
 /** Platform tabs. L1 and R1 switch the platform, and a finger can tap a tab. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val p = LocalPal.current
     val compact = LocalCompact.current
-    val state = rememberLazyListState()
+    // the bar stays where it was when the platform changes: the new screen starts from the place the last one left
+    val state = rememberLazyListState(vm.tabsPlace.first, vm.tabsPlace.second)
+    LaunchedEffect(state) { snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { (i, o) -> vm.tabsPlace = i to o } }
     val tabs = vm.cycleIds().map { id ->
         when (id) {
             "__fav" -> id to "Favorites"
@@ -156,25 +180,59 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         }
     }
     val at = tabs.indexOfFirst { it.first == activeId }
-    LaunchedEffect(at) { if (at >= 0) state.animateScrollToItem((at - 1).coerceAtLeast(0)) }
+    val anim = LocalAnim.current
+    val fadePx = with(LocalDensity.current) { TABS_FADE.toPx() }
+    // moves only as far as needed: the open platform always stands clear of the faded ends
+    LaunchedEffect(at, tabs.size) {
+        if (at < 0) return@LaunchedEffect
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+        if (state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.find { it.index == at } ?: return@LaunchedEffect
+        val start = item.offset - (if (at > 0) fadePx else 0f) - info.viewportStartOffset
+        val end = item.offset + item.size + (if (at < tabs.lastIndex) fadePx else 0f) - info.viewportEndOffset
+        val by = if (start < 0) start else if (end > 0) end else 0f
+        if (by != 0f) { if (anim) state.animateScrollBy(by) else state.scrollBy(by) }
+    }
+    val fadeStart by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsStart")
+    val fadeEnd by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsEnd")
+    // the D-pad goes from one platform to the next, also to one that is only half in view, and leaves the bar at its ends
+    val reqs = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
+    fun next(i: Int): FocusRequester = if (state.layoutInfo.visibleItemsInfo.any { it.index == i }) reqs.getOrNull(i) ?: FocusRequester.Default else FocusRequester.Default
+    // with the D-pad on the bar, the item with the focus stays clear of the fade as well
+    val clear = remember(fadePx) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (offset < fadePx) offset - fadePx else if (offset + size > containerSize - fadePx) offset + size - (containerSize - fadePx) else 0f
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         val showKeys = !compact || LocalController.current
-        if (showKeys) { HintKey("L1", false); Spacer(Modifier.width(4.dp)) }
-        // a LazyRow clips to its own bounds, and the focused tab grows 3% with a 2 dp ring: without room around the tabs the outer part of the ring is cut off
-        LazyRow(Modifier.weight(1f, fill = false), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            itemsIndexed(tabs, key = { _, s -> s.first }) { _, tab ->
+        if (showKeys) { HintKey("L1", false, dim = true); Spacer(Modifier.width(2.dp)) }
+        // the kit's tab row as a list of its own, so any number of platforms scrolls; the active tab is quiet unless it has focus
+        // held sideways it never grows past five entries; what does not fit fades out at the end it continues
+        CompositionLocalProvider(LocalBringIntoViewSpec provides clear) { LazyRow(
+            Modifier.weight(1f, fill = false).then(if (compact) Modifier else Modifier.widthIn(max = TABS_WIDTH)).height(46.dp).fireGlass(p.fire, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                .fireSideFade({ fadeStart }, { fadeEnd }, TABS_FADE), state = state,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            itemsIndexed(tabs, key = { _, s -> s.first }) { i, tab ->
                 val on = tab.first == activeId
-                FocusBox(
-                    { vm.switchPlatform(tab.first) },
-                    Modifier.heightIn(min = 40.dp), RoundedCornerShape(50),
-                    background = if (on) p.surface2 else Color.Transparent, elevate = false,
-                    onLongClick = { if (!tab.first.startsWith("__")) vm.open(Screen.SystemEdit(tab.first)) },
-                ) {
-                    Label(tab.second, Modifier.align(Alignment.Center).padding(horizontal = 18.dp), 16, if (on) p.text else p.sub, if (on) FontWeight.SemiBold else FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // the thin line between Recent and Favorites and the platforms
+                    if (i > 0 && !tab.first.startsWith("__") && tabs[i - 1].first.startsWith("__")) Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(20.dp).background(p.line))
+                    FocusBox(
+                        { if (!on) app.hearth.home.Sounds.play(FireSound.Tab); vm.switchPlatform(tab.first) },
+                        Modifier.height(36.dp).focusRequester(reqs[i]).focusProperties { left = next(i - 1); right = next(i + 1) }, RoundedCornerShape(50),
+                        background = if (on) p.fire.text.copy(alpha = 0.14f) else null, contentAlignment = Alignment.Center,
+                        onLongClick = { if (!tab.first.startsWith("__")) vm.open(Screen.SystemEdit(tab.first)) },
+                    ) {
+                        Label(tab.second, Modifier.padding(horizontal = 14.dp), 15, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    }
                 }
             }
-        }
-        if (showKeys) { Spacer(Modifier.width(4.dp)); HintKey("R1", false) }
+        } }
+        if (showKeys) { Spacer(Modifier.width(2.dp)); HintKey("R1", false, dim = true) }
     }
 }
 
@@ -198,7 +256,9 @@ fun openMenu(vm: AppViewModel, viewIcon: List<String>?, onView: (() -> Unit)?, e
             else -> extras.firstOrNull { it.label == n }?.icon ?: Icons.more
         }
     }
-    vm.dialog = Dlg.Pick("Menu", items, -1, icons) { i ->
+    // the places of an earlier screen do not count: what opened the menu reports its own again
+    vm.tourTargets.clear()
+    vm.dialog = Dlg.Pick("Menu", items, -1, icons, menu = true) { i ->
         when (val n = items[i]) {
             "Settings" -> vm.open(Screen.Settings)
             "Switch apps" -> vm.openSwitcher()
@@ -208,6 +268,9 @@ fun openMenu(vm: AppViewModel, viewIcon: List<String>?, onView: (() -> Unit)?, e
         }
     }
 }
+
+/** From the bottom of the screen to the top of the buttons in the narrow bottom bar: 16 below them, 56 high. */
+internal val MENU_BUTTON_TOP = 72.dp
 
 class BarAction(val label: String, val icon: List<String>, val onClick: () -> Unit)
 
@@ -231,12 +294,11 @@ fun MainBar(
     if (compact && LocalController.current) {
         // a handheld with a small, almost square screen: icon buttons for Apps and Search, then the controller hints that fit
         // (the menu and the view button sit behind Start)
-        val room = LocalScreenSize.current.width.value - 32f - (if (showApps) 52f else 0f) - 52f
         Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showApps) HButton(apps.onClick, icon = apps.icon)
-            HButton(search.onClick, Modifier.tourTarget(vm, "search"), icon = search.icon)
+            if (showApps) HButton(apps.onClick, icon = apps.icon, size = 42.dp)
+            HButton(search.onClick, Modifier.tourTarget(vm, "search"), icon = search.icon, size = 42.dp)
             Spacer(Modifier.weight(1f))
-            BarHints(vm, fitHints(hints, room), inert)
+            BarHints(vm, hints, inert)
         }
     } else if (compact) {
         Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -245,12 +307,11 @@ fun MainBar(
             }
         }
     } else {
-        val room = LocalScreenSize.current.width.value - 56f - (if (showApps) 114f else 0f) - (if (view != null) 52f else 0f) - 8f
         Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").height(56.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showApps) HButton(apps.onClick, Modifier.tourTarget(vm, "apps"), icon = apps.icon, label = apps.label)
-            if (view != null) HButton(view.onClick, icon = view.icon)
+            if (showApps) HButton(apps.onClick, Modifier.tourTarget(vm, "apps"), icon = apps.icon, label = apps.label, size = 42.dp)
+            if (view != null) HButton(view.onClick, icon = view.icon, size = 42.dp)
             Spacer(Modifier.weight(1f))
-            BarHints(vm, fitHints(hints, room), inert)
+            BarHints(vm, hints, inert)
         }
     }
 }
@@ -258,9 +319,7 @@ fun MainBar(
 /** The controller hints of the bottom bar. The tour can ring them as one group; the space after the last one stays outside. */
 @Composable
 private fun BarHints(vm: AppViewModel, hints: List<Pair<String, String>>, inert: Set<String>) {
-    Row(Modifier.tourTarget(vm, "hints"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        HintItems(hints, inert)
-    }
+    HintItems(hints, inert, Modifier.tourTarget(vm, "hints"))
 }
 
 /** Date, genre, developer and publisher as small label and value columns. */
@@ -270,8 +329,8 @@ fun MetaColumns(items: List<Pair<String, String>>, size: Int = 16) {
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         items.forEach { (k, v) ->
             Column {
-                Label(k, size = 12, color = p.sub)
-                Label(v, size = size)
+                Label(k, size = 12, color = LocalPal.current.sub)
+                Label(v, size = size, weight = FontWeight.SemiBold)
             }
         }
     }
@@ -279,15 +338,9 @@ fun MetaColumns(items: List<Pair<String, String>>, size: Int = 16) {
 
 /** The same details as one line with small icons, for a selected list row. */
 @Composable
-fun MetaLine(items: List<Pair<List<String>, String>>) {
-    val p = LocalPal.current
+fun MetaLine(items: List<String>) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        items.forEach { (icon, v) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                SvgIcon(icon, size = 15.dp, color = p.sub, stroke = 1.8f)
-                Label(v, size = 14, color = p.sub)
-            }
-        }
+        items.forEach { Label(it, size = 13, color = LocalPal.current.sub, weight = FontWeight.Medium) }
     }
 }
 

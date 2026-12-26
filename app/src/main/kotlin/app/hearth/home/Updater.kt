@@ -36,14 +36,25 @@ object Updater {
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
-        return false
+        // the same numbers: a test version (0.3.0-rc1) comes before the next one (rc2), and both before the finished one (0.3.0)
+        fun test(v: String): Int = v.substringAfter('-', "").let { s -> if (s.isEmpty()) Int.MAX_VALUE else s.filter { it.isDigit() }.toIntOrNull() ?: 0 }
+        return test(remote) > test(current)
+    }
+
+    /** The release with the highest version. GitHub's own order does not help: it lists rc9 before rc10 of the same day. */
+    fun newest(releases: List<JsonObject>): JsonObject? {
+        fun tag(r: JsonObject) = r["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        // "latest-debug" is a build for testing, never an update
+        return releases.filter { Regex("v?\\d.*").matches(tag(it)) }.reduceOrNull { best, r -> if (isNewer(tag(r), tag(best))) r else best }
     }
 
     fun check(settings: Settings): UpdateInfo {
         val repo = repo(settings)
+        // the Firelight alpha is its own app: the normal releases are not updates of it
+        if (BuildConfig.FIRELIGHT) return UpdateInfo(BuildConfig.VERSION_NAME, null, null, "https://github.com/$repo", prerelease = true, newer = false)
         if (repo == "OWNER/REPO" || !repo.contains('/')) throw IOException("No GitHub repository is set for updates")
         val rel: JsonObject = if (settings.prerelease) {
-            Scrapers.parse(Net.get("https://api.github.com/repos/$repo/releases?per_page=5")).jsonArray.firstOrNull()?.jsonObject
+            newest(Scrapers.parse(Net.get("https://api.github.com/repos/$repo/releases?per_page=30")).jsonArray.map { it.jsonObject })
                 ?: throw IOException("No releases found")
         } else {
             Scrapers.parse(Net.get("https://api.github.com/repos/$repo/releases/latest")).jsonObject
@@ -67,18 +78,38 @@ object Updater {
     }
 
     /** Downloads the APK and compares it with the published checksum. Throws when they differ or no checksum exists. */
-    fun download(ctx: Context, info: UpdateInfo): File {
+    fun download(ctx: Context, info: UpdateInfo, progress: (Float?) -> Unit = {}): File {
         val apk = info.apkUrl ?: throw IOException("The release has no APK")
         val sha = info.shaUrl ?: throw IOException("The release has no .sha256 file, so the download cannot be verified")
         val expected = Regex("[0-9a-fA-F]{64}").find(Net.get(sha))?.value?.lowercase() ?: throw IOException("The checksum file is not valid")
         val dest = File(ctx.cacheDir, "update.apk")
-        val actual = Net.download(apk, dest)
+        val actual = Net.download(apk, dest, progress = progress)
         if (actual != expected) {
             dest.delete()
             throw IOException("Checksum mismatch. The download was discarded.")
         }
         return dest
     }
+
+    /** The downloaded APKs, Hearth's own and an emulator's. There is never more than one of each. */
+    private val downloads = listOf("update.apk", "emulator.apk")
+
+    /**
+     * Removes downloaded APKs that are of no use any more: installed by now, not readable, or left lying for a day (the
+     * install was cancelled; the next try downloads again anyway). A fresh one that is not installed yet stays, Android may
+     * be reading it. Only these two files in Hearth's own cache; nothing else is touched.
+     */
+    fun cleanUp(ctx: Context, now: Long = System.currentTimeMillis()) {
+        for (f in downloads.map { File(ctx.cacheDir, it) }) runCatching {
+            if (!f.exists()) return@runCatching
+            val apk = ctx.packageManager.getPackageArchiveInfo(f.path, 0)
+            val there = apk?.let { runCatching { ctx.packageManager.getPackageInfo(it.packageName, 0).longVersionCode }.getOrNull() }
+            if (done(apk?.longVersionCode, there, now - f.lastModified())) f.delete()
+        }
+    }
+
+    /** [apk]: the version in the file, null when it can't be read. [installed]: the version on the device, null when it is not there. */
+    fun done(apk: Long?, installed: Long?, age: Long): Boolean = apk == null || (installed != null && installed >= apk) || age > 24 * 3600_000L
 
     fun install(ctx: Context, apk: File) {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", apk)

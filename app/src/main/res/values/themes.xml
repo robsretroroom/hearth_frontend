@@ -7,4 +7,17 @@
         <item name="android:windowSplashScreenBackground">@color/bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
+
+    <!-- Android's start screen for the other themes. Hearth picks one for its next start (startTheme in AppRoot.kt); Dark is Theme.Hearth itself. -->
+    <style name="Theme.Hearth.StartAmoled">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+    </style>
+    <style name="Theme.Hearth.StartLight">
+        <item name="android:windowSplashScreenBackground">#F4EBE1</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_start_light</item>
+    </style>
+    <style name="Theme.Hearth.StartFollow">
+        <item name="android:windowSplashScreenBackground">@color/start_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_start_follow</item>
+    </style>
 </resources>

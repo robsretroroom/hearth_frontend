@@ -1,5 +1,10 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.FireSound
+import app.hearth.home.ui.firelight.hearth.LocalItemFocused
+import app.hearth.home.ui.firelight.fireLightOutline
+import app.hearth.home.ui.firelight.fireInk
+import app.hearth.home.ui.firelight.fireGlass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import app.hearth.home.AppViewModel
+import app.hearth.home.ui.firelight.hearth.LocalFire
 import app.hearth.home.InputBus
 import app.hearth.home.Pad
 import coil.compose.AsyncImage
@@ -52,7 +58,7 @@ fun rememberAutoFocus(key: Any? = Unit): FocusRequester {
 fun PadEffect(vm: AppViewModel, onPad: (Pad) -> Unit) {
     val handler by rememberUpdatedState(onPad)
     LaunchedEffect(Unit) {
-        InputBus.events.collect { if (vm.dialog == null && vm.busy == null && vm.launching == null && !vm.qam) handler(it) }
+        InputBus.events.collect { if (vm.dialog == null && vm.busy == null && vm.launching == null && !vm.qamUp) app.hearth.home.Sounds.tap(null) { handler(it) } }
     }
 }
 
@@ -63,20 +69,27 @@ fun ratioValue(r: String): Float {
     return if (h == 0f) 0.75f else w / h
 }
 
+/** The least width of a column of covers in a grid: [tall] for the tall and square shapes, [landscape] for 4:3, [wide] for 16:9. */
+fun coverColumn(ratio: String, tall: Dp, landscape: Dp, wide: Dp): Dp = when (ratio) { "16:9" -> wide; "4:3" -> landscape; else -> tall }
+
 /**
  * A cover in a box of the given shape. With [uniform] the box shape wins over the picture: portrait pictures are cropped to fill it,
- * wide and square ones are fitted inside so nothing important is cut off.
+ * wide and square ones are fitted inside so nothing important is cut off. A wide box (4:3, 16:9) also crops wide ones:
+ * SteamGridDB's are a little wider than 16:9, and it has no 4:3 ones. Box art of about 4:3 stays whole in 16:9.
  */
 @Composable
-fun CoverArt(file: File?, title: String, ratio: String, modifier: Modifier = Modifier, uniform: Boolean = false) {
-    val p = LocalPal.current
+fun CoverArt(
+    file: File?, title: String, ratio: String, modifier: Modifier = Modifier, uniform: Boolean = false,
+    radius: Dp = 10.dp, /** False where the name already stands on the cover. */ missingTitle: Boolean = true,
+) {
+    val f = LocalFire.current
     var imgRatio by remember(file) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Box(
-        modifier.aspectRatio(ratioValue(ratio)).lift(3.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(p.surface2),
+        modifier.aspectRatio(ratioValue(ratio)).clip(RoundedCornerShape(radius)).background(f.solid),
         contentAlignment = Alignment.Center,
     ) {
         if (file != null) {
-            val fit = uniform && imgRatio > 0.95f && kotlin.math.abs(imgRatio - ratioValue(ratio)) > 0.12f
+            val fit = uniform && imgRatio > 0.95f && !(imgRatio > (when (ratio) { "4:3" -> 1.2f; "16:9" -> 1.6f; else -> Float.MAX_VALUE })) && kotlin.math.abs(imgRatio - ratioValue(ratio)) > 0.12f
             AsyncImage(
                 model = file, contentDescription = title,
                 contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
@@ -87,9 +100,9 @@ fun CoverArt(file: File?, title: String, ratio: String, modifier: Modifier = Mod
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Label(title.take(1).uppercase(), size = 30, color = p.accent, weight = FontWeight.SemiBold)
-                Label(title, size = 12, color = p.sub, maxLines = 3)
+            // no picture: the kit's warm tile, with the name when there is room for it
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                app.hearth.home.ui.firelight.FireMissingCover(title, f, Modifier.fillMaxSize(), showTitle = missingTitle && maxHeight > 90.dp)
             }
         }
     }
@@ -100,33 +113,9 @@ private class LoadedIcon(val image: androidx.compose.ui.graphics.ImageBitmap, va
 
 private val iconCache = android.util.LruCache<String, LoadedIcon>(150)
 
-/**
- * True for icons such as the white line icons of some icon packs: at least a fifth of the icon is see-through and nine in ten of
- * the visible pixels are white or very light grey. Coloured icons and icons on a white tile never count.
- */
-internal fun isLightOutline(bmp: android.graphics.Bitmap): Boolean = runCatching {
-    val b = if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else bmp
-    val w = b.width
-    val h = b.height
-    val px = IntArray(w * h)
-    b.getPixels(px, 0, w, 0, 0, w, h)
-    var clear = 0
-    var seen = 0
-    var light = 0
-    for (c in px) {
-        val a = (c ushr 24) and 255
-        if (a < 40) { clear++; continue }
-        seen++
-        val r = (c shr 16) and 255
-        val g = (c shr 8) and 255
-        val bl = c and 255
-        if (minOf(r, g, bl) >= 200 && maxOf(r, g, bl) - minOf(r, g, bl) <= 30) light++
-    }
-    seen > 0 && clear * 5 >= px.size && light * 10 >= seen * 9
-}.getOrDefault(false)
-
+/** [bar]: the icon stands beside the name in the bar of a tile ([app.hearth.home.ui.firelight.FireIconTile]), so a one-colour one flips with the text there. */
 @Composable
-fun AppIcon(pkg: String, size: Dp) {
+fun AppIcon(pkg: String, size: Dp, bar: Boolean = false) {
     val ctx = LocalContext.current
     val p = LocalPal.current
     // icons load in the background, so scrolling the app list never waits on the package manager
@@ -140,7 +129,7 @@ fun AppIcon(pkg: String, size: Dp) {
                 val themed = app.hearth.home.IconPacks.icon(ctx, pkg)
                 runCatching {
                     val raw = themed ?: ctx.packageManager.getApplicationIcon(pkg).toBitmap(128, 128)
-                    LoadedIcon(raw.asImageBitmap(), isLightOutline(raw))
+                    LoadedIcon(raw.asImageBitmap(), fireLightOutline(raw))
                 }.getOrNull()
             }
             value?.let { iconCache.put(key, it) }
@@ -149,41 +138,36 @@ fun AppIcon(pkg: String, size: Dp) {
     val b = bmp
     if (b != null) {
         // a white outline would vanish on the light background, so it is drawn in the text colour there
-        val tint = if (!p.dark && darken && b.lightOutline) androidx.compose.ui.graphics.ColorFilter.tint(p.text) else null
+        val dark = !p.dark && darken
+        val rest = if (dark) p.text else androidx.compose.ui.graphics.Color.White
+        val ink = if (bar) fireInk(LocalItemFocused.current, p.fire.onFocus, rest, LocalAnim.current) else rest
+        val tint = if (b.lightOutline && (dark || ink != rest)) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null
         Image(b.image, contentDescription = null, modifier = Modifier.size(size), colorFilter = tint)
     } else {
         Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(p.surface2))
     }
 }
 
+/** The glass panel a list sits in: the margins of the screen, the panel, and its rounded clip. */
+@Composable
+fun Modifier.firePanel(): Modifier {
+    val shape = RoundedCornerShape(app.hearth.home.ui.firelight.FireSpec.TILE_RADIUS)
+    return this.padding(start = sidePad(), end = sidePad(), top = 6.dp, bottom = 8.dp).fireGlass(LocalFire.current, shape).clip(shape)
+}
+
 @Composable
 fun EmptyState(title: String, body: String, content: @Composable () -> Unit = {}) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Label(title, size = 22, weight = FontWeight.SemiBold)
-            SubLabel(body, Modifier.padding(horizontal = 40.dp), 16, 4)
-            content()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // the dimmed logo only where the text and the buttons leave room for it
+        val roomy = maxHeight > 300.dp
+        app.hearth.home.ui.firelight.FireStateScreen(title, body, LocalFire.current, mark = { if (roomy) app.hearth.home.ui.firelight.FireDimMark(app.hearth.home.ui.firelight.FireApp.Hearth, LocalFire.current) }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
         }
     }
 }
 
-/** The Hearth mark: a fireplace arch made of tiles with a flame. [flame] scales the flame from 0 (cold) to 1 (full). */
+/** The Hearth mark: a fireplace arch made of tiles with a flame, in one colour (white, dark brown on Light). [flame] scales the flame from 0 (cold) to 1 (full). */
 @Composable
 fun Mark(size: Dp, flame: Float = 1f) {
-    Box(Modifier.size(size)) {
-        androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(app.hearth.home.R.drawable.ic_mark_arch),
-            contentDescription = "Hearth",
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (flame > 0f) androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(app.hearth.home.R.drawable.ic_mark_flame),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = flame; scaleY = flame
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 37f / 48f)
-                alpha = (0.55f + 0.45f * flame).coerceIn(0f, 1f)
-            },
-        )
-    }
+    app.hearth.home.ui.firelight.FireMark(app.hearth.home.ui.firelight.FireApp.Hearth, LocalFire.current, size, flame = flame)
 }

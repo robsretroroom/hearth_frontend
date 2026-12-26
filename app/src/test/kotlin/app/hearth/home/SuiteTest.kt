@@ -1,0 +1,593 @@
+package app.hearth.home
+
+import app.hearth.home.ui.firelight.HearthFolder
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** The one Hearth folder: finding it, making it, bringing old files along and merging two of them. With real files. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class SuiteTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private lateinit var inner: File
+    private lateinit var card: File
+    private val before = Suite.storages
+
+    @Before fun setUp() {
+        inner = tmp.newFolder("inner"); card = tmp.newFolder("card")
+        storages(true)
+    }
+    @After fun tearDown() { Suite.storages = before }
+
+    private fun storages(cardIn: Boolean) {
+        Suite.storages = { listOfNotNull(Suite.Storage("primary", "Internal storage", inner), if (cardIn) Suite.Storage("1234-5678", "SD card", card) else null) }
+    }
+    private fun file(root: File, path: String, text: String = path): File = File(root, path).apply { parentFile!!.mkdirs(); writeText(text) }
+    private fun all(root: File) = root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).path }.toSortedSet()
+
+    @Test fun markerKeepsUnknownFields() {
+        val text = HearthFolder.write(HearthFolder.Games("1234-5678", "/My Games/"), """{"format":1,"later":{"a":1}}""")
+        val m = HearthFolder.read(text)!!
+        assertEquals(HearthFolder.Games("1234-5678", "My Games"), m.games)
+        assertEquals("1234-5678:My Games", m.games!!.documentId)
+        assertTrue(text.contains("later"))
+        assertNull(HearthFolder.read(HearthFolder.write(null, text))!!.games)
+        assertNull(HearthFolder.read("{broken"))
+        assertNull(HearthFolder.read("[]"))
+    }
+
+    @Test fun findsFoldersWithMarkerOrRoms() {
+        assertTrue(Suite.find().isEmpty())
+        File(inner, "Hearth").mkdirs()
+        assertTrue("an empty folder of that name is not one", Suite.find().isEmpty())
+        file(card, "Hearth/suite.json", HearthFolder.write(null))
+        assertEquals(listOf(File(card, "Hearth")), Suite.find().map { it.dir })
+        File(inner, "Hearth/Roms").mkdirs()
+        assertEquals(2, Suite.find().size)
+        storages(false)
+        assertEquals(1, Suite.find().size)
+    }
+
+    @Test fun ensureAddsOnlyWhatIsMissing() {
+        val dir = File(inner, "Hearth"); file(dir, "Roms/snes/a.sfc"); file(dir, "Saves/x/y.sav")
+        Suite.ensure(dir, dir.path + "/Roms")
+        assertTrue(File(dir, "Backups").isDirectory && File(dir, "Shared").isDirectory)
+        assertNull(Suite.marker(dir)!!.games)
+        assertEquals(sortedSetOf("Roms/snes/a.sfc", "Saves/x/y.sav", "suite.json"), all(dir))
+        val time = File(dir, "suite.json").apply { setLastModified(1_000_000L) }.lastModified()
+        Suite.ensure(dir, dir.path + "/Roms")
+        assertEquals("nothing changed, nothing is written", time, File(dir, "suite.json").lastModified())
+    }
+
+    @Test fun ensureLeavesSavesToCauldron() { val dir = File(inner, "Hearth"); Suite.ensure(dir, dir.path + "/Roms"); assertFalse(File(dir, "Saves").exists()) }
+
+    @Test fun ownFolderIsNoted() {
+        file(card, "MyGames/snes/a.sfc")
+        val dir = File(card, "Hearth")
+        Suite.ensure(dir, card.path + "/MyGames")
+        assertEquals(HearthFolder.Games("1234-5678", "MyGames"), Suite.marker(dir)!!.games)
+        assertEquals(File(card, "MyGames"), Suite.gamesOf(dir))
+        assertFalse("no Roms beside it", File(dir, "Roms").exists())
+        Suite.ensure(dir, dir.path + "/Roms")
+        assertNull("back in Roms", Suite.marker(dir)!!.games)
+    }
+
+    @Test fun newerFormatIsNotRewritten() {
+        val dir = File(inner, "Hearth"); val text = """{"format":2,"games":{"volume":"primary","path":"X"}}"""
+        file(dir, "suite.json", text)
+        Suite.ensure(dir, dir.path + "/Roms")
+        assertEquals(text, File(dir, "suite.json").readText())
+    }
+
+    @Test fun oldFilesAreCopiedAndStay() {
+        val old = File(inner, "Documents/Hearth")
+        for (i in 10..22) file(old, "hearth-backup-202601$i-120000.json", "b$i")
+        file(old, "hearth-shared.json", "s"); file(old, "cauldron-shared.json", "c")
+        val dir = File(inner, "Hearth"); Suite.ensure(dir, dir.path + "/Roms")
+        file(dir, "Backups/hearth-backup-20260122-120000.json", "mine")
+        val was = all(old)
+        Suite.bringOwn(dir, old, old)
+        assertEquals("the old place is untouched", was, all(old))
+        assertEquals("the newest ten", 10, Backup.inDir(File(dir, "Backups")).size)
+        assertEquals("never overwritten", "mine", File(dir, "Backups/hearth-backup-20260122-120000.json").readText())
+        assertEquals("s", File(dir, "Shared/hearth-shared.json").readText())
+        assertFalse("Cauldron's file is Cauldron's", File(dir, "Shared/cauldron-shared.json").exists())
+        Suite.bringOwn(dir, old, old)
+        assertEquals(10, Backup.inDir(File(dir, "Backups")).size)
+    }
+
+    private fun two(): Pair<File, File> {
+        val a = File(inner, "Hearth/Roms"); val b = File(card, "Hearth/Roms")
+        file(a, "snes/one.sfc"); file(a, "snes/both.sfc", "inner"); file(a, "psx/disc/two.cue"); file(a, "psx/disc/two.bin"); file(a, "bios/x.bin"); file(a, ".hidden/z")
+        file(b, "snes/both.sfc", "card")
+        return a to b
+    }
+
+    @Test fun copyBringsWhatIsMissing() {
+        val (a, b) = two(); val was = all(a)
+        val p = Suite.plan(a, b)
+        assertEquals(4, p.steps.size); assertEquals(1, p.there)
+        val r = Suite.run(p, move = false)
+        assertEquals(4, r.copied); assertEquals(0, r.failed)
+        assertEquals(was, all(a))
+        assertEquals(sortedSetOf("bios/x.bin", "psx/disc/two.bin", "psx/disc/two.cue", "snes/both.sfc", "snes/one.sfc"), all(b))
+        assertEquals("card", File(b, "snes/both.sfc").readText())
+        assertEquals("snes/one.sfc", File(b, "snes/one.sfc").readText())
+        assertTrue("a second time there is nothing left", Suite.plan(a, b).steps.isEmpty())
+    }
+
+    @Test fun moveKeepsWhatIsInBothAndAllFolders() {
+        val (a, b) = two()
+        Suite.run(Suite.plan(a, b), move = true)
+        assertEquals(sortedSetOf(".hidden/z", "snes/both.sfc"), all(a))
+        assertTrue(File(a, "psx/disc").isDirectory)
+        assertEquals(5, all(b).size)
+    }
+
+    @Test fun stoppingLeavesNoHalfFile() {
+        val (a, b) = two(); var n = 0; val was = all(a)
+        val r = Suite.run(Suite.plan(a, b), move = false, active = { n < 2 }) { i, _ -> n = i }
+        assertTrue(r.copied < 4)
+        assertTrue(all(b).none { it.endsWith(".part") })
+        assertEquals(was, all(a))
+    }
+
+    @Test fun platformUnderAnotherName() {
+        val def = Catalog.systems.first { it.folders.size > 1 }
+        val a = File(inner, "Hearth/Roms"); val b = File(card, "Hearth/Roms")
+        file(a, def.folders[0] + "/g.x"); File(b, def.folders[1]).mkdirs()
+        assertEquals(File(b, def.folders[1] + "/g.x"), Suite.plan(a, b).steps.single().to)
+    }
+
+    @Test fun libraryFollowsAndKeepsWhatItKnows() {
+        val (a, b) = two()
+        val ga = File(a, "snes/one.sfc").path; val id = Scanner.gameId(ga)
+        val d = AppData(
+            settings = Settings(romRoot = a.path, lastGameId = id),
+            systems = listOf(SystemCfg("snes", "SNES", a.path + "/snes", listOf("sfc"), "x"), SystemCfg("gb", "GB", "/elsewhere/gb", listOf("gb"), "x")),
+            games = mapOf("snes" to listOf(GameEntry(id, "snes", "one", ga))),
+            meta = mapOf(id to GameMeta(favorite = true, plays = 7)),
+        )
+        Suite.run(Suite.plan(a, b), move = false)
+        val n = Suite.follow(d, listOf(a), b)
+        val gb = File(b, "snes/one.sfc").path
+        assertEquals(gb, n.games["snes"]!!.single().path)
+        assertEquals(Scanner.gameId(gb), n.games["snes"]!!.single().id)
+        assertEquals(7, n.meta[Scanner.gameId(gb)]!!.plays)
+        assertNotNull("the old entry stays", n.meta[id])
+        assertEquals(b.path + "/snes", n.systems[0].folder); assertEquals("/elsewhere/gb", n.systems[1].folder)
+        assertEquals(Scanner.gameId(gb), n.settings.lastGameId)
+    }
+
+    @Test fun cardOutIsNoticed() {
+        val path = file(card, "Hearth/Roms/snes/a.sfc").parent!!
+        assertTrue(Suite.storageThere(path))
+        storages(false); card.renameTo(File(tmp.root, "gone"))
+        assertFalse(Suite.storageThere(path))
+    }
+
+    @Test fun sharedFilesInBothPlaces() {
+        val new = File(inner, "Hearth/Shared"); val old = File(inner, "Documents/Hearth")
+        file(old, "cauldron-shared.json", """{"format":1,"games":{"snes/a.sfc":{"fav":true,"favAt":50}}}""")
+        file(new, "cauldron-shared.json", """{"format":1,"games":{"snes/a.sfc":{"fav":false,"favAt":90},"snes/b.sfc":{"fav":true,"favAt":10}}}""")
+        val was = File(old, "cauldron-shared.json").readText()
+        val g = { n: String -> GameEntry("id$n", "snes", n, "/x/Hearth/Roms/snes/$n.sfc") }
+        val d = AppData(systems = listOf(SystemCfg("snes", "SNES", "/x/Hearth/Roms/snes", listOf("sfc"), "x")), games = mapOf("snes" to listOf(g("a"), g("b"))), meta = mapOf("ida" to GameMeta(favorite = true, favoriteAt = 60)))
+        val c = SharedGames.sync(listOf(new, old), d, 100)
+        assertFalse("the newer setting counts", c["ida"]!!.favorite); assertTrue(c["idb"]!!.favorite)
+        assertTrue(File(new, "hearth-shared.json").isFile && File(old, "hearth-shared.json").isFile)
+        assertEquals(was, File(old, "cauldron-shared.json").readText())
+    }
+
+    // ---------- the whole way through Hearth ----------
+
+    /** Hearth with [data], allowed to read files, after its start. */
+    private fun hearth(data: AppData, text: String? = null, before: () -> Unit = {}): AppViewModel {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("storage")
+        Backup.oldDir().deleteRecursively()
+        before()
+        File(context.filesDir, "appdata.json").writeText(text ?: kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), data))
+        org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), context.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        val vm = AppViewModel(context)
+        wait("the start") { vm.appsReadForTest() }
+        return vm
+    }
+    private fun AppViewModel.appsReadForTest() = hasStorageAccess() && (data.value.settings.suiteFolder.isNotBlank() || suiteMissing || suiteQuestion || data.value.settings.romRoot.isBlank())
+    private fun wait(what: String, done: () -> Boolean) {
+        repeat(400) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); if (done()) return; Thread.sleep(10) }
+        throw AssertionError("still waiting for $what")
+    }
+    private fun library(roms: File): AppData {
+        val g = File(roms, "snes/one.sfc").path
+        return AppData(
+            settings = Settings(romRoot = roms.path, firstRunDone = true, tourDone = true, ratioMigrated = true, animations = false, uiSounds = false, autoUpdate = false, autoCover = false, weeklyBackup = false),
+            systems = listOf(SystemCfg("snes", "SNES", roms.path + "/snes", listOf("sfc"), "x", catalogId = "snes")),
+            games = mapOf("snes" to listOf(GameEntry(Scanner.gameId(g), "snes", "one", g))),
+            meta = mapOf(Scanner.gameId(g) to GameMeta(favorite = true, favoriteAt = 5, plays = 7)),
+        )
+    }
+
+    @Test fun startMakesTheFolder() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms))
+        assertEquals(File(inner, "Hearth").path, vm.data.value.settings.suiteFolder)
+        assertTrue(File(inner, "Hearth/suite.json").isFile && File(inner, "Hearth/Backups").isDirectory)
+        assertFalse(vm.suiteQuestion); assertFalse(vm.suiteMissing)
+        wait("the shared file") { File(inner, "Hearth/Shared").isDirectory }
+        vm.backupNow()
+        wait("the backup") { Backup.inDir(File(inner, "Hearth/Backups")).isNotEmpty() }
+        assertEquals("the old place gets it too", 1, Backup.inDir(Backup.oldDir()).size)
+    }
+
+    @Test fun movingThroughHearth() {
+        val (a, b) = two()
+        val vm = hearth(library(a))
+        assertTrue("two folders: Hearth asks", vm.suiteQuestion)
+        assertEquals("until then nothing changes", a.path, vm.data.value.settings.romRoot)
+        assertEquals(6, all(a).size)
+        vm.keepSuite(File(card, "Hearth"), listOf(File(inner, "Hearth")), AppViewModel.Merge.MOVE)
+        wait("moving") { vm.busy == null && vm.data.value.settings.suiteFolder == File(card, "Hearth").path }
+        assertEquals(b.path, vm.data.value.settings.romRoot)
+        assertFalse(File(a, "snes/one.sfc").exists()); assertTrue(File(b, "snes/one.sfc").isFile)
+        assertEquals("in both: the old one stays", "inner", File(a, "snes/both.sfc").readText())
+        assertTrue(File(inner, "Hearth/Roms/psx/disc").isDirectory)
+        wait("the scan") { vm.data.value.games["snes"].orEmpty().size == 2 }
+        val g = vm.data.value.games["snes"]!!.first { it.title == "one" }
+        assertEquals(File(b, "snes/one.sfc").path, g.path)
+        assertEquals("times played and favorite come along", 7, vm.data.value.meta[g.id]!!.plays)
+        assertTrue(vm.data.value.meta[g.id]!!.favorite)
+        assertFalse("not asked again", vm.suiteQuestion)
+    }
+
+    @Test fun leavingTouchesNothing() {
+        val (a, b) = two(); val was = all(a); val card0 = all(b)
+        val vm = hearth(library(a))
+        vm.keepSuite(File(card, "Hearth"), listOf(File(inner, "Hearth")), AppViewModel.Merge.LEAVE)
+        wait("the choice") { vm.busy == null && vm.data.value.settings.romRoot == b.path }
+        assertEquals(was, all(a)); assertEquals(card0, all(b))
+    }
+
+    @Test fun notNowKeepsTheFolderInUse() {
+        val (a, _) = two()
+        val vm = hearth(library(a))
+        wait("the folder in use") { vm.data.value.settings.suiteFolder.isNotBlank() }
+        vm.laterSuite()
+        assertEquals(a.path, vm.data.value.settings.romRoot)
+        assertEquals(File(inner, "Hearth").path, vm.data.value.settings.suiteFolder)
+        assertFalse(vm.suiteQuestion)
+    }
+
+    @Test fun ownFolderThroughHearth() {
+        val roms = File(card, "MyGames"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms))
+        assertEquals("on the same storage", File(card, "Hearth").path, vm.data.value.settings.suiteFolder)
+        assertEquals(HearthFolder.Games("1234-5678", "MyGames"), Suite.marker(File(card, "Hearth"))!!.games)
+        assertEquals(roms.path, vm.data.value.settings.romRoot)
+        assertFalse(File(inner, "Hearth").exists())
+    }
+
+    @Test fun cardOutThroughHearth() {
+        // Android takes the whole folder of the card away; the paths of the library stay as they were
+        val roms = File(tmp.root, "out/Hearth/Roms")
+        storages(false)
+        val d = library(roms)
+        val vm = hearth(d.copy(settings = d.settings.copy(suiteFolder = File(tmp.root, "out/Hearth").path)))
+        wait("noticing it") { vm.suiteMissing }
+        vm.rescan()
+        wait("the scan") { vm.busy == null }
+        repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(10) }
+        assertEquals("its games stay in the library", 1, vm.data.value.games["snes"]!!.size)
+        assertFalse("nothing is made instead", File(inner, "Hearth").exists() || File(tmp.root, "out").exists())
+    }
+
+    /** A backup of a Hearth whose games were in [roms]; its pictures are gone. */
+    private fun backupOf(roms: File, keys: Boolean = true): File {
+        val d = library(roms)
+        val id = d.games["snes"]!![0].id
+        val gone = File(tmp.root, "gone.img").path
+        val data = d.copy(
+            settings = d.settings.copy(autoCover = true, steamGridKey = if (keys) "key" else "", suiteFolder = "/somewhere/Hearth"),
+            meta = mapOf(id to d.meta[id]!!.copy(cover = gone, hero = gone, logo = gone, wide = gone)),
+        )
+        return file(tmp.root, "backup.json", kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), data))
+    }
+
+    @Test fun restoringInTheSetupGoesOn() {
+        val (a, b) = two()
+        file(b, "snes/one.sfc")
+        // in the setup the SD card was chosen; the backup is from when the games were on internal storage
+        val vm = hearth(AppData(settings = library(b).settings.copy(firstRunDone = false, firstRunStep = 3, suiteFolder = File(card, "Hearth").path, suiteAsked = true, suiteChosen = true)))
+        vm.restore(backupOf(a))
+        wait("the restore") { vm.firstRunStep == 4 }
+        wait("the scan") { vm.busy == null && vm.data.value.games["snes"].orEmpty().isNotEmpty() }
+        val s = vm.data.value.settings
+        assertFalse("the setup is not over", s.firstRunDone)
+        assertEquals("still in the setup", Screen.FirstRun, vm.current)
+        assertEquals("the chosen folder stays", b.path, s.romRoot)
+        assertEquals(File(card, "Hearth").path, s.suiteFolder); assertTrue(s.suiteChosen)
+        assertEquals("the key came along, and Hearth knows from where", listOf("steamGridKey"), s.keysFromBackup)
+        assertTrue("the artwork is noted for the end", s.artPending)
+        val g = vm.data.value.games["snes"]!!.first { it.title == "one" }
+        assertEquals(File(b, "snes/one.sfc").path, g.path)
+        assertEquals("what the backup knew about the game came along", 7, vm.data.value.meta[g.id]!!.plays)
+        assertTrue(vm.busy?.startsWith("Artwork") != true)
+        vm.finishFirstRun()
+        wait("the search for artwork") { vm.busy?.startsWith("Artwork") == true || vm.busy?.startsWith("Background") == true || vm.toast?.contains("source") == true || vm.toast?.contains("Found") == true || vm.toast?.contains("Artwork") == true }
+        assertTrue(vm.data.value.settings.firstRunDone)
+        assertTrue(vm.data.value.settings.keysFromBackup.isEmpty())
+        vm.stopFetch()
+    }
+
+    @Test fun backupsFolderCountsWhenNoneWasChosen() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(AppData(settings = library(roms).settings.copy(firstRunDone = false, firstRunStep = 3, romRoot = "")))
+        vm.restore(backupOf(roms, keys = false))
+        wait("the restore") { vm.firstRunStep == 4 }
+        assertEquals(roms.path, vm.data.value.settings.romRoot)
+        assertTrue("no key in the backup", vm.data.value.settings.keysFromBackup.isEmpty())
+        wait("the folder") { vm.data.value.settings.suiteFolder == File(inner, "Hearth").path }
+    }
+
+    @Test fun restoringLaterKeepsTheSetupDone() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms))
+        vm.restore(backupOf(roms))
+        wait("the restore") { vm.data.value.meta.values.any { it.cover == File(tmp.root, "gone.img").path } }
+        assertTrue(vm.data.value.settings.firstRunDone)
+        assertTrue(vm.current !is Screen.FirstRun)
+        vm.stopFetch()
+    }
+
+    /** Hearth 0.2.2 is updated: its data has none of the new settings and one that is gone. Nothing may be lost, and the setup may not start again. */
+    @Test fun updatingFrom022KeepsEverything() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val d = library(roms).let { it.copy(settings = it.settings.copy(steamGridKey = "key", accent = 3, theme = ThemeMode.LIGHT, qam = true, platformGrid = true)) }
+        val new = setOf("suiteFolder", "suiteAsked", "suiteChosen", "keysFromBackup", "steamGridBad")
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val all = json.encodeToJsonElement(AppData.serializer(), d) as kotlinx.serialization.json.JsonObject
+        val settings = (all["settings"] as kotlinx.serialization.json.JsonObject).filterKeys { it !in new } + ("uiSoundStyle" to kotlinx.serialization.json.JsonPrimitive(2))
+        val meta = (all["meta"] as kotlinx.serialization.json.JsonObject).mapValues { (_, m) -> kotlinx.serialization.json.JsonObject((m as kotlinx.serialization.json.JsonObject).filterKeys { it != "artFrom" }) }
+        val old = kotlinx.serialization.json.JsonObject(all + mapOf("settings" to kotlinx.serialization.json.JsonObject(settings), "meta" to kotlinx.serialization.json.JsonObject(meta))).toString()
+        assertTrue("uiSoundStyle" in old && "suiteFolder" !in old)
+        val vm = hearth(d, old) { File(Backup.oldDir(), "hearth-backup-20261201-120000.json").apply { parentFile!!.mkdirs(); writeText("{}") } }
+        val s = vm.data.value.settings
+        assertTrue(s.firstRunDone); assertTrue(vm.current !is Screen.FirstRun)
+        assertEquals("key", s.steamGridKey); assertEquals(3, s.accent); assertEquals(ThemeMode.LIGHT, s.theme); assertTrue(s.qam)
+        assertEquals(roms.path, s.romRoot)
+        val g = vm.data.value.games["snes"]!!.single()
+        assertEquals(7, vm.data.value.meta[g.id]!!.plays); assertTrue(vm.data.value.meta[g.id]!!.favorite)
+        wait("the old backup in its new place") { File(inner, "Hearth/Backups/hearth-backup-20261201-120000.json").isFile }
+        assertTrue("and still in the old one", File(Backup.oldDir(), "hearth-backup-20261201-120000.json").isFile)
+    }
+
+    @Test fun updaterKnowsTestVersions() {
+        assertTrue(Updater.isNewer("v0.3.0-rc1", "0.2.2"))
+        assertTrue(Updater.isNewer("v0.3.0-rc2", "0.3.0-rc1"))
+        assertTrue("the finished one follows its test versions", Updater.isNewer("v0.3.0", "0.3.0-rc2"))
+        assertFalse(Updater.isNewer("v0.3.0-rc1", "0.3.0")); assertFalse(Updater.isNewer("v0.3.0", "0.3.0"))
+        assertFalse(Updater.isNewer("v0.3.0-rc1", "0.3.0-rc1")); assertFalse(Updater.isNewer("v0.2.2", "0.3.0-rc1"))
+        assertFalse(Updater.isNewer("latest-debug", "0.2.2"))
+    }
+
+    @Test fun otherAppsReadTheFolder() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms))
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        wait("the answer") { ThemeShare.read(context).folder.isNotBlank() }
+        val provider = org.robolectric.Robolectric.setupContentProvider(ThemeProvider::class.java)
+        provider.query(ThemeShare.uri(context), null, null, null, null)!!.use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(File(inner, "Hearth").path, c.getString(c.getColumnIndexOrThrow("folder")))
+            assertEquals(vm.data.value.settings.romRoot, c.getString(c.getColumnIndexOrThrow("romRoot")))
+            assertEquals(1, c.getInt(c.getColumnIndexOrThrow("format")))
+            assertEquals("60 at first", 60, c.getInt(c.getColumnIndexOrThrow("soundVolume")))
+        }
+        vm.set { it.copy(uiVolume = 35) }
+        wait("the new volume") { ThemeShare.read(context).volume == 35 }
+        provider.query(ThemeShare.uri(context), null, null, null, null)!!.use { c ->
+            assertTrue(c.moveToFirst()); assertEquals(35, c.getInt(c.getColumnIndexOrThrow("soundVolume")))
+        }
+    }
+
+    /** Cauldron takes the covers' shapes over from Hearth, and hears of a change. */
+    @Test fun otherAppsReadTheCoverShapes() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms))
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val provider = org.robolectric.Robolectric.setupContentProvider(ThemeProvider::class.java)
+        fun answer() = provider.query(ThemeShare.uri(context), null, null, null, null)!!.use { c ->
+            assertTrue(c.moveToFirst()); assertEquals("the format stays", 1, c.getInt(c.getColumnIndexOrThrow("format")))
+            c.getString(c.getColumnIndexOrThrow("coverShapes")).split(",")
+        }
+        wait("the systems") { "snes=2:3" in answer() }
+        assertEquals("favorites=2:3", answer().last())
+        assertEquals(vm.data.value.systems.map { it.id } + "favorites", answer().map { it.substringBefore("=") })
+        var told = 0
+        context.contentResolver.registerContentObserver(ThemeShare.uri(context), false, object : android.database.ContentObserver(null) { override fun onChange(selfChange: Boolean) { told++ } })
+        vm.updateSystem("snes") { it.copy(artRatio = "4:3") }
+        wait("the new shape, announced") { "snes=4:3" in answer() && told > 0 }
+        vm.set { it.copy(favCoverShape = "16:9") }
+        wait("Favorites") { answer().last() == "favorites=16:9" }
+        // the note of an older Hearth has no shapes: they come from the app's own data, not empty
+        context.getSharedPreferences("shared-look", android.content.Context.MODE_PRIVATE).edit().remove("shapes").commit()
+        wait("the saved data") { answer().last().startsWith("favorites=") }
+    }
+
+    /** What goes along when Hearth starts a game in Cauldron. An older Cauldron ignores what it does not know. */
+    @Test fun cauldronGetsNameLookAndVolume() {
+        val x = Catalog.emulators.first { it.id == "cauldron" }.spec!!.extras.associate { it.key to it.value }
+        assertEquals("{game.title}", x["title"])
+        assertEquals("{hearth.mode}", x["hearthMode"]); assertEquals("{hearth.accentBase}", x["hearthAccentBase"]); assertEquals("{hearth.volume}", x["hearthVolume"])
+        for (old in listOf("path", "hearthBg", "hearthText", "hearthSub", "hearthAccent", "hearthDark")) assertTrue(old, old in x)
+    }
+
+    /** Skewer gets the game's path and the same words, look and loudness as Cauldron. Peanuts Native stays as it was. */
+    @Test fun skewerGetsNameLookAndVolume() {
+        val e = Catalog.emulators.first { it.id == "skewer" }
+        assertEquals(listOf("app.hearth.skewer"), e.packages); assertEquals("app.hearth.skewer.Launch", e.spec!!.activity)
+        assertEquals(
+            mapOf("game" to "{file.path}", "title" to "{game.title}", "hearthMode" to "{hearth.mode}", "hearthAccentBase" to "{hearth.accentBase}", "hearthVolume" to "{hearth.volume}"),
+            e.spec!!.extras.associate { it.key to it.value },
+        )
+        assertTrue("never a content link", Catalog.variants(e).none { v -> v.spec?.extras.orEmpty().any { it.value.contains("{file.uri}") } })
+        assertEquals("the default for Switch", "peanuts", Catalog.system("switch")!!.emulator)
+        assertEquals(1, Catalog.emulators.first { it.id == "peanuts" }.spec!!.extras.size)
+    }
+
+    /** Downloaded APKs go once they are installed, broken or a day old; one that waits for the install stays. */
+    @Test fun downloadedApksAreCleanedUp() {
+        val hour = 3600_000L
+        assertTrue("installed", Updater.done(36, 36, 0))
+        assertTrue("a newer one is installed", Updater.done(36, 37, 0))
+        assertFalse("not installed yet", Updater.done(37, 36, hour))
+        assertFalse("an emulator that is not there yet", Updater.done(5, null, hour))
+        assertTrue("cancelled", Updater.done(37, 36, 25 * hour))
+        assertTrue("not readable", Updater.done(null, null, 0))
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val broken = File(ctx.cacheDir, "update.apk").apply { writeText("half a download") }
+        val other = File(ctx.cacheDir, "something else.apk").apply { writeText("not ours") }
+        Updater.cleanUp(ctx)
+        assertFalse(broken.exists())
+        assertTrue(other.exists())
+    }
+
+    /** Cauldron opens in place (Android's "grow", from the whole screen), and every start is one of its own. Other apps start as always. */
+    @Test fun cauldronStartsInPlaceAndEveryTime() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val shadow = org.robolectric.Shadows.shadowOf(app)
+        fun start(pkg: String): org.robolectric.shadows.ShadowActivity.IntentForResult {
+            val i = android.content.Intent("app.hearth.cauldron.PLAY").setClassName(pkg, "$pkg.Play").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            LaunchEngine.startQuietly(app, i, pkg)
+            return shadow.nextStartedActivityForResult
+        }
+        val a = start("app.hearth.cauldron"); val b = start("app.hearth.cauldron")
+        assertFalse("the second game is not taken for the first", a.intent.filterEquals(b.intent))
+        val size = app.resources.displayMetrics
+        assertEquals("grow", 2, a.options!!.getInt("android:activity.animType"))
+        assertEquals(0, a.options!!.getInt("android:activity.animStartX")); assertEquals(0, a.options!!.getInt("android:activity.animStartY"))
+        assertEquals(size.widthPixels, a.options!!.getInt("android:activity.animWidth")); assertEquals(size.heightPixels, a.options!!.getInt("android:activity.animHeight"))
+        val sk = start("app.hearth.skewer"); val sk2 = start("app.hearth.skewer")
+        assertFalse("each game of Skewer is one of its own too", sk.intent.filterEquals(sk2.intent))
+        assertEquals("Skewer grows in place too", 2, sk.options!!.getInt("android:activity.animType"))
+        val other = start("com.retroarch")
+        assertNull(other.options); assertNull(other.intent.identifier)
+    }
+
+    /** Skewer's .nutshell files are games. One that also has a .nup shows once, as the .nup. */
+    @Test fun nutshellAndNupShowOnce() {
+        val dir = File(tmp.root, "switch").apply { mkdirs() }
+        /** The start of a .nup: its header, then the list of packages (title ID and kind: 0 the game, 1 an update, 2 an add-on). */
+        fun nup(name: String, vararg packages: Pair<Long, Int>) {
+            val b = java.nio.ByteBuffer.allocate(0x80 + 0x30 + 0x40 * packages.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            "NUP".forEachIndexed { i, c -> b.put(i, c.code.toByte()) }
+            b.put(3, 1.toByte()); b.putShort(4, 0x80.toShort()); b.putInt(0x48, packages.size)
+            packages.forEachIndexed { i, (id, kind) -> b.putLong(0xB0 + 0x40 * i, id); b.put(0xB0 + 0x40 * i + 0x18, kind.toByte()) }
+            File(dir, name).writeBytes(b.array())
+        }
+        fun entry(name: String, id: String) = File(dir, "$name.nutshell").writeText("Peanuts Native app.hearth.skewer\n$id\n")
+        // told by what is in the .nup, whatever it is called
+        nup("my odyssey.nup", 0x0100000000010000L to 0, 0x0100000000010800L to 1, 0x0100000000011001L to 2)
+        entry("Super Mario Odyssey [0100000000010000]", "0100000000010000")
+        // only an update in the .nup, and an entry somebody renamed
+        nup("Zelda.nup", 0x0100F2C0115B6800L to 1); entry("My Zelda", "0100F2C0115B6000")
+        // not readable as a .nup: its name tells
+        File(dir, "Kirby [01004D300C5AE000][v0].nup").writeText("?"); entry("Kirby [01004D300C5AE000]", "01004D300C5AE000")
+        // no .nup of its own: it stays. Another game's .nup does not hide it
+        entry("Pokemon Legends Z-A [0100F43008C44000]", "0100F43008C44000")
+        // a collection: its first program is the file's, the other game keeps its own entry
+        nup("Collection.nup", 0x010090C022978000L to 0, 0x010090C022978003L to 0); entry("Second Game [010090C022978003]", "010090C022978003")
+        // nothing to go by: it stays
+        File(dir, "Other.nutshell").writeText("something else")
+        // a saved platform still has the old list of formats
+        val sys = SystemCfg(id = "switch", name = "Nintendo Switch", folder = dir.path, extensions = listOf("nsp", "nup"), emulatorId = "peanuts", catalogId = "switch")
+        val found = Scanner.scan(sys, true)
+        assertEquals(
+            listOf("Collection.nup", "Kirby [01004D300C5AE000][v0].nup", "my odyssey.nup", "Other.nutshell", "Pokemon Legends Z-A [0100F43008C44000].nutshell", "Second Game [010090C022978003].nutshell", "Zelda.nup"),
+            found.map { File(it.path).name },
+        )
+        assertTrue("the title has no bracket", found.any { it.title == "Pokemon Legends Z-A" })
+    }
+
+    /** A download tells how far it is, and says nothing about it when the server names no size. */
+    @Test fun downloadsTellHowFarTheyAre() {
+        val body = ByteArray(300_000) { it.toByte() }
+        fun fetch(length: Boolean): List<Float?> {
+            val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+            val answer = kotlin.concurrent.thread {
+                server.accept().use { s ->
+                    val r = s.getInputStream().bufferedReader()
+                    while (!r.readLine().isNullOrEmpty()) { /* the request's lines */ }
+                    val o = s.getOutputStream()
+                    o.write(("HTTP/1.1 200 OK\r\n" + (if (length) "Content-Length: " + body.size + "\r\n" else "") + "Connection: close\r\n\r\n").toByteArray())
+                    o.write(body); o.flush()
+                }
+            }
+            val heard = mutableListOf<Float?>()
+            val dest = File.createTempFile("download", ".bin")
+            Net.testAnswer = null
+            Net.download("http://127.0.0.1:" + server.localPort + "/a.apk", dest) { heard += it }
+            answer.join(5000); server.close()
+            assertTrue("the whole file arrived", dest.readBytes().contentEquals(body)); dest.delete()
+            return heard
+        }
+        val known = fetch(true)
+        assertEquals(0f, known.first()); assertEquals(1f, known.last())
+        assertTrue("it only grows", known.filterNotNull().zipWithNext().all { (a, b) -> b > a })
+        assertEquals("no size, no number", listOf<Float?>(null), fetch(false))
+    }
+
+    /** Android's start screen has the background of the theme chosen in Hearth. */
+    @Test fun startScreenFollowsTheTheme() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        fun bg(mode: ThemeMode): Int {
+            val a = android.view.ContextThemeWrapper(context, app.hearth.home.ui.startTheme(mode)).obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenBackground))
+            return a.getColor(0, 0).also { a.recycle() }
+        }
+        assertEquals(0xFF140B08.toInt(), bg(ThemeMode.DARK))
+        assertEquals(0xFF000000.toInt(), bg(ThemeMode.AMOLED))
+        assertEquals(0xFFF4EBE1.toInt(), bg(ThemeMode.LIGHT))
+        assertTrue("by day or by night", bg(ThemeMode.SYSTEM) in listOf(0xFFF4EBE1.toInt(), 0xFF140B08.toInt()))
+    }
+
+    /** The order GitHub really answered in on the day of rc10: the check has to find rc10, and later the finished version. */
+    @Test fun theNewestReleaseIsFoundInAnyOrder() {
+        fun list(vararg tags: String) = tags.map { kotlinx.serialization.json.JsonObject(mapOf("tag_name" to kotlinx.serialization.json.JsonPrimitive(it))) }
+        fun newest(vararg tags: String) = (Updater.newest(list(*tags))?.get("tag_name") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        assertEquals("v0.3.0-rc10", newest("v0.3.0-rc9", "v0.3.0-rc8", "v0.3.0-rc10", "v0.3.0-rc7", "v0.2.2", "latest-debug"))
+        assertEquals("v0.3.0", newest("v0.3.0-rc10", "v0.3.0", "v0.3.0-rc9"))
+        assertEquals("v0.3.1-rc1", newest("v0.3.0", "v0.3.1-rc1", "latest-debug"))
+        assertNull(newest("latest-debug"))
+        assertTrue(Updater.isNewer("v0.3.0-rc10", "0.3.0-rc9"))
+    }
+
+    /** The Starting picture stays while a slow app opens, and goes when nothing opens or the app closes itself. */
+    @Test fun startingStaysUntilTheGameHasTheScreen() {
+        fun took(vararg steps: Pair<Long, Pair<Boolean, Boolean>>): Long = kotlinx.coroutines.runBlocking {
+            val host = kotlinx.coroutines.flow.MutableStateFlow(false to true)
+            val play = launch { for ((ms, v) in steps) { kotlinx.coroutines.delay(ms); host.value = v } }
+            val t = System.nanoTime()
+            untilTakenOver(host, quick = 300)
+            ((System.nanoTime() - t) / 1_000_000).also { play.cancel() }
+        }
+        assertTrue("nothing opened", took() in 250..700)
+        assertTrue("a slow start is waited for", took(20L to (false to false), 700L to (true to false)) in 650..1300)
+        assertTrue("the app closed itself", took(20L to (false to false), 200L to (false to true)) in 150..650)
+        assertTrue("see-through first, in front for a moment, then the game", took(20L to (false to false), 200L to (false to true), 100L to (false to false), 600L to (true to false)) in 850..1500)
+        assertTrue("Cauldron asks something over it, then Cancel", took(20L to (false to false), 1500L to (false to true)) in 1450..2300)
+    }
+}

@@ -83,7 +83,7 @@ object Notifs {
             val ex = n.extras
             val template = ex?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
             if (template.contains("MediaStyle")) {
-                if (token == null) token = runCatching { ex?.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java) }.getOrNull()
+                if (token == null) token = runCatching { ex?.let { androidx.core.os.BundleCompat.getParcelable(it, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java) } }.getOrNull()
                 continue
             }
             if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) continue
@@ -139,10 +139,23 @@ object Notifs {
     fun dismiss(key: String) { runCatching { service?.cancelNotification(key) } }
     fun clearAll() { items.forEach { dismiss(it.key) } }
 
-    /** Starts what the notification points to. A notification that removes itself when tapped is removed. */
-    fun open(i: NItem) {
-        runCatching { i.intent?.send() }
-        if (i.autoCancel) dismiss(i.key)
+    /**
+     * Starts what the notification points to. Since Android 14 the app that sends a notification's intent must say itself that the
+     * other app may come to the front; without that Android blocks it and reports nothing. When the notification leads nowhere,
+     * the app itself is opened. A notification that removes itself when tapped is removed, but only when something was opened.
+     */
+    fun open(ctx: Context, i: NItem) {
+        val sent = i.intent != null && runCatching {
+            val options = if (android.os.Build.VERSION.SDK_INT >= 34) android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
+            i.intent.send(ctx, 0, null, null, null, null, options)
+        }.isSuccess
+        val opened = sent || runCatching {
+            val start = ctx.packageManager.getLaunchIntentForPackage(i.pkg) ?: return@runCatching false
+            ctx.startActivity(start.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        if (opened && i.autoCancel) dismiss(i.key)
     }
 }
 

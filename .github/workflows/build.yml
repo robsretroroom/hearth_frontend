@@ -15,6 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The Firelight kit is shared by Hearth, Cauldron, Ember and Wildfire: this app's copy must match Hearth's.
+      - name: Check the Firelight kit
+        run: bash tools/check-firelight.sh app/src/main/kotlin/app/hearth/home/ui/firelight
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -41,7 +45,9 @@ jobs:
             echo "No release key: signing with the debug key"
           fi
 
+      # The firelight-kit branch builds only the Firelight alpha, further down.
       - name: Build debug APK
+        if: github.head_ref != 'firelight-kit' && github.ref_name != 'firelight-kit'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -49,6 +55,7 @@ jobs:
         run: gradle assembleStandardDebug assembleStandardRelease assembleQamRelease --stacktrace
 
       - uses: actions/upload-artifact@v6
+        if: github.head_ref != 'firelight-kit' && github.ref_name != 'firelight-kit'
         with:
           name: hearth-debug-apk
           path: |
@@ -57,9 +64,28 @@ jobs:
             app/build/outputs/apk/qam/release/*.apk
           if-no-files-found: error
 
+      # The Firelight alpha (0.2.9.9): its own app that installs beside the normal one. Only from the firelight-kit
+      # branch, never released: the APKs are on the run's page.
+      - name: Build the Firelight alpha
+        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle -Pfirelight=true assembleStandardRelease assembleQamRelease --stacktrace
+
+      - uses: actions/upload-artifact@v6
+        if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+        with:
+          name: hearth-firelight-alpha
+          path: |
+            app/build/outputs/apk/standard/release/*.apk
+            app/build/outputs/apk/qam/release/*.apk
+          if-no-files-found: error
+
       # A permanent release for every version number. An existing one is never touched, so older versions stay available.
       - name: Create the release for this version
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name != 'firelight-kit'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -79,7 +105,7 @@ jobs:
           {
             echo
             echo "---"
-            echo "**Hearth-$VERSION.apk** is the standard edition. **Hearth-${VERSION}_QAM.apk** is the same app with the Quick Access Menu. Check a download against the matching \`.sha256\` file. Needs Android 15 or newer."
+            echo "**Hearth-$VERSION.apk** is the standard edition. **Hearth-${VERSION}_QAM.apk** is the same app with the Quick Access Menu. Check a download against the matching \`.sha256\` file. Needs Android 12 or newer."
             echo "Built from commit ${GITHUB_SHA::7}."
           } >> notes.md
           FLAGS="--latest"
@@ -87,8 +113,9 @@ jobs:
           gh release create "v$VERSION" "rel/Hearth-$VERSION.apk" "rel/Hearth-$VERSION.apk.sha256" "rel/Hearth-${VERSION}_QAM.apk" "rel/Hearth-${VERSION}_QAM.apk.sha256" --target "$GITHUB_SHA" $FLAGS --title "$TITLE" --notes-file notes.md
 
       # A normal download link, so the APK does not have to be fetched from the Actions page.
+      # Only from main: a test version (0.3.0-rc1) comes from a branch of its own and leaves this one alone.
       - name: Put the debug APK on a release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -100,3 +127,71 @@ jobs:
           gh release create latest-debug Hearth.apk Hearth_QAM.apk Hearth-debug.apk Hearth.sha256 \
             --prerelease --target "$GITHUB_SHA" --title "Latest debug build" \
             --notes "Rolling build of the latest commit (${GITHUB_SHA::7}), for testing. It can be unfinished. Use the numbered releases for everyday use. Hearth.apk is the optimized build, Hearth_QAM.apk adds the Quick Access Menu, Hearth-debug.apk is slow and only for debugging."
+
+  # The Firelight tests and pictures, beside the build of the alpha instead of after it.
+  pictures:
+    if: github.head_ref == 'firelight-kit' || github.ref_name == 'firelight-kit'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.10.2"
+
+      # The library the tests run on. Its server sometimes refuses the download ("429 Too Many Requests"), so it is kept from one run to the next.
+      - uses: actions/cache/restore@v4
+        id: stored
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.13-sdk34
+
+      # Pictures of the Firelight look (FirelightShotsTest), on the run's page, to check by eye.
+      - name: Draw the Firelight pictures
+        continue-on-error: true
+        run: gradle -Pfirelight=true testStandardDebugUnitTest --tests "app.hearth.home.*" --stacktrace
+
+      # Kept only when it is complete: after a refused download there is nothing to keep.
+      - name: Is the test library there
+        id: library
+        run: ls ~/.m2/repository/org/robolectric/android-all-instrumented/*/*.jar && echo "there=yes" >> "$GITHUB_OUTPUT" || true
+
+      - uses: actions/cache/save@v4
+        if: steps.library.outputs.there == 'yes' && steps.stored.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.13-sdk34
+
+      # The same pictures in the log, one line each, for checking from where the artifact zip cannot be opened.
+      - name: Firelight pictures in the log
+        continue-on-error: true
+        run: |
+          for f in app/build/screens/*.png; do echo "FIREPIC $(basename "$f") $(base64 -w0 "$f")"; done
+          grep -h "<testsuite " app/build/test-results/*/*.xml 2>/dev/null | grep -o 'name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' | sed 's/^/TESTSUITE /' || true
+          # why a picture failed: the whole failure, and what caused it
+          grep -h -A25 "<failure" app/build/test-results/*/*.xml 2>/dev/null | cut -c1-400 | head -120 || true
+          grep -h -A14 "Suppressed: \|Caused by: " app/build/test-results/*/*.xml 2>/dev/null | cut -c1-300 | head -160 || true
+
+      # Every picture compared with its saved reference in docs/firelight-pictures: what changed, what is new, what is gone.
+      # A changed picture that was not meant to change means something else moved along. See docs/FIRELIGHT.md.
+      - name: Compare the Firelight pictures
+        continue-on-error: true
+        run: python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures
+
+      - uses: actions/upload-artifact@v6
+        continue-on-error: true
+        with:
+          name: hearth-firelight-pictures
+          path: |
+            app/build/screens/*.png
+            app/build/reports/tests/

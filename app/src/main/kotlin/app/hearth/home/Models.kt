@@ -42,6 +42,9 @@ data class EmulatorDef(
 /** One way to start a game with an emulator. The list of variants of an emulator is built in code, only the chosen id is saved. */
 data class LaunchVariant(val id: String, val label: String, val kind: LaunchKind, val spec: LaunchSpec?, val hint: String = "")
 
+/** The shapes a platform's covers can have, and those of Favorites and Recent: from tall to wide, in this order everywhere. */
+val COVER_SHAPES = listOf("2:3", "3:4", "1:1", "4:3", "16:9")
+
 @Serializable
 data class SystemCfg(
     val id: String,
@@ -97,6 +100,10 @@ data class GameMeta(
     val wide: String? = null,
     /** True once Hearth looked for hero, logo and landscape art, so it does not ask again and again. Resync clears it. */
     val artTried: Boolean = false,
+    /** Kinds of pictures the player removed ("cover", "hero", "logo", "wide"). Hearth does not bring them back by itself. */
+    val artRemoved: Set<String> = emptySet(),
+    /** Where a picture came from: its file name to a short code of its web address, so the window of pictures can mark it. Never the address itself, it can hold a login. */
+    val artFrom: Map<String, String> = emptyMap(),
     /** A picture the player chose or uploaded. Replacing artwork leaves these alone unless asked. */
     val userPicked: Boolean = false,
 )
@@ -125,7 +132,7 @@ data class Settings(
     val appsGrid: Boolean = true,
     /** Package of the icon pack used for the apps list, "" for the icons Android gives each app. */
     val iconPack: String = "",
-    /** The Quick Access Menu (Select, or a swipe in from the middle of the right edge). Off until the player turns it on. */
+    /** The Quick Access Menu (Select, or the round button at the top right). Off until the player turns it on. */
     val qam: Boolean = false,
     /** Keeps the screen on while Hearth is open. Set from the Quick Access Menu. */
     val keepAwake: Boolean = false,
@@ -139,10 +146,10 @@ data class Settings(
     val haptics: Boolean = true,
     val sounds: Boolean = false,
     val animations: Boolean = true,
-    /** Short tones when moving, selecting and going back. */
+    /** The Firelight sounds, see Sounds. */
     val uiSounds: Boolean = true,
-    /** 0 Ember wood (the default), 1 Hearth glow, 2 Chime. */
-    val uiSoundStyle: Int = 0,
+    /** How loud they are, 0 to 100, on top of the media volume. The start value is the kit's FireSounds.DEFAULT_VOLUME. */
+    val uiVolume: Int = 60,
     /** Old setting, no longer used. See [startScreen]. */
     val openAt: Int = 0,
     /** 0 platform chooser, 1 game launcher. B switches between the two. */
@@ -159,6 +166,12 @@ data class Settings(
     val favCoverShape: String = "2:3",
     /** True once the player allowed root for Hearth. Hearth never asks for root on its own. */
     val rootGranted: Boolean = false,
+    /** The lights around the thumb sticks follow the accent colour, see [StickLights]. */
+    val stickLights: Boolean = false,
+    /** How much the right stick's red, green and blue differ from the left one's, in percent, see [StickTune]. */
+    val stickRed: Int = 0,
+    val stickGreen: Int = 0,
+    val stickBlue: Int = 0,
     val returnToGame: Boolean = true,
     val perGameEmulator: Boolean = true,
     /** 0 SteamGridDB, 1 ScreenScraper, 2 TheGamesDB, 3 Libretro, 4 IGDB. */
@@ -201,6 +214,16 @@ data class Settings(
     /** The artwork search that a new SteamGridDB key starts is not finished yet: it carries on at the next start. */
     val artPending: Boolean = false,
     val romRoot: String = "",
+    /** The one Hearth folder of the suite (see Suite), as a full path. Empty until there is one. */
+    val suiteFolder: String = "",
+    /** The player was asked which of two Hearth folders to keep, so Hearth does not ask at every start. */
+    val suiteAsked: Boolean = false,
+    /** The player chose between two Hearth folders ([suiteFolder] is the one kept). False after "Not now". */
+    val suiteChosen: Boolean = false,
+    /** Keys that came with a backup restored during the setup, by the name of their setting: the Artwork step says so. Empty once the setup is done. */
+    val keysFromBackup: List<String> = emptyList(),
+    /** SteamGridDB did not accept the key that is entered. */
+    val steamGridBad: Boolean = false,
     val lastGameId: String? = null,
     val lastSystemId: String? = null,
     val repo: String = "",

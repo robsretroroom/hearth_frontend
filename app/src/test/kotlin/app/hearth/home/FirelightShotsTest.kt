@@ -1,0 +1,1266 @@
+package app.hearth.home
+
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import app.hearth.home.ui.SettingsPages
+import app.hearth.home.ui.AppRoot
+import app.hearth.home.ui.firelight.*
+import app.hearth.home.ui.firelight.hearth.*
+import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.unit.sp
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Draws Hearth's Firelight screens and the shared parts with the canvas's sample data, at the canvas's size (1280 by 720),
+ * and saves each in build/screens, so they can be laid beside the boards of "Firelight — all four apps" and compared.
+ */
+@RunWith(PartRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi", application = android.app.Application::class)
+abstract class FirelightShotsTest {
+    @get:Rule(order = 0)
+    val register =
+        object : org.junit.rules.TestWatcher() {
+            override fun starting(description: org.junit.runner.Description) {
+                val app = org.robolectric.RuntimeEnvironment.getApplication()
+                org.robolectric.Shadows.shadowOf(app.packageManager).addActivityIfNotPresent(
+                    android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java),
+                )
+            }
+        }
+
+    @get:Rule(order = 1)
+    val rule = createComposeRule()
+
+    private fun board(name: String, mode: FireMode = FireMode.Dark, art: Boolean = false, accent: Color? = null, content: @Composable (FirePal) -> Unit) {
+        val pal = if (accent != null) firePal(mode, accent) else firePal(mode)
+        rule.setContent {
+            HearthFireType {
+                FireBackdrop(pal, art = if (art && mode != FireMode.Amoled) ({ Scenery(mode) }) else null) { content(pal) }
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    /** The canvas's stand-in artwork: a big moon and two rows of hills. */
+    @Composable
+    private fun Scenery(mode: FireMode) {
+        val light = mode == FireMode.Light
+        Canvas(Modifier.fillMaxSize()) {
+            val sx = size.width / 1280f
+            val sy = size.height / 720f
+            drawRect(if (light) Color(0xFFF1E4D6) else Color(0xFF24122A))
+            drawCircle(if (light) Color(0xFFEDD3BF) else Color(0xFF4A2448), 210f * sx, Offset(1010f * sx, 190f * sy))
+            drawCircle(if (light) Color(0xFFE6BFA3) else Color(0xFF7A3550), 150f * sx, Offset(1010f * sx, 190f * sy))
+            fun hills(pts: List<Pair<Float, Float>>, c: Color) {
+                val p = Path()
+                p.moveTo(0f, pts[0].second * sy)
+                pts.forEach { (x, y) -> p.lineTo(x * sx, y * sy) }
+                p.lineTo(size.width, size.height); p.lineTo(0f, size.height); p.close()
+                drawPath(p, c)
+            }
+            hills(listOf(0f to 470f, 140f to 380f, 240f to 440f, 380f to 330f, 520f to 450f, 640f to 360f, 800f to 470f, 940f to 390f, 1100f to 480f, 1280f to 400f), if (light) Color(0xFFE8D6C6) else Color(0xFF33162A))
+            hills(listOf(0f to 560f, 180f to 480f, 330f to 540f, 470f to 470f, 650f to 560f, 820f to 500f, 990f to 570f, 1150f to 510f, 1280f to 550f), if (light) Color(0xFFDFC8B4) else Color(0xFF200D18))
+        }
+    }
+
+    private val tiles = listOf(
+        HearthTile("Recent", "12 games"), HearthTile("Favorites", "7 games"), HearthTile("Game Boy Advance", "48 games", true),
+        HearthTile("SNES", "112 games", true), HearthTile("PlayStation", "36 games", true), HearthTile("Nintendo 64", "22 games", true),
+        HearthTile("PSP", "No emulator yet", false), HearthTile("Switch", "9 games", true),
+    )
+    private val cont = HearthContinue("Continue · SNES", "Super Metroid", "Played 2 h ago · 14 h")
+
+    @Composable
+    private fun Home(pal: FirePal, focused: Int = 0) = FireHearthHome(pal, cont, tiles, focused, "16:48", 82)
+
+    @Test fun hearthHome() = board("hearth_home", art = true) { Home(it) }
+    @Test fun hearthHomeLight() = board("hearth_home_light", FireMode.Light, art = true) { Home(it) }
+    @Test fun hearthHomeAmoled() = board("hearth_home_amoled", FireMode.Amoled) { Home(it) }
+
+    // The accent colour reaches the whole look: compare with the canvas's "Accent" boards
+    @Test fun accentBlue() = board("accent_blue", art = true, accent = Color(0xFF4DA3FF)) { Home(it) }
+    @Test fun accentGreen() = board("accent_green", art = true, accent = Color(0xFF3DD68C)) { Home(it) }
+    @Test fun accentViolet() = board("accent_violet", art = true, accent = Color(0xFFB18CFF)) { Home(it) }
+    @Test fun accentBlueLight() = board("accent_blue_light", FireMode.Light, art = true, accent = Color(0xFF4DA3FF)) { Home(it) }
+
+    @Test fun hearthGames() = board("hearth_games") { pal ->
+        val tabs = listOf("Recent", "Favorites", "|", "GBA", "SNES", "PS1", "N64", "PSP", "Switch").map { if (it == "|") FireTab("", true) else FireTab(it) }
+        val games = listOf("Chrono Trigger", "Donkey Kong Country 2", "EarthBound", "F-Zero", "Final Fantasy VI", "Kirby Super Star", "Mega Man X", "Secret of Mana")
+            .mapIndexed { i, t -> HearthGameRow(t, i == 0 || i == 6, if (i == 2) listOf("1995", "RPG", "Ape · HAL", "Nintendo") else emptyList()) }
+        FireHearthGames(pal, tabs, 4, games, 2, "Played 3 times", "Last: 2 weeks ago", "16:48", 82, cover = { Box(Modifier.fillMaxSize().background(Color(0xFF6A3A26))) })
+    }
+
+    @Test fun hearthQuick() = board("hearth_qam", art = true) { pal ->
+        Home(pal, -1)
+        FireHearthQuick(pal, 0, "16:48 · 82%") {
+            FireSliderCard(FireIcons.sun, "Brightness", 68, pal, true)
+            FireSliderCard(FireIcons.volume, "Volume", 45, pal, false)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FireToggleTile(FireIcons.wifi, "Wi-Fi", "Home", true, pal, false, Modifier.weight(1f))
+                    FireToggleTile(FireIcons.bluetooth, "Bluetooth", "Controller", true, pal, false, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FireToggleTile(FireIcons.moon, "Do not disturb", "Off", false, pal, false, Modifier.weight(1f))
+                    FireToggleTile(FireIcons.lock, "Rotation lock", "On", true, pal, false, Modifier.weight(1f))
+                }
+            }
+            FireQuickRow("Hearth settings", pal, false)
+        }
+    }
+
+    @Test fun settingsHearth() = board("settings_hearth") { pal ->
+        FireSettingsHome(FireApp.Hearth, "Hearth", HearthSettingsCards, pal, 0, onBack = {}, headerRight = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus("16:48", 82, pal) }, barLeft = { FireButton("Search settings", pal, false, height = 42.dp) })
+    }
+
+    @Test fun setup() = board("setup") { pal ->
+        FireSetupFrame(
+            FireApp.Hearth, pal, HearthSetupSteps, 2, "Where are your games?",
+            text = "Pick the folder that holds one folder per platform, for example Roms/snes. Hearth adds a platform when its folder holds games. You can change everything later.",
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                        FireOptionCard("Use …/Roms", "Found 9 platform folders, 412 games", pal, true, Modifier.weight(1f))
+                        FireOptionCard("Create a Hearth folder", "Makes Hearth/Roms with every platform and bios", pal, false, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                        FireOptionCard("Choose another folder", "Open the folder picker", pal, false, Modifier.weight(1f))
+                        FireOptionCard("Skip for now", "Add platforms later in Settings", pal, false, Modifier.weight(1f))
+                    }
+                }
+            },
+            buttons = { FireButton("Back", pal, false, height = 48.dp); FireButton("Next", pal, false, style = FireButtonStyle.Primary, height = 48.dp) },
+        )
+    }
+
+    /** A phone held upright: no panel, the small logo above the title of the first step. */
+    @Test @Config(qualifiers = "w412dp-h916dp-port-hdpi") fun setupNarrow() = board("setup_narrow") { pal ->
+        FireSetupFrame(
+            FireApp.Hearth, pal, HearthSetupSteps, 0, "Hearth", compact = true,
+            text = "Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and fetches artwork. Everything stays on your device.",
+            hints = listOf(FireHint("A", "Select"), FireHint("Start", "Next")),
+            content = { },
+            buttons = { FireButton("Next", pal, true, style = FireButtonStyle.Primary, height = 48.dp) },
+        )
+    }
+
+    @Test fun splash() = board("splash_end") { pal -> FireSplashFrame("Hearth", pal, 75f) { HearthSplashLogo(pal, 75f) } }
+
+    @Test fun tour() = board("tour", art = true) { pal ->
+        Home(pal)
+        FireTourVeil(pal, Rect(Offset(28f, 68f), androidx.compose.ui.geometry.Size(476f, 150f)), FireSpec.TILE_RADIUS)
+        FireTourCard("Pick up where you left off", "Your last game always waits here. Press A to jump straight back in.", 1, 6, pal, Modifier.offset(540.dp, 84.dp)) {
+            FireButton("Skip tour", pal, false, style = FireButtonStyle.Quiet, height = 42.dp)
+            FireButton("Next", pal, true, height = 42.dp)
+        }
+    }
+
+    @Test fun handover() = board("handover_hearth") { pal -> FireStarting(FireApp.Hearth, "Super Metroid", pal) }
+
+    @Test fun partDialog() = board("part_dialog", art = true) { pal ->
+        Home(pal, -1)
+        FireScrim(pal) {
+            FireDialogCard("Remove “SNES” from Hearth?", pal, text = "The 112 games stay in their folder. Hearth only forgets this platform; you can add it again later.") {
+                FireButton("Cancel", pal, true, style = FireButtonStyle.Quiet)
+                FireButton("Remove", pal, false, style = FireButtonStyle.Accent)
+            }
+        }
+    }
+
+    @Test fun partPicker() = board("part_picker") { pal ->
+        FireScrim(pal) {
+            FireDialogCard("Sort games by", pal, text = "The lit ember is the current choice.", content = {
+                FireRow("Name", pal, false, ember = true)
+                FireRow("Last played", pal, true)
+                FireRow("Most played", pal, false)
+                FireRow("Release year", pal, false)
+            }) { FireButton("Cancel", pal, false, style = FireButtonStyle.Quiet) }
+        }
+    }
+
+    @Test fun partSearch() = board("part_search") { pal ->
+        FireSearchScreen(FireApp.Hearth, "chro", "Type a title", "3 games", pal, headerRight = { FireStatus("16:48", 82, pal) }, keyGrid = {
+            FireKeyGrid(FireKeys.PLAIN.take(4), pal, 1 to 8)
+        }) {
+            listOf("Chrono Trigger" to "SNES", "Chrono Cross" to "PlayStation", "Chrono Trigger DS" to "Nintendo DS").forEachIndexed { i, (t, p) ->
+                FireRow(t, pal, false, Modifier.height(64.dp), sub = p, leading = { Box(Modifier.size(40.dp, 52.dp).background(listOf(Color(0xFF4B2A5A), Color(0xFF2E4A3A), Color(0xFF6A3A26))[i], androidx.compose.foundation.shape.RoundedCornerShape(10.dp))) })
+            }
+        }
+    }
+
+    @Test fun partStart() = board("part_start", art = true) { pal ->
+        Home(pal, -1)
+        Box(Modifier.fillMaxSize().background(pal.scrim.copy(alpha = 0.35f))) {
+            FireMenuPanel("Menu", pal, Modifier.align(Alignment.BottomEnd).padding(top = 44.dp, bottom = 48.dp, end = 16.dp)) {
+                FireRow("Theme and look", pal, true, icon = FireIcons.theme)
+                FireRow("Settings", pal, false, icon = FireIcons.settings)
+                FireRow("Switch to Cauldron", pal, false, icon = FireIcons.home)
+                FireRow("Tour again", pal, false, icon = FireIcons.cursor)
+                FireRow("Controllers", pal, false, icon = FireIcons.pad)
+                FireRow("Sleep", pal, false, icon = FireIcons.moon)
+            }
+        }
+    }
+
+    @Test fun partLoading() = board("part_loading", art = true) { pal ->
+        Home(pal)
+        FireLoadingLine(pal, Modifier.offset(y = 56.dp), progress = 0.46f)
+        Box(Modifier.fillMaxSize().padding(bottom = 68.dp), contentAlignment = Alignment.BottomCenter) { FireMessage("Found 12 new games", pal) }
+    }
+
+    @Test fun partEmpty() = board("part_empty") { pal ->
+        FireStateScreen("No PSP games yet", "Hearth looks in the folder you chose for PSP. Pick another folder or add games to this one.", pal, mark = { FireDimMark(FireApp.Hearth, pal) }) {
+            FireButton("Choose a folder", pal, true, height = 48.dp)
+            FireButton("Settings", pal, false, height = 48.dp)
+        }
+    }
+
+    @Test fun partError() = board("part_error") { pal ->
+        FireStateScreen("This page didn’t load", "Wildfire couldn’t reach example.org. Check the Wi-Fi, then try again.", pal, mark = { FireCoal(pal) }) {
+            FireButton("Try again", pal, true, height = 48.dp)
+            FireButton("Back", pal, false, height = 48.dp)
+            FireButton("Details", pal, false, height = 48.dp)
+        }
+    }
+
+    @Test fun partLongPress() = board("part_longpress") { pal ->
+        Box(Modifier.fillMaxSize()) {
+            FirePopupMenu(pal, Modifier.offset(420.dp, 236.dp)) {
+                FireRow("Favorite", pal, true)
+                FireRow("Hide this game", pal, false)
+                FireRow("Edit name and art", pal, false)
+                FireRow("Choose the emulator", pal, false)
+            }
+        }
+    }
+
+    @Test fun partPermission() = board("part_permission", art = true) { pal ->
+        Home(pal, -1)
+        FireScrim(pal) {
+            FireDialogCard("Let Hearth see notifications?", pal, text = "Hearth shows what’s playing and your downloads in the quick menu. Nothing leaves your device. Android asks next.") {
+                FireButton("Not now", pal, false, style = FireButtonStyle.Quiet)
+                FireButton("Continue", pal, true, style = FireButtonStyle.Accent)
+            }
+        }
+    }
+
+    @Test fun partUpdate() = board("part_update", art = true) { pal ->
+        Home(pal, -1)
+        FireScrim(pal) {
+            FireDialogCard("Hearth 0.3.0 is ready", pal, text = "You have 0.2.1. The update downloads from GitHub.", content = {
+                listOf("Firelight look in every screen", "Search with Hearth’s own keys", "Runs on Android 12 and newer").forEach {
+                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FireEmberDot(true, pal, size = 6.dp)
+                        androidx.compose.foundation.text.BasicText(it, Modifier.padding(start = 10.dp), style = fireText(FireType.BODY, pal.text))
+                    }
+                }
+            }) {
+                FireButton("Later", pal, false, style = FireButtonStyle.Quiet)
+                FireButton("Update", pal, true, style = FireButtonStyle.Accent)
+            }
+        }
+    }
+
+    private val swatchColors = listOf(0xFFFFB454, 0xFFFF8A3D, 0xFFF06A5A, 0xFFE05B8C, 0xFF9B7BEA, 0xFF5FA8E8, 0xFF4CC2A0, 0xFFA8C060).map { Color(it) }
+
+    @Composable
+    private fun Settings(pal: FirePal, page: Int, title: String, text: String, extra: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+        val names = listOf("Library", "Artwork", "Emulators", "Look and sound", "Controls", "System")
+        FireSettingsPage(
+            FireApp.Hearth, "Hearth", names[page], fireSettingsTabs(HearthSettingsCards), fireSettingsTabIndex(page), pal,
+            onBack = {},
+            headerRight = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus("16:48", 82, pal) },
+            barLeft = { FireButton("Search settings", pal, false, height = 42.dp) },
+            about = { FireAboutPanel(title, text, pal, extra = extra) }, rows = rows,
+        )
+    }
+
+    @Test fun setLook() = board("set_look") { pal ->
+        Settings(pal, 3, "Accent colour", "Tints the glow of focus, the embers and the main buttons. The warm room stays the same in every colour.") {
+            FireSettingGroup("Look", pal)
+            FireSettingRow("Theme", pal, false, sub = "Dark, Light, AMOLED or the phone’s") { FireSettingValue("Dark", pal, false) }
+            FireSettingRow("Accent colour", pal, true) { FireSwatches(swatchColors, 0, pal) }
+            FireSettingRow("Background blur", pal, false, sub = "How soft the artwork behind the screens is") { FireSettingBar(0.5f, "15", pal, false) }
+            FireSettingRow("Match Hearth", pal, false, sub = "Cauldron, Ember and Wildfire take Hearth’s theme") { FireSwitch(true, pal) }
+            FireSettingGroup("Sound and feel", pal)
+            FireSettingRow("Sounds", pal, false, sub = "Moving, selecting, going back") { FireSwitch(true, pal) }
+            FireSettingRow("Vibration", pal, false) { FireSwitch(false, pal) }
+            FireSettingRow("Animations", pal, false, sub = "Focus, page changes, the splash; off follows Android’s Remove animations") { FireSwitch(true, pal) }
+        }
+    }
+
+    @Test fun setControls() = board("set_controls") { pal ->
+        Settings(pal, 4, "Button layout", "Nintendo controllers have A on the right, Xbox controllers at the bottom. The hints at the bottom of every screen follow what you pick here.") {
+            FireSettingGroup("Buttons", pal)
+            FireSettingRow("Button layout", pal, true, sub = "Which face button is which") { FireSettingValue("Xbox (A at the bottom)", pal, true) }
+            FireSettingRow("Confirm button", pal, false, sub = "A or B to select") { FireSettingValue("A", pal, false) }
+            FireSettingRow("Hints show", pal, false, sub = "The letters printed on your controller") { FireSettingValue("Match the layout", pal, false) }
+            FireSettingGroup("Controllers", pal)
+            FireSettingRow("Retroid Pocket built-in", pal, false, sub = "Connected", ember = true) { FireSettingValue("Player 1", pal, false) }
+            FireSettingRow("8BitDo Ultimate", pal, false, sub = "Not connected", ember = false) { FireSettingValue("Player 2", pal, false) }
+            FireSettingRow("Vibration strength", pal, false) { FireSettingBar(0.6f, "60%", pal, false) }
+        }
+    }
+
+    @Test fun setSystem() = board("set_system") { pal ->
+        Settings(pal, 5, "Update", "The new version downloads from GitHub and installs over this one. Your games and settings stay.", extra = {
+            FireButton("Update now", pal, false, style = FireButtonStyle.Accent)
+        }) {
+            FireSettingGroup("Updates", pal)
+            FireSettingRow("Hearth 0.3.0 is ready", pal, true, sub = "You have 0.2.1", ember = true) { FireSettingValue("Update", pal, true) }
+            FireSettingRow("Pre-releases", pal, false, sub = "Try new versions before everyone else") { FireSwitch(false, pal) }
+            FireSettingGroup("Data", pal)
+            FireSettingRow("Back up settings", pal, false, sub = "To Hearth/Backup on your storage") { FireSettingValue("Last: yesterday", pal, false) }
+            FireSettingRow("Import", pal, false, sub = "From a backup file") { FireSettingValue("", pal, false) }
+            FireSettingGroup("Android", pal)
+            FireSettingRow("Notifications", pal, false, sub = "Not allowed: what’s playing and downloads stay hidden", ember = false) { FireSettingValue("Allow in Android settings", pal, false) }
+            FireSettingRow("Licences", pal, false, sub = "Fraunces, Inter, Coil, Lemuroid and more") { FireSettingValue("", pal, false) }
+        }
+    }
+
+    @Test fun setLibrary() = board("set_library") { pal ->
+        Settings(pal, 0, "SNES", "Shown on the home screen with 112 games. Cauldron plays them. Hide it here to keep the games but take the tile away.") {
+            FireSettingGroup("Where your games are", pal)
+            FireSettingRow("Games folder", pal, false, sub = "…/Roms: one folder per platform") { FireSettingValue("Change", pal, false) }
+            FireSettingGroup("Platforms", pal)
+            FireSettingRow("SNES", pal, true, sub = "112 games · Cauldron", ember = true) { FireSettingValue("Show", pal, true) }
+            FireSettingRow("Game Boy Advance", pal, false, sub = "48 games · Cauldron", ember = true) { FireSettingValue("Show", pal, false) }
+            FireSettingRow("PSP", pal, false, sub = "14 games · no emulator yet", ember = false) { FireSettingValue("Choose one", pal, false) }
+            FireSettingRow("Hidden games", pal, false, sub = "3 hidden") { FireSettingValue("", pal, false) }
+        }
+    }
+
+    @Test fun licences() = board("licences") { pal ->
+        val ofl = "This Font Software is licensed under the SIL Open Font License, Version 1.1. Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software…"
+        FireLicences(
+            FireApp.Hearth,
+            listOf(FireLicence("Fraunces", "SIL Open Font License 1.1", "Copyright 2020 The Fraunces Project Authors", ofl), FireLicence("Inter", "SIL Open Font License 1.1", "", ofl), FireLicence("Coil", "Apache License 2.0", "", ""), FireLicence("Jetpack Compose", "Apache License 2.0", "", ""), FireLicence("Lemuroid", "GPL 3.0", "", ""), FireLicence("Kotlin", "Apache License 2.0", "", "")),
+            0, pal, onBack = {}, headerRight = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus("16:48", 82, pal) },
+        )
+    }
+
+    @Test fun crash() = board("crash") { pal ->
+        Column(Modifier.fillMaxSize()) {
+            FireStateScreen("Hearth stopped", "Something went wrong. Restart to carry on: your games and settings are safe. Nothing was sent anywhere.", pal, Modifier.weight(1f), mark = { FireCoal(pal) }) {
+                FireButton("Restart", pal, true, height = 48.dp)
+                FireButton("Copy details", pal, false, height = 48.dp)
+            }
+            FireBottomBar(pal, listOf(FireHint("A", "Select"), FireHint("B", "Close")))
+        }
+    }
+
+    @Test fun showcase() = board("showcase", art = true) { pal ->
+        val tabs = listOf("Recent", "Favorites", "|", "GBA", "SNES", "PS1", "N64", "PSP", "Switch").map { if (it == "|") FireTab("", true) else FireTab(it) }
+        val cov = listOf(0xFF4B2A5A, 0xFF2E4A3A, 0xFF6A3A26, 0xFF2C3E5E, 0xFF5E2A3C, 0xFF4A4A26, 0xFF2A5056, 0xFF5A3A6A).map { Color(it) }
+        FireHearthShowcase(
+            pal, tabs, 4, List(8) { "Game $it" }, 2, listOf(FireFact("Released", "1995"), FireFact("Genre", "RPG"), FireFact("Played", "6 h")), "16:48", 82,
+            logoBox = { FireLogoBox("EarthBound", pal, 640.dp, 70.dp, logoAspect = 8f, logo = { androidx.compose.foundation.text.BasicText("EARTHBOUND", softWrap = false, maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 60.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) }) },
+            coverArt = { i -> Box(Modifier.fillMaxSize().background(cov[i])) },
+        )
+    }
+
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun home43() = board("home_43", art = true) { pal ->
+        FireHearthHome(pal, cont, tiles.take(7), 0, "16:48", 82, columns = 4, side = 16.dp, tileHeight = 130.dp)
+    }
+
+    // The strip beside the camera on a phone held upright: a camera in the middle, and one in the left corner
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun cameraMiddle() = board("camera_middle", art = true) { pal ->
+        androidx.compose.foundation.layout.Column {
+            Box(Modifier.fillMaxWidth()) {
+                FireCameraStrip("16:48", 82, pal, camera = FireCamera(342.dp, 378.dp), height = 36.dp)
+                Box(Modifier.align(Alignment.Center).size(26.dp).background(Color.Black, androidx.compose.foundation.shape.CircleShape))
+            }
+            // the time and battery are in the strip, so the header shows neither
+            FireHearthHome(pal, cont, tiles.take(6), 0, "", null, columns = 2, side = 16.dp, tileHeight = 120.dp, hints = listOf(FireHint("A", "Open"), FireHint("Y", "Search"), FireHint("Start", "Menu")))
+        }
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun cameraCorner() = board("camera_corner", art = true) { pal ->
+        androidx.compose.foundation.layout.Column {
+            Box(Modifier.fillMaxWidth()) {
+                FireCameraStrip("16:48", 82, pal, camera = FireCamera(14.dp, 50.dp), height = 36.dp)
+                Box(Modifier.align(Alignment.CenterStart).padding(start = 19.dp).size(26.dp).background(Color.Black, androidx.compose.foundation.shape.CircleShape))
+            }
+            // the time and battery are in the strip, so the header shows neither
+            FireHearthHome(pal, cont, tiles.take(6), 0, "", null, columns = 2, side = 16.dp, tileHeight = 120.dp, hints = listOf(FireHint("A", "Open"), FireHint("Y", "Search"), FireHint("Start", "Menu")))
+        }
+    }
+
+    // Held sideways with the camera at the left: header, tiles and bar move in together; the background stays whole
+    @Test fun cameraSideways() = board("camera_sideways", art = true) { pal ->
+        Box(Modifier.fillMaxSize()) {
+            FireHearthHome(pal, cont, tiles, 0, "16:48", 82, modifier = Modifier.fireClearOfCamera(androidx.compose.foundation.layout.PaddingValues(start = 36.dp + FIRE_CAMERA_GAP)))
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 5.dp).size(26.dp).background(Color.Black, androidx.compose.foundation.shape.CircleShape))
+        }
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun homeUpright() = board("home_upright", art = true) { pal ->
+        FireHearthHome(pal, cont, tiles.take(6), 0, "16:48", 82, columns = 2, side = 16.dp, tileHeight = 120.dp, hints = listOf(FireHint("A", "Open"), FireHint("Y", "Search"), FireHint("Start", "Menu")))
+    }
+
+
+    private val appColors = listOf(0xFF6A3A26, 0xFF2F5A3E, 0xFF6A3048, 0xFF2E4670, 0xFF8A2E2E, 0xFF2E6A40, 0xFF2E4A7A, 0xFF3A3A6A, 0xFF5A5A2E, 0xFF3A3A3A, 0xFF5A3A7A, 0xFF2E5A5A, 0xFF4A2E6A, 0xFF6A5A2E).map { Color(it) }
+
+    @Test fun hearthApps() = board("hearth_apps", art = true) { pal ->
+        val names = listOf("Cauldron", "Wildfire", "Ember", "Discord", "YouTube", "Spotify", "Steam Link", "Moonlight", "Files", "Settings", "Camera", "Chrome", "Play Store", "Clock")
+        FireHearthApps(pal, names, 0, "16:48", 82, icon = { i -> Box(Modifier.fillMaxSize().background(appColors[i])) })
+    }
+
+    private val running = listOf(HearthRunning("Cauldron", "212 MB · 2 min ago"), HearthRunning("Wildfire", "340 MB · 1 h ago"), HearthRunning("Discord", "180 MB · 3 h ago"), HearthRunning("Spotify", "120 MB · 5 h ago"))
+
+    @Test fun hearthSwitcher() = board("hearth_switcher", art = true) { pal ->
+        val pics = listOf(Color(0xFF1A1636), Color(0xFFF4EEE6), Color(0xFF36393F), Color(0xFF141414))
+        FireHearthSwitcher(pal, running, 0, "4 open", picture = { i -> Box(Modifier.fillMaxSize().background(pics[i])) }, icon = { i -> Box(Modifier.fillMaxSize().background(appColors[listOf(0, 1, 3, 5)[i]])) })
+    }
+
+    private fun qam(name: String, tab: Int, content: @Composable androidx.compose.foundation.layout.ColumnScope.(FirePal) -> Unit) = board(name, art = true) { pal ->
+        Home(pal, -1)
+        FireHearthQuick(pal, tab, "16:48 · 82%") { content(pal) }
+    }
+
+    @Test fun qamGame() = qam("hearth_qam_game", 1) { pal ->
+        HearthQamGame(pal, "Super Metroid", "SNES · played 2 h ago · 14 h", true, "Cauldron", "Standard", "SNES", 0) { Box(Modifier.fillMaxSize().background(Color(0xFF2E4670))) }
+    }
+
+    @Test fun qamApps() = qam("hearth_qam_apps", 2) { pal ->
+        HearthQamApps(pal, "Root · 3 apps open", running.take(3), 0, icon = { i -> Box(Modifier.fillMaxSize().background(appColors[listOf(0, 1, 3)[i]])) })
+    }
+
+    @Test fun qamActivity() = qam("hearth_qam_activity", 3) { pal ->
+        HearthQamActivity(pal, "Finding artwork", "SNES · SteamGridDB", "48 / 112", 48f / 112f,
+            listOf(HearthLaunch("Super Metroid", "Cauldron · Standard", "OK"), HearthLaunch("Spyro 2", "Cauldron · Standard", "OK"), HearthLaunch("Zelda: BotW", "Yuzu · not installed", "Failed")), 0)
+    }
+
+    @Test fun qamNotifications() = qam("hearth_qam_notifications", 4) { pal ->
+        HearthQamNotifications(pal, "Lo-fi beats to rest to" to "Spotify · Chill Hop", true,
+            listOf(HearthNotice("Max", "Max · Discord", "Up for co-op tonight?", "5 min"), HearthNotice("Wildfire", "Wildfire", "Cauldron-0.4.0.apk downloaded", "12 min")), 1,
+            mediaArt = { Box(Modifier.fillMaxSize().background(Color(0xFF6A3048))) })
+    }
+
+    @Test fun qamShortcuts() = qam("hearth_qam_shortcuts", 5) { pal -> HearthQamShortcuts(pal, 0) }
+
+    /**
+     * The real app: Hearth's own AppRoot with its own view model, on [data] as if it had been saved on the device. It opens
+     * [open] (the start screen when null) and is drawn as it is, in controller mode, so the focused item shows. The 1280 by 720 picture is
+     * about 837 by 471 of Hearth's own units, close to a Retroid Pocket, so everything is larger than on the boards.
+     */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun real(
+        name: String, data: AppData?,
+        /** The space a camera takes at the left and the right of a screen held sideways, in Hearth's units. */
+        camera: Pair<Int, Int>? = null,
+        /** Tapped by a finger one after the other, as shares of the screen's width and height. */
+        taps: List<Pair<Float, Float>> = emptyList(),
+        /** Pressed on the D-pad before the picture is taken. */
+        keys: List<androidx.compose.ui.input.key.Key> = emptyList(),
+        /** Runs before the picture is taken, with a way to let time pass. */
+        then: ((AppViewModel, (Long) -> Unit) -> Unit)? = null,
+        /** Checked when the picture is taken. */
+        after: ((AppViewModel) -> Unit)? = null,
+        open: ((AppViewModel) -> Unit)? = null,
+    ) {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        java.io.File(context.filesDir, "appdata.json").let { f ->
+            if (data == null) f.delete() else f.writeText(kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), data))
+        }
+        // the simulated device: storage without access for Hearth (so it never scans), a 24-hour clock, 82 % battery
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("storage")
+        org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), context.packageName, android.app.AppOpsManager.MODE_IGNORED)
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "24")
+        @Suppress("DEPRECATION")
+        context.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra("level", 82).putExtra("scale", 100))
+        val clock = java.util.Calendar.getInstance().apply { set(2026, 0, 15, 16, 48, 0) }.timeInMillis
+        val vm = AppViewModel(context)
+        vm.controller = true
+        rule.setContent {
+            val input = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+            androidx.compose.runtime.CompositionLocalProvider(app.hearth.home.ui.LocalClock provides { clock },
+                app.hearth.home.ui.LocalFakeCamera provides camera?.let { it.first.dp to it.second.dp },
+                app.hearth.home.ui.LocalFakeQam provides true,
+            ) { AppRoot(vm) }
+        }
+        // the app's own short waits (the splash, the first focus) run on the main looper and on the test's clock
+        fun settle(ms: Long) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+            rule.mainClock.advanceTimeBy(ms)
+            rule.waitForIdle()
+        }
+        // which emulators are installed is read on another thread: wait for it
+        for (i in 1..100) { if (data == null || vm.isInstalled(sampleEmulator())) break; org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(50) }
+        settle(1500)
+        if (open != null) { rule.runOnUiThread { open(vm) }; settle(1000) }
+        for (k in keys) { rule.onRoot().performKeyInput { pressKey(k) }; settle(400) }
+        then?.invoke(vm) { settle(it) }
+        for ((x, y) in taps) { rule.onRoot().performTouchInput { click(Offset(width * x, height * y)) }; settle(1200) }
+        // pictures load on another thread
+        repeat(6) { Thread.sleep(50); settle(200) }
+        after?.invoke(vm)
+        rule.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    /** A library like the canvas's: eight entries, one platform without an emulator, a game played two hours ago. */
+    private fun library(settings: (Settings) -> Settings = { it }): AppData {
+        val counts = listOf(
+            Triple("gba", "Game Boy Advance", 48), Triple("snes", "SNES", 112), Triple("psx", "PlayStation", 36),
+            Triple("n64", "Nintendo 64", 22), Triple("psp", "PSP", 14), Triple("switch", "Switch", 9),
+        )
+        val titles = listOf("Chrono Trigger", "Donkey Kong Country 2", "EarthBound", "F-Zero", "Final Fantasy VI", "Kirby Super Star", "Mega Man X", "Secret of Mana", "Super Metroid")
+        val games = counts.associate { (id, _, n) ->
+            id to List(n) { i -> GameEntry("$id-$i", id, if (id == "snes" && i < titles.size) titles[i] else "Game " + (i + 1).toString().padStart(3, '0'), "/roms/$id/$i.zip") }
+        }
+        val now = System.currentTimeMillis()
+        val hour = 3_600_000L
+        return AppData(
+            settings = settings(
+                Settings(
+                    accent = 6, platformGrid = true, animations = false, uiSounds = false, autoCover = false, autoDetails = false, autoUpdate = false, weeklyBackup = false,
+                    ratioMigrated = true, firstRunDone = true, tourDone = true, qamTourDone = true, tipArtDone = true, tipEmuDone = true,
+                    controllerMode = 1, romRoot = "/roms", lastGameId = "snes-8", lastSystemId = "snes",
+                ),
+            ),
+            systems = counts.map { (id, name, _) -> SystemCfg(id, name, "/roms/$id", listOf("zip"), if (id == "psp") "" else "sample") },
+            games = games,
+            meta = buildMap {
+                put("snes-8", GameMeta(lastPlayed = now - 2 * hour - 60_000, plays = 14, released = "1994", genre = "Action"))
+                put("snes-2", GameMeta(lastPlayed = now - 14 * 24 * hour, plays = 3, released = "1995", genre = "RPG", developer = "Ape · HAL", publisher = "Nintendo"))
+                put("snes-0", GameMeta(favorite = true)); put("snes-6", GameMeta(favorite = true))
+            },
+            // an emulator that is always there: this app itself
+            customEmulators = listOf(sampleEmulator()),
+        )
+    }
+
+    /** A plain drawn picture as a file: two rows of hills and a sun, in [c]. */
+    private fun picture(name: String, w: Int, h: Int, c: Long): String {
+        val dir = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().filesDir, "art").apply { mkdirs() }
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(b)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun shade(k: Float): Int { val a = c.toInt(); return android.graphics.Color.rgb(((a shr 16 and 255) * k).toInt().coerceAtMost(255), ((a shr 8 and 255) * k).toInt().coerceAtMost(255), ((a and 255) * k).toInt().coerceAtMost(255)) }
+        cv.drawColor(shade(0.7f))
+        paint.color = shade(1.7f); cv.drawCircle(w * 0.66f, h * 0.3f, minOf(w, h) * 0.2f, paint)
+        for ((k, y) in listOf(1.1f to 0.62f, 0.45f to 0.78f)) {
+            val p = android.graphics.Path().apply { moveTo(0f, h * y); for (i in 1..6) lineTo(w * i / 6f, h * (y + if (i % 2 == 0) 0.06f else -0.12f)); lineTo(w.toFloat(), h.toFloat()); lineTo(0f, h.toFloat()); close() }
+            paint.color = shade(k); cv.drawPath(p, paint)
+        }
+        val file = java.io.File(dir, "$name.png")
+        file.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        return file.path
+    }
+
+    private val hues = listOf(0xFF4B2A5A, 0xFF2E4A3A, 0xFF8A4A2C, 0xFF2C3E5E, 0xFF5E2A3C, 0xFF4A4A26, 0xFF2A5056, 0xFF5A3A6A, 0xFF7A3550)
+
+    /** [library] with pictures: covers for the first nine SNES games, backgrounds for them too. */
+    private fun artLibrary(settings: (Settings) -> Settings = { it }): AppData = library(settings).let { d ->
+        d.copy(meta = d.meta + hues.indices.associate { i -> "snes-$i" to (d.meta["snes-$i"] ?: GameMeta()).copy(cover = picture("c$i", 200, 300, hues[i]), hero = picture("h$i", 640, 360, hues[i])) } +
+            ("snes-2" to d.meta["snes-2"]!!.copy(cover = picture("c2", 200, 300, hues[2]), hero = picture("h2", 640, 360, hues[2]), summary = "A boy, his bat and three friends set out to stop a star that fell on a quiet town.")))
+    }
+
+    /** EarthBound with a drawn logo: two bars and a disc, with empty margins around them. */
+    private fun AppData.withLogo(): AppData {
+        val file = java.io.File(java.io.File(org.robolectric.RuntimeEnvironment.getApplication().filesDir, "art").apply { mkdirs() }, "logo2.png")
+        val b = android.graphics.Bitmap.createBitmap(640, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(b)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFFFFD76A.toInt(); cv.drawRoundRect(60f, 90f, 580f, 210f, 30f, 30f, paint)
+        paint.color = 0xFF8C2B1C.toInt(); cv.drawRoundRect(120f, 225f, 520f, 290f, 16f, 16f, paint); cv.drawCircle(320f, 150f, 44f, paint)
+        file.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        return copy(meta = meta + ("snes-2" to meta["snes-2"]!!.copy(logo = file.path)))
+    }
+
+    private fun sampleEmulator() = EmulatorDef(id = "sample", name = "Cauldron", packages = listOf(org.robolectric.RuntimeEnvironment.getApplication().packageName))
+
+    @Test fun realStart() = real("real_start", null)
+
+    private val snes: (AppViewModel) -> Unit = { vm -> vm.focusMemory["snes"] = "snes-2"; vm.open(Screen.Games("snes")) }
+    @Test fun realGames() = real("real_games", artLibrary(), open = snes)
+    @Test fun realGamesLight() = real("real_games_light", artLibrary { it.copy(theme = ThemeMode.LIGHT) }, open = snes)
+    /** SNES with 4:3 covers: some are box art close to that shape, some SteamGridDB's wide pictures, cropped from the centre. */
+    private fun covers43(settings: (Settings) -> Settings) = artLibrary(settings).let { d -> d.copy(
+        systems = d.systems.map { if (it.id == "snes") it.copy(artRatio = "4:3") else it },
+        meta = d.meta + (0..8).associate { i -> "snes-$i" to (d.meta["snes-$i"] ?: GameMeta()).copy(cover = if (i % 2 == 0) picture("box$i", 512, 373, hues[i]) else picture("grid$i", 460, 215, hues[i])) },
+    ) }
+    @Test fun realGamesGrid43() = real("real_games_grid_43", covers43 { it.copy(gameGrid = true) }, open = snes)
+    /** Favorites in 4:3: box art, a wide picture (both fill the shape), a square one (fitted) and a tall one (cropped). */
+    private fun mixedFavorites(settings: (Settings) -> Settings) = covers43(settings).let { d -> d.copy(meta = d.meta + listOf(
+        "snes-0" to picture("fav0", 512, 373, hues[0]), "snes-1" to picture("fav1", 460, 215, hues[1]), "snes-2" to picture("fav2", 512, 512, hues[2]), "snes-3" to picture("fav3", 600, 900, hues[3]),
+    ).associate { (id, c) -> id to d.meta[id]!!.copy(cover = c, favorite = true) }) }
+    private val favs: (AppViewModel) -> Unit = { vm -> vm.open(Screen.Games("__fav")) }
+    @Test fun realFavorites43() = real("real_favorites_43", mixedFavorites { it.copy(gameGrid = true, favCoverShape = "4:3") }, open = favs)
+    /** In 16:9 the wide picture fills the shape too; box art and the square one stay whole. */
+    @Test fun realFavorites169() = real("real_favorites_169", mixedFavorites { it.copy(gameGrid = true, favCoverShape = "16:9") }, open = favs)
+    /** The upright Showcase follows the same rules as the grid: the square cover in the middle is whole in 2:3. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcaseFavorites() = real("real_phone_showcase_favorites", mixedFavorites { it.copy(controllerMode = 2, gameStyle = 1) }) { vm -> vm.focusMemory["__fav"] = "snes-2"; favs(vm) }
+    @Test fun coverShapes() {
+        org.junit.Assert.assertEquals(listOf("2:3", "3:4", "1:1", "4:3", "16:9"), COVER_SHAPES)
+        org.junit.Assert.assertEquals("2:3", SystemCfg("snes", "SNES", "", emptyList(), "").artRatio)
+        org.junit.Assert.assertEquals("460x215,920x430", Scrapers.SteamGridDb.sizes("4:3"))
+        org.junit.Assert.assertEquals("600x900,342x482,660x930", Scrapers.SteamGridDb.sizes("3:4"))
+    }
+    @Test fun realGamesGrid() = real("real_games_grid", artLibrary { it.copy(gameGrid = true) }, open = snes)
+    @Test fun realGamesCards() = real("real_games_cards", artLibrary { it.copy(gameCards = true) }, open = snes)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realGames43() = real("real_games_43", artLibrary(), open = snes)
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun realGamesUpright() = real("real_games_upright", artLibrary { it.copy(controllerMode = 2) }, open = snes)
+
+    @Test fun realHome() = real("real_home", library())
+    @Test fun realHomeLight() = real("real_home_light", library { it.copy(theme = ThemeMode.LIGHT) })
+    @Test fun realHomeAmoled() = real("real_home_amoled", library { it.copy(theme = ThemeMode.AMOLED) })
+    @Test fun realHomeList() = real("real_home_list", library { it.copy(platformGrid = false) })
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realHome43() = real("real_home_43", library())
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun realHomeUpright() = real("real_home_upright", library { it.copy(controllerMode = 2) })
+
+    // the start page with pictures: held sideways, scrolled with the D-pad, beside a camera, on a 4:3 screen and on a phone
+    private val right = androidx.compose.ui.input.key.Key.DirectionRight
+    @Test fun realHomeArt() = real("real_home_art", artLibrary())
+    @Test fun realHomeScrolled() = real("real_home_scrolled", artLibrary(), keys = listOf(right, right, right, right, androidx.compose.ui.input.key.Key.DirectionDown))
+    @Test fun realHomeNew() = real("real_home_new", library().let { d -> d.copy(settings = d.settings.copy(lastGameId = null), meta = emptyMap()) })
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realHomeCamera() = real("real_home_camera", artLibrary(), camera = 50 to 0)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realHomeArt43() = real("real_home_art_43", artLibrary())
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneHome() = real("real_phone_home", artLibrary { it.copy(controllerMode = 2) })
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcase() = real("real_phone_showcase", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }, open = snes)
+    // a finger: a cover at the side only comes to the middle, the one in the middle starts its game
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcaseSide() {
+        var v: AppViewModel? = null
+        real("real_phone_showcase_side", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }, taps = listOf(0.97f to 0.35f)) { vm -> v = vm; snes(vm) }
+        org.junit.Assert.assertTrue("a tap at the side must not open a game: " + v!!.current, v!!.current is Screen.Games)
+        org.junit.Assert.assertNotEquals("the cover at the side comes to the middle", "snes-2", v!!.focusMemory["snes"])
+    }
+    /** A favourite that was also played last: the star at the top right of the cover, the chip at the bottom left. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcaseLast() = real("real_phone_showcase_last", artLibrary { it.copy(controllerMode = 2, gameStyle = 1, lastGameId = "snes-2") }.let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(favorite = true))) }, open = snes)
+    /** From a game with everything to one with nothing: the cover and the name stay where they are. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcasePlain() = real("real_phone_showcase_plain", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.let { d -> d.copy(meta = d.meta + ("snes-2" to GameMeta(cover = d.meta["snes-2"]!!.cover, hero = d.meta["snes-2"]!!.hero))) }, open = snes)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcaseLongName() = real("real_phone_showcase_long", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(titleOverride = "The Legend of the Lantern Keepers and the Long Winter Road", summary = "A boy, his bat and three friends set out to stop a star that fell on a quiet town. On the way they meet strange people, stranger animals and a very old machine that remembers all of them."))) }, open = snes)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneShowcaseOpen() {
+        val heard = mutableListOf<app.hearth.home.ui.firelight.FireSound>()
+        Sounds.heard = { heard += it }
+        try { real("real_phone_showcase_open", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }, taps = listOf(0.97f to 0.35f, 0.5f to 0.35f), open = snes) } finally { Sounds.heard = null }
+        org.junit.Assert.assertTrue("a tap in the middle starts the game: $heard", app.hearth.home.ui.firelight.FireSound.Launch in heard)
+    }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGamePage() = real("real_phone_game_page", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.withLogo()) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGamePageLight() = real("real_phone_game_page_light", artLibrary { it.copy(controllerMode = 2, gameStyle = 1, theme = ThemeMode.LIGHT) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGamePageNoArt() = real("real_phone_game_page_no_art", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(hero = null))) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    private fun phonePage(name: String, change: (GameMeta) -> GameMeta) = real(name, artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.withLogo().let { d -> d.copy(meta = d.meta + ("snes-2" to change(d.meta["snes-2"]!!))) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    /** No details: the same cover, the group in the middle. No cover: the logo; not even that: the name. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGamePagePlain() = phonePage("real_phone_game_page_plain") { it.copy(released = null, genre = null, developer = null, publisher = null, summary = null) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGamePageNoCover() = phonePage("real_phone_game_page_no_cover") { it.copy(cover = null) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGamePageNameOnly() = phonePage("real_phone_game_page_name") { it.copy(cover = null, logo = null, hero = null) }
+    @Test @Config(qualifiers = "w720dp-h960dp-port-mdpi") fun realGamePageUpright43() = phonePage43()
+    private fun phonePage43() = real("real_game_page_upright_43", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.withLogo()) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun realGamePageUpright() = real("real_game_page_upright", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.withLogo()) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneMenu() = real("real_phone_menu", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Platform settings", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneCards() = real("real_phone_cards", artLibrary { it.copy(controllerMode = 2, gameCards = true) }, open = snes)
+    // a camera in the display, held sideways: at the left, and turned the other way at the right
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realCardsCamera() = real("real_cards_camera", artLibrary { it.copy(gameCards = true) }, camera = 50 to 0, open = snes)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realShowcaseCamera() = real("real_showcase_camera", artLibrary { it.copy(gameStyle = 1) }, camera = 50 to 0, open = snes)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realQamCamera() = real("real_qam_camera", artLibrary(), camera = 0 to 50) { vm -> snes(vm); vm.qamTab = "quick"; vm.qam = true }
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realSetCamera() = real("real_set_camera", library(), camera = 50 to 0) { vm -> vm.openSettingsPage(SettingsPages.LIBRARY) }
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realMenuCamera() = real("real_menu_camera", library(), camera = 0 to 50) { vm -> vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Change view", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} }
+
+    // ---- Showcase and the game page
+    private val show: (Settings) -> Settings = { it.copy(gameStyle = 1) }
+    @Test fun realShowcase() = real("real_showcase", artLibrary(show), open = snes)
+    @Test fun realShowcaseLight() = real("real_showcase_light", artLibrary { show(it).copy(theme = ThemeMode.LIGHT) }, open = snes)
+    /** The wide tile of the game played last, a favourite: its marks sit as on every cover. */
+    @Test fun realShowcaseLast() = real("real_showcase_last", artLibrary { show(it).copy(lastGameId = "snes-2") }.let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(favorite = true))) }, open = snes)
+    @Test fun realShowcaseHome() = real("real_showcase_home", artLibrary(show))
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun realShowcaseUpright() = real("real_showcase_upright", artLibrary { show(it).copy(controllerMode = 2) }, open = snes)
+    @Test fun realGamePage() = real("real_game_page", artLibrary(show)) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    // the picture keeps its colours, and the words read on a very bright and a very dark one, in every theme
+    private fun pageOn(name: String, theme: ThemeMode, c: Long) = real(name, artLibrary { show(it).copy(theme = theme) }.withLogo().let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(hero = picture("page$c", 640, 360, c)))) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test fun realGamePageBright() = pageOn("real_game_page_bright", ThemeMode.DARK, 0xFFC8D8E8)
+    @Test fun realGamePageBrightAmoled() = pageOn("real_game_page_bright_amoled", ThemeMode.AMOLED, 0xFFC8D8E8)
+    @Test fun realGamePageDarkLight() = pageOn("real_game_page_dark_light", ThemeMode.LIGHT, 0xFF14161E)
+    /** Everything a page can have, on a bright picture: a name of two lines, three lines of text, more than one disc. */
+    private fun pageFull(name: String, theme: ThemeMode) = real(name, artLibrary { show(it).copy(theme = theme) }.let { d -> d.copy(
+        games = d.games + ("snes" to d.games["snes"]!!.map { if (it.id == "snes-2") it.copy(discs = 2) else it }),
+        meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(hero = picture("pagefull", 640, 360, 0xFFECE9DC), titleOverride = "The Legend of the Lantern Keepers and the Long Winter Road",
+            summary = "A boy, his bat and three friends set out to stop a star that fell on a quiet town. On the way they meet robots, a zoo at night, a city that is not there and a machine that only wants to be left alone, and every road leads them a little further from home than the one before.")),
+    ) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test fun realGamePageFull() = pageFull("real_game_page_full", ThemeMode.DARK)
+    @Test fun realGamePageFullLight() = pageFull("real_game_page_full_light", ThemeMode.LIGHT)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realGamePageFull43() = pageFull("real_game_page_full_43", ThemeMode.DARK)
+    /** A background as wide as SteamGridDB's (about 3.1:1): three quarters of it show. */
+    @Test fun realGamePageBanner() = real("real_game_page_banner", artLibrary(show).let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(hero = picture("banner", 1920, 620, 0xFF6E8FB5)))) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test fun glowStaysReadable() {
+        fun of(c: Int, dark: Boolean) = app.hearth.home.ui.firelight.fireGlow(android.graphics.Bitmap.createBitmap(300, 100, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(c) }, dark).getPixel(32, 18)
+        val white = of(android.graphics.Color.WHITE, true); val black = of(android.graphics.Color.BLACK, false)
+        org.junit.Assert.assertTrue("white gets darker: " + Integer.toHexString(white), android.graphics.Color.red(white) in 170..185)
+        org.junit.Assert.assertTrue("black gets lighter: " + Integer.toHexString(black), android.graphics.Color.red(black) in 95..110)
+        org.junit.Assert.assertEquals("white stays on Light", android.graphics.Color.WHITE, of(android.graphics.Color.WHITE, false))
+        val blue = of(0xFF3A5A9A.toInt(), true)
+        org.junit.Assert.assertTrue("blue stays blue", android.graphics.Color.blue(blue) > android.graphics.Color.red(blue) + 90)
+    }
+    @Test fun realGamePageNoText() = real("real_game_page_no_text", artLibrary(show)) { vm -> snes(vm); vm.open(Screen.Game("snes-3")) }
+    @Test fun realShowcaseLongName() = real("real_showcase_long_name", artLibrary(show).let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(titleOverride = "The Legend of the Lantern Keepers and the Long Winter Road to the Northern Sea"))) }, open = snes)
+    @Test fun realGamePageNoArt() = real("real_game_page_no_art", library(show)) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+
+    // ---- Apps, Running apps, Search, the editors
+    private val someApps = listOf("Calendar", "Camera", "Cauldron", "Chrome", "Clock", "Discord", "Ember", "Files", "Gallery", "Mail", "Maps", "Music", "Settings", "Wildfire").map { AppInfo(it, "sample." + it.lowercase()) }
+    @Test fun realApps() = real("real_apps", library()) { vm -> vm.apps = someApps; vm.open(Screen.Apps) }
+    @Test fun realAppsLight() = real("real_apps_light", library { it.copy(theme = ThemeMode.LIGHT) }) { vm -> vm.apps = someApps; vm.open(Screen.Apps) }
+    @Test fun realAppsList() = real("real_apps_list", library { it.copy(appsGrid = false) }) { vm -> vm.apps = someApps; vm.open(Screen.Apps) }
+    private val someRunning = listOf(RunningApp("Cauldron", "sample.cauldron", 1, "2 min ago", "212 MB", null), RunningApp("Wildfire", "sample.wildfire", 2, "1 h ago", "340 MB", null), RunningApp("Discord", "sample.discord", 3, "3 h ago", "180 MB", null))
+    @Test fun realSwitcher() = real("real_switcher", library()) { vm -> vm.running = someRunning; vm.runningState = 2; vm.open(Screen.Switcher) }
+    @Test fun realSwitcherNone() = real("real_switcher_none", library()) { vm -> vm.running = emptyList(); vm.runningState = 2; vm.open(Screen.Switcher) }
+    @Test fun realSwitcherNoRoot() = real("real_switcher_no_root", library()) { vm -> vm.running = emptyList(); vm.runningState = 3; vm.open(Screen.Switcher) }
+    /** The last app closes while the focus is on a button that goes with it: the focus is on the back arrow, silently, and B leaves. */
+    private fun lastAppCloses(name: String, apps: List<RunningApp>, downs: Int, onBar: Boolean) = real(name, library(), then = { vm, settle ->
+        repeat(downs) { press(down); settle(300) }
+        val before = app.hearth.home.ui.LastFocus.bounds!!
+        org.junit.Assert.assertEquals("the focus is on the right button: $before", onBar, before.top > 620f)
+        org.junit.Assert.assertTrue("and not in the header: $before", before.top > 80f)
+        val heard = mutableListOf<app.hearth.home.ui.firelight.FireSound>()
+        Thread.sleep(600)
+        Sounds.heard = { heard += it }
+        try { rule.runOnUiThread { vm.running = emptyList() }; settle(600) } finally { Sounds.heard = null }
+        val at = app.hearth.home.ui.LastFocus.bounds!!
+        org.junit.Assert.assertTrue("on the back arrow: $at", at.top < 80f && at.left < 120f)
+        org.junit.Assert.assertTrue("without a sound: $heard", heard.isEmpty())
+    }, after = { vm ->
+        rule.runOnUiThread { vm.back() }
+        org.junit.Assert.assertTrue("B leaves: " + vm.current, vm.current !is Screen.Switcher)
+        rule.runOnUiThread { vm.running = emptyList(); vm.runningState = 2; vm.open(Screen.Switcher) }
+        rule.waitForIdle()
+    }) { vm -> vm.running = apps; vm.runningState = 2; vm.open(Screen.Switcher) }
+    @Test fun closeAllGivesTheFocusAway() = lastAppCloses("real_switcher_closed_all", someRunning, 2, true)
+    @Test fun lastCloseGivesTheFocusAway() = lastAppCloses("real_switcher_closed_last", someRunning.take(1), 1, false)
+    @Test fun realSearch() = real("real_search", artLibrary()) { vm -> vm.open(Screen.Search); vm.query = "er" }
+    @Test fun realSearchEmpty() = real("real_search_empty", library()) { vm -> vm.open(Screen.Search) }
+    @Test fun realSearchNothing() = real("real_search_nothing", library()) { vm -> vm.open(Screen.Search); vm.query = "zzz" }
+    /** Held upright with a controller: a finger gets Android's keyboard, when it opens the search and when it touches the field. A button gets Hearth's keys. */
+    private fun typesWithAndroid(yes: Boolean) = org.junit.Assert.assertEquals("a real text field", if (yes) 1 else 0, rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSearchButton() = real("real_phone_search_button", artLibrary(), after = { typesWithAndroid(false) }) { vm -> vm.byTouch = false; vm.open(Screen.Search); vm.query = "er" }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSearchFinger() = real("real_phone_search_finger", artLibrary(), after = { typesWithAndroid(true) }) { vm -> vm.byTouch = true; vm.open(Screen.Search); vm.query = "er" }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneSearchFieldTouched() = real("real_phone_search_touched", artLibrary(), taps = listOf(0.5f to 0.056f), after = { typesWithAndroid(true) }) { vm -> vm.byTouch = false; vm.open(Screen.Search); vm.query = "er" }
+    @Test fun sidewaysSearchKeepsItsKeys() = real("real_search_finger", artLibrary(), after = { typesWithAndroid(false) }) { vm -> vm.byTouch = true; vm.open(Screen.Search); vm.query = "er" }
+    @Test fun realReorder() = real("real_reorder", library()) { vm -> vm.reorderMode = true }
+    @Test fun realReorderHeld() = real("real_reorder_held", library(), then = { _, settle -> press(enter); settle(300) }) { vm -> vm.reorderMode = true }
+    @Test fun realPlatform() = real("real_platform", library()) { vm -> vm.open(Screen.SystemEdit("snes")) }
+    @Test fun realCommand() = real("real_command", library()) { vm -> vm.open(Screen.LaunchEdit("snes")) }
+    /** Lists without games: only the hints of buttons that do something. */
+    private fun noGames(settings: (Settings) -> Settings = { it }) = library(settings).let { d -> d.copy(games = d.games + ("snes" to emptyList()), meta = emptyMap()) }
+    @Test fun realGamesPc() = real("real_games_pc", library().let { d -> d.copy(
+        systems = d.systems + SystemCfg("pc", "PC", "/roms/pc", listOf("pcgame"), "sample"),
+        games = d.games + ("pc" to listOf("Moss and Lantern", "Star Courier").mapIndexed { i, t -> GameEntry("pc-$i", "pc", t, "/roms/pc/$i.pcgame") }),
+    ) }) { vm -> vm.open(Screen.Games("pc")) }
+    @Test fun realGamesNone() = real("real_games_none", noGames(), open = snes)
+    @Test fun realFavoritesNone() = real("real_favorites_none", noGames()) { vm -> vm.open(Screen.Games("__fav")) }
+    @Test fun realShowcaseNone() = real("real_showcase_none", noGames(show), open = snes)
+    @Test fun realShowcaseNoArt() = real("real_showcase_no_art", library(show), open = snes)
+    @Test fun realEmpty() = real("real_empty", library().copy(systems = emptyList(), games = emptyMap(), meta = emptyMap()))
+
+    // ---- the quick menu
+    private fun menu(name: String, tab: String, settings: (Settings) -> Settings = { it }, more: (AppViewModel) -> Unit = {}) = real(name, artLibrary(settings)) { vm -> snes(vm); more(vm); vm.qamTab = tab; vm.qam = true }
+    @Test fun realQamQuick() = menu("real_qam", "quick")
+    @Test fun realQamLight() = menu("real_qam_light", "quick", { it.copy(theme = ThemeMode.LIGHT) })
+    @Test fun realQamGame() = menu("real_qam_game", "game")
+    @Test fun realQamActivity() = menu("real_qam_activity", "activity")
+    @Test fun realQamShortcuts() = menu("real_qam_shortcuts", "shortcuts")
+    @Test fun realQamActivityList() = menu("real_qam_activity_list", "activity", more = { vm ->
+        vm.finished = listOf("Finding artwork" to "Finished at 16:40", "Scanning SNES" to "Finished at 16:31")
+        vm.store.update { d -> d.copy(log = listOf(LogEntry(1, "EarthBound", "Cauldron", true, "", "", "Standard"), LogEntry(2, "Super Metroid", "RetroArch", false, "", "", "Standard"))) }
+    })
+    /** A download on its card: with the focus all of it is dark on cream. */
+    @Test fun realQamActivityDownload() = menu("real_qam_activity_download", "activity", more = { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) })
+    @Test fun activityRemoves() {
+        var v: AppViewModel? = null
+        real("real_qam_activity_removed", artLibrary()) { vm ->
+            v = vm; snes(vm)
+            vm.finished = listOf("Finding artwork" to "Finished at 16:40")
+            vm.store.update { d -> d.copy(log = listOf(LogEntry(1, "EarthBound", "Cauldron", true, "", "", "Standard"), LogEntry(2, "Super Metroid", "RetroArch", false, "", "", "Standard"))) }
+            vm.dismissLaunch(vm.launchKey(vm.data.value.log[0])); vm.qamTab = "activity"; vm.qam = true
+        }
+        org.junit.Assert.assertEquals(listOf("Super Metroid"), v!!.data.value.log.map { it.game })
+        v!!.clearActivity()
+        org.junit.Assert.assertTrue(v!!.data.value.log.isEmpty() && v!!.finished.isEmpty())
+    }
+    @Test fun realQamPower() = menu("real_qam_power", "shortcuts", { it.copy(rootGranted = true) })
+    @Test fun realQamPowerLight() = menu("real_qam_power_light", "shortcuts", { it.copy(rootGranted = true, theme = ThemeMode.LIGHT) })
+    @Test fun realPowerOff() = real("real_power_off", library()) { vm -> vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) {} }
+    @Test fun realQamNotifications() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication()
+        android.provider.Settings.Secure.putString(c.contentResolver, "enabled_notification_listeners", c.packageName + "/x")
+        val now = System.currentTimeMillis()
+        Notifs.connected = true
+        Notifs.items = listOf(
+            NItem("1", "sample.discord", "Discord", "Max", "Up for co-op tonight?", now - 5 * 60_000 - 5_000, false, null, true),
+            NItem("2", "sample.wildfire", "Wildfire", "Download finished", "Cauldron-0.4.0.apk", now - 12 * 60_000 - 5_000, false, null, true),
+        )
+        Notifs.media = MediaInfo("sample.music", "Music", "Lo-fi beats to rest to", "Chill Hop", null, false, 65_000, 180_000, 0, 1f)
+        try { menu("real_qam_notifications", "notifications") } finally { Notifs.items = emptyList(); Notifs.media = null; Notifs.connected = false }
+    }
+
+    // ---- dialogs and menus
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun press(k: androidx.compose.ui.input.key.Key) = rule.onRoot().performKeyInput { pressKey(k) }
+    private val down = androidx.compose.ui.input.key.Key.DirectionDown
+    private val enter = androidx.compose.ui.input.key.Key.Enter
+
+    /** Closing a dialog: the focus goes straight back to the button, never by way of the first tile. */
+    @Test fun dialogGivesFocusBack() = real("real_focus_after_dialog", library(), then = { vm, settle ->
+        press(down); settle(300)
+        val button = app.hearth.home.ui.LastFocus.current!!
+        press(enter); settle(900)
+        org.junit.Assert.assertTrue("Add platform opens its dialog: " + vm.dialog, vm.dialog is Dlg.AddSystem)
+        rule.runOnUiThread { runCatching { button.requestFocus() } }; settle(32)
+        org.junit.Assert.assertNotSame("an open dialog keeps the focus", button, app.hearth.home.ui.LastFocus.current)
+        rule.runOnUiThread { vm.dialog = null }
+        for (i in 0..30) {
+            org.junit.Assert.assertSame("the focus is on the button at step $i", button, app.hearth.home.ui.LastFocus.current)
+            settle(16)
+        }
+    })
+
+    /** Back from reordering, the focus is on Reorder again, never on the first tile in between. */
+    @Test fun reorderGivesFocusBack() = real("real_focus_after_reorder", library(), then = { vm, settle ->
+        press(down); settle(300); press(right); settle(300)
+        val at = app.hearth.home.ui.LastFocus.bounds
+        press(enter); settle(600)
+        org.junit.Assert.assertTrue("Reorder opens", vm.reorderMode)
+        val row = app.hearth.home.ui.LastFocus.current
+        rule.runOnUiThread { vm.reorderMode = false }
+        val seen = mutableListOf<androidx.compose.ui.geometry.Rect?>()
+        for (i in 0..30) { settle(16); if (app.hearth.home.ui.LastFocus.current !== row) seen += app.hearth.home.ui.LastFocus.bounds }
+        org.junit.Assert.assertEquals("only the button had the focus", setOf(at), seen.toSet())
+    })
+
+    /** From card to card of a tour the focus stays on the card's button; what the card marks never gets it. */
+    private fun tourKeeps(name: String, data: AppData, start: (AppViewModel) -> Unit, go: (AppViewModel, Int) -> Unit, steps: List<Int>) = real(name, data, then = { vm, _ ->
+        rule.runOnUiThread { start(vm) }; step(1000)
+        val button = app.hearth.home.ui.LastFocus.current
+        for (s in steps) {
+            rule.runOnUiThread { go(vm, s) }
+            repeat(40) { step(16); org.junit.Assert.assertSame("card $s: the focus stays on the button", button, app.hearth.home.ui.LastFocus.current) }
+        }
+        rule.mainClock.autoAdvance = true
+    })
+    @Test fun tourKeepsTheFocus() = tourKeeps("real_tour_steps", artLibrary(), { it.startTour() }, { vm, s -> vm.tourGo(s) }, listOf(1, 2, 3, 4, 3, 2, 1))
+    @Test fun qamTourKeepsTheFocus() = tourKeeps("real_tour_qam_steps", artLibrary(quick), { it.startQamTour() }, { vm, s -> vm.qamTourGo(s) }, listOf(1, 2, 3, 4, 3, 1, 0))
+
+    /** From page to page in Settings the focus goes straight to the new page, never by way of the back arrow. */
+    @Test fun settingsPagesKeepTheFocus() = real("real_settings_pages", library(), then = { vm, _ ->
+        rule.runOnUiThread { vm.openSettingsPage(SettingsPages.LIBRARY) }; step(900)
+        fun swap(what: String, act: () -> Unit) {
+            val before = app.hearth.home.ui.LastFocus.current
+            rule.runOnUiThread { act() }
+            val seen = mutableListOf<Pair<Int, Any?>>()
+            val where = mutableListOf<String>()
+            repeat(40) { i -> step(16); val f = app.hearth.home.ui.LastFocus.current; if (seen.lastOrNull()?.second !== f) { seen += i to f; where += "$i " + app.hearth.home.ui.LastFocus.bounds } }
+            val steps = seen.filter { it.second !== before }
+            org.junit.Assert.assertTrue("$what: straight to one new item: $where", steps.size <= 1)
+            org.junit.Assert.assertTrue("$what: not in the header: $where", app.hearth.home.ui.LastFocus.bounds!!.top > 80f)
+            org.junit.Assert.assertFalse("$what: the focus is on the page", vm.focusParked)
+        }
+        for (i in 1..8) swap("R1 $i") { InputBus.events.tryEmit(Pad.R1) }
+        for (i in 1..3) swap("L1 $i") { InputBus.events.tryEmit(Pad.L1) }
+        swap("B to the cards") { vm.back() }
+        org.junit.Assert.assertFalse(vm.settingsDetail)
+        press(enter)
+        swap("A opens a card") { }
+        org.junit.Assert.assertTrue(vm.settingsDetail)
+        rule.mainClock.autoAdvance = true
+    })
+
+    /** One press, one sound: what it does decides which, and the focus that jumps along is silent. */
+    @Test fun onePressOneSound() = real("real_sounds", artLibrary(), then = { vm, settle ->
+        val heard = mutableListOf<app.hearth.home.ui.firelight.FireSound>()
+        fun sounds(what: String, vararg want: app.hearth.home.ui.firelight.FireSound, act: () -> Unit) {
+            Thread.sleep(600); settle(100); heard.clear()
+            act(); settle(100); Thread.sleep(60); settle(500)
+            org.junit.Assert.assertEquals(what, want.toList(), heard.toList())
+        }
+        fun ui(act: () -> Unit) = rule.runOnUiThread { act() }
+        val f = app.hearth.home.ui.firelight.FireSound.entries.associateBy { it.name }
+        Sounds.heard = { heard += it }
+        try {
+            sounds("a move", f["Move"]!!) { press(down) }
+            sounds("the Start menu", f["Select"]!!) { InputBus.events.tryEmit(Pad.START) }
+            sounds("B closes it", f["Back"]!!) { ui { vm.back() } }
+            ui { vm.openSettingsPage(SettingsPages.LIBRARY) }
+            sounds("R1 in Settings", f["Tab"]!!) { InputBus.events.tryEmit(Pad.R1) }
+            sounds("B to the cards", f["Back"]!!) { ui { vm.back() } }
+            ui { vm.openSettingsPage(SettingsPages.ARTWORK) }; settle(900)
+            toReadOnly(settle)
+            sounds("a line that is only read") { press(enter) }
+            ui { vm.openSettingsPage(SettingsPages.LOOK) }
+            sounds("a slider's window", f["Select"]!!) { ui { vm.dialog = Dlg.Slider("Test", 0, 1, 0, "") { } } }
+            sounds("a step", f["Move"]!!) { press(right) }
+            sounds("its end", f["Edge"]!!) { press(right) }
+            sounds("away again", f["Back"]!!) { ui { vm.back() } }
+            sounds("something failed", f["Notify"]!!) { ui { vm.fail("No") } }
+            sounds("the quick menu", f["Select"]!!) { ui { vm.qam = true } }
+            sounds("and away", f["Back"]!!) { ui { vm.qam = false } }
+            val game = vm.data.value.games.values.flatten().first { vm.data.value.meta[it.id]?.favorite != true }
+            sounds("a favourite", f["Favorite"]!!) { ui { vm.toggleFavorite(game) } }
+            sounds("no longer", f["Back"]!!) { ui { vm.toggleFavorite(game) } }
+            // the kit has one sound for several things, but which of them wins stays as it was
+            sounds("a favourite from its menu", f["Favorite"]!!) { ui { Sounds.tap(f["Select"]) { vm.toggleFavorite(game); vm.dialog = Dlg.Info("T", "t"); vm.dialog = null } } }
+            sounds("a menu entry that opens the next window", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.opened(); Sounds.closed() } } }
+            ui { vm.qam = true }; settle(900)
+            sounds("the quick menu's own button closes it", f["Back"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.down(); vm.qam = false } } }
+            // A goes up, also when it closes something; down is for what cancels or removes
+            sounds("Save closes its window", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.closed() } } }
+            sounds("a menu entry that opens a page", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.closed(); Sounds.play(f["Select"]!!) } } }
+            sounds("Cancel with A", f["Back"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.play(f["Back"]!!); Sounds.closed() } } }
+            ui { vm.dialog = Dlg.Confirm("T", "t", danger = true) { } }; settle(400)
+            sounds("the Cancel button itself", f["Back"]!!) { press(enter) }
+            sounds("a switch in a window that closes", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.switched(); Sounds.closed() } } }
+            ui { vm.toast = null; vm.goHome() }; settle(900)
+        } finally { Sounds.heard = null }
+    })
+
+    /** The controller has the buttons itself: it never stops on their hints. */
+    @Test fun hintsAreForFingers() = real("real_hints", artLibrary(), then = { _, settle ->
+        repeat(2) { press(down); settle(200) }
+        val seen = mutableSetOf<androidx.compose.ui.geometry.Rect?>()
+        repeat(8) { press(right); settle(200); seen += app.hearth.home.ui.LastFocus.bounds }
+        org.junit.Assert.assertTrue("nothing at the bottom right can have the focus: $seen", seen.isNotEmpty() && seen.all { it != null && (it.top < 620f || it.left < 500f) })
+    })
+
+    /** A finger can tap the word beside a key too. */
+    @Test fun hintWordOpensMenu() = real("real_hint_word", artLibrary(), open = snes, taps = listOf(0.945f to 0.942f), after = { vm ->
+        org.junit.Assert.assertTrue("Menu opens: " + vm.dialog, (vm.dialog as? Dlg.Pick)?.menu == true)
+    })
+
+    // ---- the button of the Quick Access Menu
+    private val quick: (Settings) -> Settings = { it.copy(qam = true) }
+    @Test fun realQuickButton() = real("real_quick_button", artLibrary(quick), open = snes)
+    @Test fun realQuickButtonLight() = real("real_quick_button_light", artLibrary { quick(it).copy(theme = ThemeMode.LIGHT) }, open = snes)
+    @Test fun realQuickButtonHome() = real("real_quick_button_home", artLibrary(quick))
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneQuickButton() = real("real_phone_quick_button", artLibrary { quick(it).copy(controllerMode = 2) }, open = snes)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneQuickButtonHome() = real("real_phone_quick_button_home", artLibrary { quick(it).copy(controllerMode = 2) })
+    @Test fun realQuickButtonTour() = real("real_quick_button_tour", artLibrary(quick)) { vm -> snes(vm); vm.startQamTour() }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneQuickButtonTour() = real("real_phone_quick_button_tour", artLibrary { quick(it).copy(controllerMode = 2) }) { vm -> snes(vm); vm.startQamTour() }
+
+    // ---- the menu moves
+    /** Lets [ms] pass in small steps, so a movement can be looked at half way. */
+    private fun step(ms: Long) { rule.mainClock.autoAdvance = false; repeat((ms / 16).toInt().coerceAtLeast(1)) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); rule.mainClock.advanceTimeBy(16) } }
+
+    /** The focus goes into the menu only when it is fully open, and back to its item only when it is fully closed. */
+    @Test fun quickMenuFocusWaits() = real("real_qam_focus", artLibrary { quick(it).copy(animations = true) }, open = snes, then = { vm, _ ->
+        val focus = { app.hearth.home.ui.LastFocus.current }
+        val item = focus()
+        rule.runOnUiThread { vm.qam = true }; step(110)
+        org.junit.Assert.assertTrue("on its way in: ${vm.qamSlide.away}", vm.qamMoving && vm.qamSlide.away in 0.02f..0.98f)
+        org.junit.Assert.assertSame("the focus waits", item, focus())
+        step(500)
+        org.junit.Assert.assertTrue("open", vm.qamFull)
+        org.junit.Assert.assertNotSame("the focus is in the menu", item, focus())
+        val inside = focus()
+        rule.runOnUiThread { vm.qam = false }; step(110)
+        org.junit.Assert.assertTrue("on its way out: ${vm.qamSlide.away}", vm.qamMoving && vm.qamSlide.away in 0.02f..0.98f)
+        org.junit.Assert.assertSame("the focus is still in the menu", inside, focus())
+        step(500)
+        org.junit.Assert.assertFalse("closed", vm.qamUp)
+        org.junit.Assert.assertSame("the focus is back", item, focus())
+        rule.mainClock.autoAdvance = true
+    })
+
+    private fun pull(name: String, upright: Boolean) = real(name, artLibrary { quick(it).copy(controllerMode = if (upright) 2 else 1) }, then = { vm, settle ->
+        snes(vm); settle(600)
+        rule.runOnUiThread { vm.qam = true }; settle(600)
+        val reach = vm.qamSlide.reach
+        val node = rule.onRoot()
+        fun drag(share: Float, ms: Long, up: Boolean = true) = node.performTouchInput {
+            val a = if (upright) Offset(width / 2f, height - reach - 6f) else Offset(width - reach - 6f, height / 2f)
+            down(a)
+            val by = reach * share
+            for (i in 1..20) { advanceEventTime(ms / 20); moveTo(if (upright) a.copy(y = a.y + by * i / 20) else a.copy(x = a.x + by * i / 20), delayMillis = 0) }
+            if (up) { advanceEventTime(ms / 20); up() }
+        }
+        drag(0.22f, 900); settle(600)
+        org.junit.Assert.assertTrue("a little way: it slides back open", vm.qamFull)
+        drag(0.6f, 900); settle(600)
+        org.junit.Assert.assertFalse("past a third: closed", vm.qamUp)
+        rule.runOnUiThread { vm.qam = true }; settle(600)
+        drag(0.2f, 80); settle(600)
+        org.junit.Assert.assertFalse("a quick flick: closed", vm.qamUp)
+        rule.runOnUiThread { vm.qam = true }; settle(600)
+        // held half way, for the picture
+        drag(0.4f, 900, up = false)
+        org.junit.Assert.assertTrue("held: ${vm.qamSlide.away}", vm.qamSlide.held && vm.qamSlide.away in 0.3f..0.45f)
+    })
+    @Test fun quickMenuPull() = pull("real_qam_pull", false)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneQuickMenuPull() = pull("real_phone_qam_pull", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneQam() = real("real_phone_qam", artLibrary { quick(it).copy(controllerMode = 2) }) { vm -> snes(vm); vm.qam = true }
+    @Test fun realQuickButtonSettings() = real("real_quick_button_settings", artLibrary(quick)) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+    @Test fun realQuickButtonGame() = real("real_quick_button_game", artLibrary { quick(it).copy(gameStyle = 1) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneQuickButtonGame() = real("real_phone_quick_button_game", artLibrary { quick(it).copy(controllerMode = 2, gameStyle = 1) }.withLogo()) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneQuickButtonPlatform() = real("real_phone_quick_button_platform", artLibrary { quick(it).copy(controllerMode = 2) }) { vm -> snes(vm); vm.open(Screen.SystemEdit("snes")) }
+
+    // ---- more platforms than the bar holds
+    private fun many(settings: (Settings) -> Settings = { it }): AppData = artLibrary(settings).let { d ->
+        d.copy(systems = d.systems + listOf("nes" to "NES", "gb" to "Game Boy", "dc" to "Dreamcast").map { (id, name) -> SystemCfg(id, name, "/roms/$id", listOf("zip"), "sample") })
+    }
+    @Test fun realTabsStart() = real("real_tabs_start", many(quick), open = snes)
+    @Test fun realTabsMiddle() = real("real_tabs_middle", many(quick), open = snes, then = { vm, settle ->
+        repeat(3) { InputBus.events.tryEmit(Pad.R1); settle(500) }
+        org.junit.Assert.assertEquals(Screen.Games("psp"), vm.current)
+    })
+    @Test fun realTabsEnd() = real("real_tabs_end", many(quick)) { vm -> vm.open(Screen.Games("dc")) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTabs() = real("real_phone_tabs", many { quick(it).copy(controllerMode = 2) }) { vm -> vm.open(Screen.Games("n64")) }
+    @Test fun realTabsFocus() = real("real_tabs_focus", many(quick), open = snes, then = { _, settle ->
+        fun at() = app.hearth.home.ui.LastFocus.bounds!!
+        for (n in 1..8) { if (at().top < 80f) break; press(androidx.compose.ui.input.key.Key.DirectionUp); settle(300) }
+        for (n in 1..4) { if (at().left < 780f) break; press(androidx.compose.ui.input.key.Key.DirectionLeft); settle(300) }
+        org.junit.Assert.assertTrue("in the bar: ${at()}", at().top < 80f && at().left in 190f..780f)
+        // to the right along the bar: every next platform comes into view, clear of the fade, before the focus leaves the bar
+        val way = mutableListOf(app.hearth.home.ui.LastFocus.bounds!!)
+        repeat(5) { press(right); settle(300); way += app.hearth.home.ui.LastFocus.bounds!! }
+        org.junit.Assert.assertTrue("still in the bar: $way", way.all { it.right < 780f })
+    })
+
+    /** Removing the platform that is open: the first one opens, and L1 and R1 go on from there. */
+    @Test fun removedPlatform() = real("real_removed_platform", many()) { vm ->
+        vm.open(Screen.Games("snes")); vm.open(Screen.SystemEdit("snes"))
+        vm.removeSystem("snes")
+        org.junit.Assert.assertEquals(listOf(Screen.Platforms, Screen.Games("gba")), vm.stack)
+        vm.stepPlatform("gba", true)
+        org.junit.Assert.assertEquals(Screen.Games("psx"), vm.current)
+        vm.switchPlatform("not there"); vm.stepPlatform("not there", true)
+        org.junit.Assert.assertEquals(Screen.Games("gba"), vm.current)
+    }
+
+    // ---- the one Hearth folder
+    private fun folders(name: String, marked: Boolean, phone: Boolean = false) {
+        val base = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().cacheDir, "folders").apply { deleteRecursively() }
+        val a = java.io.File(base, "a"); val b = java.io.File(base, "b")
+        for (i in 1..4) java.io.File(a, "Hearth/Roms/snes/g$i.sfc").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(600_000)) }
+        for (s in listOf("gba" to "gba", "snes" to "sfc", "nes" to "nes", "gb" to "gb")) for (i in 1..3) java.io.File(b, "Hearth/Roms/${s.first}/h$i.${s.second}").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(500_000)) }
+        val old = Suite.storages
+        Suite.storages = { listOf(Suite.Storage("primary", "Internal storage", a), Suite.Storage("1234-5678", "SD card", b)) }
+        try {
+            real(name, library { it.copy(controllerMode = if (phone) 2 else 1) }, then = { vm, settle ->
+                rule.runOnUiThread { vm.dialog = Dlg.TwoFolders }; settle(700)
+                repeat(20) { Thread.sleep(30); settle(30) }
+                if (marked) { press(right); settle(300); press(enter); settle(500) }
+            })
+        } finally { Suite.storages = old }
+    }
+    @Test fun realTwoFolders() = folders("real_two_folders", false)
+    @Test fun realTwoFoldersChosen() = folders("real_two_folders_chosen", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTwoFolders() = folders("real_phone_two_folders", true, true)
+
+    // ---- the window of pictures
+    private fun pictures(name: String, data: AppData = artLibrary { it.copy(controllerMode = 2) }, then: (AppViewModel, (Long) -> Unit) -> Unit = { _, _ -> }) = real(name, data, then = { vm, settle ->
+        // no network here: the list of the source is a set of drawn pictures
+        vm.testCandidates = { kind -> hues.take(7).mapIndexed { i, c -> CoverCandidate("file://$kind$i", if (kind == "cover") picture("k$i", 200, 300, hues[(i + 3) % 9]) else picture("w$i", 640, 360, hues[(i + 3) % 9]), "Test") } }
+        rule.runOnUiThread { vm.dialog = Dlg.Cover(vm.gameById("snes-2")!!) }; settle(900)
+        then(vm, settle)
+    })
+    /** A picture from before: it stands first, with the check mark. */
+    @Test fun realPictures() = pictures("real_pictures")
+    @Test fun realPicturesLight() = pictures("real_pictures_light", artLibrary { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) })
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhonePictures() = pictures("real_phone_pictures")
+    /** Choosing keeps the window open, moves the check mark, and the old file is there until the window closes. */
+    @Test fun choosingKeepsWindowOpen() = pictures("real_pictures_chosen") { vm, settle ->
+        val g = vm.gameById("snes-2")!!
+        val before = vm.data.value.meta["snes-2"]!!.cover!!
+        val fresh = picture("fresh", 200, 300, hues[5])
+        rule.runOnUiThread { vm.useArt(g, "cover", fresh, "file://cover2") }; settle(500)
+        org.junit.Assert.assertTrue("still open", vm.dialog is Dlg.Cover)
+        val m = vm.data.value.meta["snes-2"]!!
+        org.junit.Assert.assertEquals(fresh, m.cover)
+        org.junit.Assert.assertEquals(vm.artCode("file://cover2"), m.artFrom[java.io.File(fresh).name])
+        org.junit.Assert.assertTrue("the old one can be taken back", java.io.File(before).exists())
+        rule.runOnUiThread { vm.clearCover(g) }; settle(300)
+        org.junit.Assert.assertTrue("still open after Remove", vm.dialog is Dlg.Cover)
+        rule.runOnUiThread { vm.useArt(g, "cover", fresh) }; settle(300)
+        rule.runOnUiThread { vm.dialog = null }; settle(500)
+        // it goes once everything is saved
+        for (i in 1..40) { if (!java.io.File(before).exists()) break; settle(200); Thread.sleep(50) }
+        org.junit.Assert.assertFalse("the old one is gone with the window", java.io.File(before).exists())
+        org.junit.Assert.assertTrue(java.io.File(fresh).exists())
+        rule.runOnUiThread { vm.dialog = Dlg.Cover(g) }; settle(900)
+    }
+
+    @Test fun realMenu() = real("real_menu", library()) { vm -> vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Change view", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} }
+    @Test fun realGameMenu() = real("real_game_menu", artLibrary { it.copy(gameGrid = true) }) { vm -> snes(vm); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.dialog = Dlg.GameMenu(vm.gameById("snes-2")!!) }, 700) }
+    @Test fun realPick() = real("real_pick", library()) { vm -> vm.dialog = Dlg.Pick("Sort games by", listOf("Name", "Last played", "Most played"), 1) {} }
+    @Test fun realConfirm() = real("real_confirm", library()) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} }
+    @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn the Switch button off?", "The button disappears. You can grant root again here at any time.", danger = false) {} }
+    @Test fun realSetupPlatform() = real("real_setup_platform", library()) { vm -> vm.dialog = Dlg.SetupSystem("snes") }
+    @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, "The emulator did not answer.", "Standard") }
+    @Test fun realSlider() = real("real_slider", library()) { vm -> vm.dialog = Dlg.Slider("Background blur", 0, 30, 12, "") {} }
+    @Test fun realText() = real("real_text", library()) { vm -> vm.dialog = Dlg.Text("Name of the game", "EarthBound") {} }
+    @Test fun realAddPlatform() = real("real_add_platform", library()) { vm -> vm.dialog = Dlg.AddSystem }
+    @Test fun realDownloadUpdate() = real("real_download_update", library()) { vm -> vm.busy = "Downloading and verifying"; vm.download = AppViewModel.Download("Version 0.3.1 is available", "Downloading from GitHub", 0.52f) }
+    @Test fun realDownloadUnknown() = real("real_download_unknown", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading") }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneDownload() = real("real_phone_download", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
+    @Test fun realMessage() = real("real_message", library()) { vm -> vm.busy = "Finding artwork 48 of 112"; vm.stoppable = true }
+    /** Android's "Remove animations" stops Hearth's too, and gives them back. */
+    @Test fun androidStopsTheAnimations() = real("real_still", library { it.copy(animations = true) }, then = { vm, settle ->
+        val cr = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
+        fun scale(f: Float) { android.provider.Settings.Global.putFloat(cr, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, f); rule.runOnUiThread { vm.readAnimations() }; settle(300) }
+        try {
+            scale(1f); org.junit.Assert.assertTrue(vm.moving())
+            scale(0f); org.junit.Assert.assertFalse(vm.moving())
+            rule.runOnUiThread { vm.finishFirstRun() }
+            org.junit.Assert.assertFalse("no splash after the setup", vm.setupSplash)
+        } finally { scale(1f) }
+        org.junit.Assert.assertTrue(vm.moving())
+    })
+    @Test fun realStarting() = real("real_starting", library()) { vm -> vm.launching = "Super Metroid" }
+
+    // ---- Settings
+    @Test fun realSettings() = real("real_settings", library()) { vm -> vm.open(Screen.Settings) }
+    @Test fun realSettingsLight() = real("real_settings_light", library { it.copy(theme = ThemeMode.LIGHT) }) { vm -> vm.open(Screen.Settings) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realSettings43() = real("real_settings_43", library()) { vm -> vm.open(Screen.Settings) }
+    private fun page(name: String, n: Int) = real(name, library()) { vm -> vm.openSettingsPage(n) }
+    /** Down to the first line that is only there to be read. */
+    private fun toReadOnly(settle: (Long) -> Unit) {
+        for (i in 1..20) { if (app.hearth.home.ui.LastFocus.readOnly) break; press(down); settle(200) }
+        org.junit.Assert.assertTrue("a line that is only read has the focus", app.hearth.home.ui.LastFocus.readOnly)
+    }
+    @Test fun realSetNote() = real("real_set_note", library(), then = { _, settle -> toReadOnly(settle) }) { vm -> vm.openSettingsPage(SettingsPages.ARTWORK) }
+    @Test fun realSetIconPack() = real("real_set_icon_pack", library(), then = { _, settle -> toReadOnly(settle) }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+    @Test fun realSetLibrary() = page("real_set_library", SettingsPages.LIBRARY)
+    @Test fun realSetArtwork() = page("real_set_artwork", SettingsPages.ARTWORK)
+    @Test fun realSetEmulators() = page("real_set_emulators", SettingsPages.EMULATORS)
+    @Test fun realSetLook() = page("real_set_look", SettingsPages.LOOK)
+    /** The switch for the lights around the sticks, only on devices that have them. */
+    @Test fun realSetLights() = real("real_set_lights", library().let { it.copy(settings = it.settings.copy(rootGranted = true)) }, then = { _, settle -> repeat(8) { press(down); settle(60) }; settle(600) }) { vm ->
+        android.provider.Settings.System.putString(org.robolectric.RuntimeEnvironment.getApplication().contentResolver, StickLights.ENABLED, "1,1")
+        vm.syncSticks(); vm.openSettingsPage(SettingsPages.LOOK)
+    }
+    /** "Match the sticks": without Save nothing stays, with Save the row says so. */
+    private fun sticksOn(tune: StickTune = StickTune()) = library().let { it.copy(settings = it.settings.copy(rootGranted = true, stickLights = true, stickRed = tune.red, stickGreen = tune.green, stickBlue = tune.blue)) }
+    private fun lightsHere(vm: AppViewModel) {
+        val cr = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
+        android.provider.Settings.System.putString(cr, StickLights.ENABLED, "1,1")
+        vm.syncSticks(); vm.openSettingsPage(SettingsPages.LOOK)
+    }
+    @Test fun realSetMatchRow() = real("real_set_match_row", sticksOn(StickTune(green = -30)), then = { _, settle -> repeat(7) { press(down); settle(60) }; settle(600) }) { vm -> lightsHere(vm) }
+    @Test fun realSetMatch() = real("real_set_match", sticksOn(), then = { vm, settle ->
+        fun open() { rule.runOnUiThread { vm.dialog = Dlg.MatchSticks }; settle(500) }
+        fun tune() = vm.data.value.settings.stickTune
+        val left = androidx.compose.ui.input.key.Key.DirectionLeft
+        open(); press(right); settle(200)
+        rule.runOnUiThread { vm.dialog = null }; settle(500)
+        org.junit.Assert.assertEquals("not saved", StickTune(), tune())
+        // red up once, green down six times, then to Save: Reset, Cancel, Save
+        open(); press(right); settle(100); press(down); settle(100); repeat(6) { press(left); settle(60) }
+        press(down); settle(100); press(down); settle(100); repeat(2) { press(right); settle(100) }
+        press(androidx.compose.ui.input.key.Key.Enter); settle(600)
+        org.junit.Assert.assertEquals("saved", StickTune(red = 5, green = -30), tune())
+        open(); press(down); settle(300)
+    }) { vm -> lightsHere(vm) }
+    /** The end of the page: the sounds, their volume, vibration. */
+    @Test fun realSetSound() = real("real_set_sound", library(), then = { _, settle -> repeat(30) { press(down); settle(60) }; settle(600) }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+    /** Its slider is heard while it moves; without Save the old volume comes back. */
+    @Test fun realSetVolume() = real("real_set_volume", library(), then = { vm, settle ->
+        val kit = app.hearth.home.ui.firelight.FireSounds
+        fun open() { rule.runOnUiThread { vm.dialog = Dlg.Slider("Sound volume", 0, 100, vm.data.value.settings.uiVolume, "%", step = 5, live = { v -> kit.volume = (v ?: vm.data.value.settings.uiVolume) / 100f }) { v -> vm.set { x -> x.copy(uiVolume = v) } } }; settle(500) }
+        org.junit.Assert.assertEquals("60 % at first", kit.DEFAULT_VOLUME, kit.volume, 0.001f)
+        open(); press(right); settle(200)
+        org.junit.Assert.assertEquals("heard at once", 0.65f, kit.volume, 0.001f)
+        rule.runOnUiThread { vm.dialog = null }; settle(700)
+        org.junit.Assert.assertEquals("not saved", 0.6f, kit.volume, 0.001f)
+        rule.runOnUiThread { vm.set { x -> x.copy(uiVolume = 0) } }; settle(400)
+        org.junit.Assert.assertEquals("off", 0f, kit.volume, 0.001f)
+        rule.runOnUiThread { vm.set { x -> x.copy(uiVolume = 60) } }; settle(400)
+        open()
+    }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+    @Test fun realSetViews() = page("real_set_views", SettingsPages.VIEWS)
+    @Test fun realSetControls() = page("real_set_controls", SettingsPages.CONTROLS)
+    @Test fun realSetBackup() = page("real_set_backup", SettingsPages.BACKUP)
+    @Test fun realSetSystem() = page("real_set_system", SettingsPages.SYSTEM)
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun realSetUpright() = real("real_set_upright", library { it.copy(controllerMode = 2) }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+
+    // ---- setup, splash, tours
+    private fun setupData(n: Int, change: (Settings) -> Settings = { it }) =
+        AppData(settings = change(Settings(accent = 6, animations = false, uiSounds = false, autoUpdate = false, autoCover = false, weeklyBackup = false, ratioMigrated = true, firstRunStep = n)))
+    private fun setupStep(name: String, n: Int, change: (Settings) -> Settings = { it }) = real(name, setupData(n, change))
+    /** Two Hearth folders: once one is chosen the card says so and the focus is on Next, without a stop on anything else. */
+    @Test fun setupShowsTheChosenFolder() {
+        val base = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().cacheDir, "chosen").apply { deleteRecursively() }
+        val a = java.io.File(base, "a"); val b = java.io.File(base, "b")
+        for (r in listOf(a, b)) java.io.File(r, "Hearth/Roms/snes/one.sfc").apply { parentFile!!.mkdirs(); writeText("x") }
+        val old = Suite.storages
+        Suite.storages = { listOf(Suite.Storage("primary", "Internal storage", a), Suite.Storage("1234-5678", "SD card", b)) }
+        try {
+            val d = setupData(2) { it.copy(romRoot = a.path + "/Hearth/Roms", suiteFolder = a.path + "/Hearth", suiteAsked = true) }
+            real("real_setup_chosen", d.copy(systems = library().systems.take(1)), then = { vm, settle ->
+                val card = app.hearth.home.ui.LastFocus.bounds
+                press(enter); settle(500)
+                org.junit.Assert.assertEquals(Dlg.TwoFolders, vm.dialog)
+                rule.runOnUiThread { vm.laterSuite() }; settle(500)
+                org.junit.Assert.assertEquals("after Not now the focus is on the card again", card, app.hearth.home.ui.LastFocus.bounds)
+                org.junit.Assert.assertFalse(vm.data.value.settings.suiteChosen)
+                press(enter); settle(500)
+                val seen = mutableSetOf<androidx.compose.ui.geometry.Rect?>()
+                rule.runOnUiThread { vm.keepSuite(java.io.File(b, "Hearth"), listOf(java.io.File(a, "Hearth")), AppViewModel.Merge.LEAVE) }
+                repeat(60) { Thread.sleep(10); settle(16); seen += app.hearth.home.ui.LastFocus.bounds }
+                org.junit.Assert.assertTrue(vm.data.value.settings.suiteChosen)
+                org.junit.Assert.assertTrue("the focus is on Next, below the cards: $seen", app.hearth.home.ui.LastFocus.bounds!!.top > card!!.bottom)
+                org.junit.Assert.assertFalse("and did not stop on the card: $seen", card in seen)
+                // a path that is the same in every run, for the picture
+                rule.runOnUiThread { vm.toast = null; vm.set { it.copy(romRoot = "/storage/1234-5678/Hearth/Roms") } }; settle(300)
+            })
+        } finally { Suite.storages = old }
+    }
+    @Test fun realSetupArtBackup() = setupStep("real_setup_art_backup", 4) { it.copy(autoCover = true, steamGridKey = "k", gamesDbKey = "k", keysFromBackup = listOf("steamGridKey", "gamesDbKey")) }
+    @Test fun realSetupArtTyped() = setupStep("real_setup_art_typed", 4) { it.copy(autoCover = true, steamGridKey = "k") }
+    @Test fun realSetupArtRejected() = setupStep("real_setup_art_rejected", 4) { it.copy(autoCover = true, steamGridKey = "k", steamGridBad = true) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupArt() = setupStep("real_phone_setup_art", 4) { it.copy(autoCover = true, steamGridKey = "k", keysFromBackup = listOf("steamGridKey"), controllerMode = 2) }
+    @Test fun realSettingsKeys() = real("real_set_keys", library { it.copy(steamGridKey = "k") }) { vm -> vm.openSettingsPage(SettingsPages.ARTWORK) }
+    @Test fun realSetupGames() = setupStep("real_setup_games", 2)
+    @Test fun realSetupArt() = setupStep("real_setup_art", 4)
+    @Test fun realSetupLook() = setupStep("real_setup_look", 6)
+    @Test fun realSetupDone() = setupStep("real_setup_done", 7)
+    @Test fun realTourHome() = real("real_tour_home", library()) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realTourHome43() = real("real_tour_home_43", artLibrary()) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTour() = real("real_phone_tour", artLibrary { it.copy(controllerMode = 2) }) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test fun realTourMenu() = real("real_tour_menu", library()) { vm -> vm.startTour(); vm.tourGo(2) }
+    @Test fun realTourGame() = real("real_tour_game", artLibrary()) { vm -> vm.startTour(); vm.tourGo(3) }
+    @Test fun realTourQam() = real("real_tour_qam", artLibrary()) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTourQam() = real("real_phone_tour_qam", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realTourQamCamera() = real("real_tour_qam_camera", artLibrary(), camera = 0 to 50) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
+}
+
+/** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */
+class FirelightShotsTest1 : FirelightShotsTest()
+class FirelightShotsTest2 : FirelightShotsTest()
+class FirelightShotsTest3 : FirelightShotsTest()
+class FirelightShotsTest4 : FirelightShotsTest()
+
+class PartRunner(private val type: Class<*>) : RobolectricTestRunner(type) {
+    override fun getChildren(): MutableList<org.junit.runners.model.FrameworkMethod> {
+        val mine = type.simpleName.last().digitToInt() - 1
+        return super.getChildren().filter { Math.floorMod(it.method.name.hashCode(), 4) == mine }.toMutableList()
+    }
+}

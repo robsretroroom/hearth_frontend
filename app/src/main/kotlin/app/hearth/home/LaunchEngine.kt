@@ -1,5 +1,6 @@
 package app.hearth.home
 
+import kotlinx.coroutines.flow.first
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -22,11 +23,11 @@ object LaunchEngine {
     fun installedPackage(ctx: Context, emu: EmulatorDef): String? {
         val pm = ctx.packageManager
         emu.packages.firstOrNull {
-            runCatching { pm.getPackageInfo(it, PackageManager.PackageInfoFlags.of(0)) }.isSuccess
+            runCatching { pm.packageInfoOf(it) }.isSuccess
         }?.let { return it }
         if (emu.labels.isEmpty()) return null
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(main, PackageManager.ResolveInfoFlags.of(0))
+        val apps = pm.activitiesFor(main)
         return apps.firstOrNull { ri ->
             val label = ri.loadLabel(pm).toString()
             emu.labels.any { label.equals(it, ignoreCase = true) }
@@ -95,10 +96,28 @@ object LaunchEngine {
         }
     }
 
-    /** Cauldron opens on Hearth's own Starting picture, so the usual slide between two apps is switched off: one picture, no movement. */
-    private fun startQuietly(ctx: Context, i: Intent, pkg: String) {
-        if (pkg == "app.hearth.cauldron") ctx.startActivity(i, android.app.ActivityOptions.makeCustomAnimation(ctx, 0, 0).toBundle())
-        else ctx.startActivity(i)
+    /** The apps that open on Hearth's Starting picture and go on from there. */
+    private val HANDOVER = setOf("app.hearth.cauldron", "app.hearth.cauldron.firelight", "app.hearth.skewer")
+
+    /**
+     * Cauldron (and Skewer) opens on Hearth's own Starting picture, so nothing may move between the two. Android ignores "no animation"
+     * when another app's screen comes to the front and plays its own slide; what it does take is "grow from this place". That
+     * place is the whole screen, so nothing grows: Cauldron's picture only fades in over Hearth's, which stays where it is.
+     *
+     * Every start gets its own mark. All games start with the same intent (the path is only an extra), and for an intent it
+     * knows already Android just brings the open Cauldron to the front, without telling it about the new game.
+     */
+    internal fun startQuietly(ctx: Context, i: Intent, pkg: String) {
+        if (pkg !in HANDOVER) { ctx.startActivity(i); return }
+        i.identifier = java.util.UUID.randomUUID().toString()
+        val quiet = runCatching {
+            val size = android.graphics.Point()
+            @Suppress("DEPRECATION")
+            ctx.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(size)
+            // a view that is not on the screen counts from the screen's corner
+            android.app.ActivityOptions.makeScaleUpAnimation(android.view.View(ctx), 0, 0, size.x, size.y)
+        }.getOrElse { android.app.ActivityOptions.makeCustomAnimation(ctx, 0, 0) }
+        ctx.startActivity(i, quiet.toBundle())
     }
 
     private fun runDirect(ctx: Context, spec: LaunchSpec, pkg: String, vars: Map<String, String>): LaunchResult {
@@ -114,7 +133,7 @@ object LaunchEngine {
                 try {
                     val i2 = build(ctx, spec, pkg, vars, explicitActivity = false)
                     val hit = ctx.packageManager
-                        .queryIntentActivities(i2, PackageManager.ResolveInfoFlags.of(0))
+                        .activitiesFor(i2)
                         .firstOrNull { it.activityInfo.packageName == pkg }
                     if (hit != null) {
                         i2.setClassName(pkg, hit.activityInfo.name)
@@ -329,5 +348,22 @@ object LaunchEngine {
             "SINGLE_TOP" -> append(" --activity-single-top")
             "NO_HISTORY" -> append(" --activity-no-history")
         }
+    }
+}
+
+/**
+ * Waits until a started game has the screen. [host]: is Hearth's own screen covered, and is Hearth in front.
+ * If nothing opens within [quick], nothing will. Once the other app is on its way, a cold start can take several seconds, so
+ * the Starting picture stays until that app covers it or Hearth is in front again (the app closed itself). There is no limit:
+ * one of the two always comes, and Cauldron may ask something in a window over this picture for as long as it takes.
+ *
+ * Skewer's first screen is see-through and opens the game in another task. Android could give Hearth the front for a moment between
+ * the two, so Hearth being in front only counts once it has lasted for [moment].
+ */
+internal suspend fun untilTakenOver(host: kotlinx.coroutines.flow.Flow<Pair<Boolean, Boolean>>, quick: Long = 2500, moment: Long = 300) {
+    var away = kotlinx.coroutines.withTimeoutOrNull(quick) { host.first { (covered, front) -> covered || !front } } ?: return
+    while (!away.first) {
+        if (host.first { (covered, front) -> covered || front }.first) return
+        away = kotlinx.coroutines.withTimeoutOrNull(moment) { host.first { (covered, front) -> covered || !front } } ?: return
     }
 }

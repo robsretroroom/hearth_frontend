@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Missing artwork is fetched only when there is a connection. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Reads ROM folders by real path, which most emulators need. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
@@ -16,7 +18,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:theme="@style/Theme.Hearth"
         android:supportsRtl="true">
 
@@ -58,7 +60,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- "Match Hearth" in Cauldron and Ember: any app may read the theme, the accent colour and the confirm button. Read-only, nothing personal. -->
+        <!-- "Match Hearth" in Cauldron and Ember: any app may read the theme, the accent colour, the confirm button and where the Hearth folder is. Read-only, nothing personal. -->
         <provider
             android:name=".ThemeProvider"
             android:authorities="${applicationId}.theme"

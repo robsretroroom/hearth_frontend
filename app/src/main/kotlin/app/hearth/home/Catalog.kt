@@ -24,7 +24,7 @@ object Catalog {
         SystemDef("gba", "Game Boy Advance", listOf("gba"), listOf("gba", "zip", "7z"), "retroarch", "1:1", "mgba_libretro_android.so"),
         SystemDef("nds", "Nintendo DS", listOf("nds"), listOf("nds", "zip", "7z"), "melonds", "1:1", "melonds_libretro_android.so"),
         SystemDef("n3ds", "Nintendo 3DS", listOf("n3ds", "3ds"), listOf("3ds", "cia", "cxi", "3dsx", "app"), "azahar", "1:1"),
-        SystemDef("switch", "Nintendo Switch", listOf("switch"), listOf("nsp", "xci", "nro", "nca", "nup"), "peanuts", "3:4"),
+        SystemDef("switch", "Nintendo Switch", listOf("switch"), listOf("nsp", "xci", "nro", "nca", "nup", "nutshell"), "peanuts", "3:4"),
         SystemDef("gc", "GameCube", listOf("gc", "gamecube"), listOf("iso", "gcm", "gcz", "rvz", "ciso", "wbfs"), "dolphin", "3:4"),
         SystemDef("wii", "Wii", listOf("wii"), listOf("iso", "wbfs", "rvz", "gcz", "wad", "ciso"), "dolphin", "3:4"),
         SystemDef("psx", "PlayStation", listOf("psx", "ps1"), disc, "retroarch", "1:1", "pcsx_rearmed_libretro_android.so"),
@@ -108,6 +108,7 @@ object Catalog {
         "azaharrf" to "An experimental personal fork of Azahar. Expect rough edges.",
         "eden" to "Nintendo Switch emulator for Android, in the style of Yuzu.",
         "peanuts" to "Switch emulator for Android that runs the games natively on the phone.",
+        "skewer" to "Hearth's own app for Switch games. It is made from Peanuts Native and carries Hearth's Starting screen over without a break.",
         "dolphin" to "GameCube and Wii emulator with high-resolution rendering.",
         "ppsspp" to "PlayStation Portable emulator that upscales games to your screen.",
         "nethersx2" to "PlayStation 2 emulator, a continuation of AetherSX2.",
@@ -174,6 +175,19 @@ object Catalog {
                 note = "Starts the game through Peanuts' Launch entry with the game file in the \"game\" extra, the way other frontends do. If it only opens the app, try the other launch methods in the game menu.",
             ),
             EmulatorDef(
+                id = "skewer", name = "Skewer", packages = listOf("app.hearth.skewer"), labels = listOf("Skewer"),
+                spec = LaunchSpec(
+                    activity = "app.hearth.skewer.Launch",
+                    // the same words, look and loudness as for Cauldron; an older Skewer only reads "game" and starts as before
+                    extras = listOf(
+                        x("game", "{file.path}"), x("title", "{game.title}"), x("hearthMode", "{hearth.mode}"),
+                        x("hearthAccentBase", "{hearth.accentBase}"), x("hearthVolume", "{hearth.volume}"),
+                    ),
+                ),
+                systems = listOf("switch"),
+                note = "Starts the game through Skewer's Launch entry. A game Skewer has not built yet opens in Skewer first.",
+            ),
+            EmulatorDef(
                 id = "dolphin", name = "Dolphin", packages = listOf("org.dolphinemu.dolphinemu"), labels = listOf("Dolphin Emulator"),
                 spec = LaunchSpec(activity = "org.dolphinemu.dolphinemu.ui.main.MainActivity", extras = listOf(x("AutoStartFile", "{file.path}"))),
                 systems = listOf("gc", "wii"), note = "Unverified.",
@@ -232,7 +246,10 @@ object Catalog {
                 note = "Frontends report that a game cannot be started from outside on recent Android, so Hearth opens Redream's own game list.",
             ),
             EmulatorDef(
-                id = "cauldron", name = "Cauldron", packages = listOf("app.hearth.cauldron"), labels = listOf("Cauldron"),
+                id = "cauldron", name = "Cauldron",
+                // the Firelight alpha starts the Cauldron Firelight alpha when it is there, else the normal Cauldron
+                packages = if (BuildConfig.FIRELIGHT) listOf("app.hearth.cauldron.firelight", "app.hearth.cauldron") else listOf("app.hearth.cauldron"),
+                labels = listOf("Cauldron"),
                 spec = LaunchSpec(
                     activity = "com.swordfish.lemuroid.app.shared.game.ExternalGameLauncherActivity",
                     // the colours are Hearth's current ones: Cauldron paints its Starting screen with them, whatever its own theme is
@@ -240,6 +257,8 @@ object Catalog {
                     extras = listOf(
                         x("path", "{file.path}"), x("hearthBg", "{hearth.bg}"), x("hearthText", "{hearth.text}"), x("hearthSub", "{hearth.sub}"),
                         x("hearthAccent", "{hearth.accent}"), x("hearthDark", "{hearth.dark}"),
+                        // since 0.3.0: the name as Hearth shows it, the whole look, and how loud (0: Hearth's sounds are off)
+                        x("title", "{game.title}"), x("hearthMode", "{hearth.mode}"), x("hearthAccentBase", "{hearth.accentBase}"), x("hearthVolume", "{hearth.volume}"),
                     ),
                 ),
                 systems = listOf("nes", "snes", "n64", "gb", "gbc", "gba", "nds", "psx", "psp", "md", "sms", "gg", "saturn", "dc", "pce", "a2600", "lynx", "ngp", "ws", "arcade"),
@@ -279,6 +298,14 @@ object Catalog {
                 LaunchSpec(activity = "dev.nxnative.android.peanuts.Launch", extras = listOf(x("game", "{file.uri}"))),
                 "Sends a content link instead of the file path"))
             out.add(LaunchVariant("peanuts-view", "Open with the file", LaunchKind.DIRECT,
+                LaunchSpec(action = "android.intent.action.VIEW", data = "{file.uri}"),
+                "Plain open-with, Android picks the screen"))
+        } else if (e.id == "skewer") {
+            // Skewer reads a path in "game", never a content link
+            out.add(LaunchVariant("skewer-alias", "Second entry point", LaunchKind.DIRECT,
+                e.spec?.copy(activity = "dev.peanuts.launch.LaunchActivity"),
+                "The entry Skewer shares with Peanuts Native"))
+            out.add(LaunchVariant("skewer-view", "Open with the file", LaunchKind.DIRECT,
                 LaunchSpec(action = "android.intent.action.VIEW", data = "{file.uri}"),
                 "Plain open-with, Android picks the screen"))
         } else if (e.kind == LaunchKind.DIRECT) {

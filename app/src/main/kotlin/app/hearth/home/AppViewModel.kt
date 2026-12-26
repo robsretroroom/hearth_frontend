@@ -1,5 +1,8 @@
 package app.hearth.home
 
+import app.hearth.home.ui.firelight.FireSound
+import app.hearth.home.ui.firelight.HearthFolder
+import app.hearth.home.ui.firelight.FireQuickSlide
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,13 +17,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import java.io.File
@@ -45,21 +49,35 @@ sealed class Dlg {
     data class Cover(val game: GameEntry) : Dlg()
     /** Options of an installed app on the Apps screen: open, uninstall, app info. */
     data class AppMenu(val app: AppInfo) : Dlg()
-    data class Confirm(val title: String, val message: String, val danger: Boolean = true, val action: () -> Unit) : Dlg()
+    data class Confirm(
+        val title: String, val message: String, val danger: Boolean = true,
+        /** Nothing is lost, but the text should be read first: it starts on Cancel all the same. */ val careful: Boolean = false,
+        /** Switches the device off: the main button is red. */ val red: Boolean = false,
+        val action: () -> Unit,
+    ) : Dlg()
     data class Emulator(val systemId: String, val gameId: String?) : Dlg()
     object AddSystem : Dlg()
     /** First-run setup: make the Hearth ROM folder with one empty subfolder per platform. */
     object CreateFolder : Dlg()
+    /** More than one Hearth folder was found: which one to keep, and what happens to the games in the other one. */
+    object TwoFolders : Dlg()
     /** Replace artwork and/or details: first what and how, then which platforms. what: 0 artwork, 1 details, 2 both. */
     object ReplaceOptions : Dlg()
     data class ReplacePlatforms(val what: Int, val includeMine: Boolean) : Dlg()
     /** A value picked with a slider, for example the background blur. */
-    data class Slider(val title: String, val min: Int, val max: Int, val value: Int, val unit: String, val onSave: (Int) -> Unit) : Dlg()
+    data class Slider(val title: String, val min: Int, val max: Int, val value: Int, val unit: String,
+        /** How far one press goes. */
+        val step: Int = 1,
+        /** Told every change at once, and with null that the window is gone, saved or not. For a value one has to hear while setting it. */
+        val live: ((Int?) -> Unit)? = null,
+        val onSave: (Int) -> Unit) : Dlg()
+    /** Makes the right stick's light look like the left one's. */
+    object MatchSticks : Dlg()
     /** Install an emulator from its official GitHub release. */
     data class InstallEmulator(val emulatorId: String) : Dlg()
     data class SetupSystem(val systemId: String) : Dlg()
     data class Text(val title: String, val initial: String, val secret: Boolean = false, val onOk: (String) -> Unit) : Dlg()
-    data class Info(val title: String, val body: String) : Dlg()
+    data class Info(val title: String, val body: String, /** Says that something did not work. */ val bad: Boolean = false) : Dlg()
     /** The copyright, the third-party notices and the full licence text. */
     object Licences : Dlg()
     /** An emulator in Settings: what it is, where it comes from, and the launch command on request. */
@@ -70,7 +88,7 @@ sealed class Dlg {
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
     data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, val onPick: (Int) -> Unit) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
     object Tour : Dlg()
     /** The tour of the Quick Access Menu. */
@@ -86,6 +104,7 @@ data class AppInfo(val label: String, val pkg: String)
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
     val data = store.state
+    val pictureLog = PictureLog(File(app.filesDir, "pictures.log"))
 
     var stack by mutableStateOf<List<Screen>>(listOf(Screen.Platforms))
     private var dialogState by mutableStateOf<Dlg?>(null)
@@ -93,13 +112,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         get() = dialogState
         set(v) {
             if (v != null && dialogState == null) { focusBeforeDialog = app.hearth.home.ui.LastFocus.current; screenBeforeDialog = stack.lastOrNull() }
+            if (v != null && dialogState == null) { if (v is Dlg.LaunchHelp || (v is Dlg.Info && v.bad)) Sounds.failed() else Sounds.opened() }
             if (v == null && dialogState != null) {
+                Sounds.closed()
                 dialogClosedAt = System.currentTimeMillis()
                 // the focus goes back to the row that opened the dialog
                 val back = focusBeforeDialog
                 focusBeforeDialog = null
                 // asked for at once, before the dialog is taken out of the tree, so the focus never lands on the first item on the way back
-                if (back != null && stack.lastOrNull() == screenBeforeDialog) runCatching { back.requestFocus() }
+                if (back != null && stack.lastOrNull() == screenBeforeDialog) {
+                    // a dialog keeps the focus inside while it is open: it has to let go first, or this does nothing and the focus falls on the first item
+                    dialogLetsGo = true
+                    runCatching { back.requestFocus() }
+                    dialogLetsGo = false
+                }
                 if (back != null) viewModelScope.launch { delay(160); if (dialogState == null && stack.lastOrNull() == screenBeforeDialog) runCatching { back.requestFocus() } }
             }
             dialogState = v
@@ -114,6 +140,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busyState = v
             if (v == null && old != null) noteFinished(old)
         }
+    /** An app that is being downloaded: Hearth's own update or an emulator. [progress] is 0 to 1, or null while its size is not known. */
+    data class Download(val name: String, val sub: String, val progress: Float? = null)
+    /** Set together with [busy], and drawn in place of its line. */
+    var download by mutableStateOf<Download?>(null)
     /** The last few finished jobs: title and the time they ended. */
     var finished by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private fun noteFinished(line: String) {
@@ -122,23 +152,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
         finished = (listOf(title to ("Finished at " + at)) + finished).take(6)
     }
+    /** A finished job in the Activity tab, told apart by its place, title and time. */
+    fun jobKey(i: Int): String = finished.getOrNull(i)?.let { i.toString() + "|" + it.first + "|" + it.second } ?: ""
+    fun dismissJob(key: String) { Sounds.play(FireSound.Back); finished = finished.filterIndexed { i, _ -> jobKey(i) != key } }
+    fun launchKey(e: LogEntry): String = e.time.toString() + "|" + e.game
+    fun dismissLaunch(key: String) { Sounds.play(FireSound.Back); store.update { it.copy(log = it.log.filter { e -> launchKey(e) != key }) } }
+    /** Clears the finished jobs and every launch Hearth remembers. What is still running stays. */
+    fun clearActivity() { Sounds.play(FireSound.Back); finished = emptyList(); store.update { it.copy(log = emptyList()) } }
     var launching by mutableStateOf<String?>(null)
     /** True while Hearth is not on screen (another app is in front). The Starting screen waits for it during a Cauldron handover. */
     var hostStopped by mutableStateOf(false)
+    /** True while Hearth is the app in front. False from the moment another app is starting over it, before that app shows anything. */
+    var hostFront by mutableStateOf(true)
+    /** Android's "Remove animations" is on: everything stands still as with Animations off. Read again each time Hearth comes to the front. */
+    var androidStill by mutableStateOf(androidIsStill())
+    private fun androidIsStill() = runCatching { android.provider.Settings.Global.getFloat(getApplication<Application>().contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    fun readAnimations() { androidStill = androidIsStill() }
+    /** Whether anything moves: Hearth's own setting, and Android's. */
+    fun moving() = data.value.settings.animations && !androidStill
+    /** The last thing used was a finger, not a button of the controller. Not a state: read when something opens. */
+    var byTouch = false
     var update by mutableStateOf<UpdateInfo?>(null)
     var apps by mutableStateOf<List<AppInfo>>(emptyList())
     var settingsPage by mutableStateOf(0)
-    /** On a narrow screen Settings shows the page list first, then one page. True while a page is open. */
+    /** Settings shows its cards first, then one page. True while a page is open. */
     var settingsDetail by mutableStateOf(false)
     var query by mutableStateOf("")
     /** True while the platform chooser is in reorder mode. */
     var reorderMode by mutableStateOf(false)
+    /** Reordering was opened with the button under the platforms: the focus goes back there afterwards. */
+    var reorderFromButton = false
     /** The Quick Access Menu is open, and which tab: quick, game, apps, activity or shortcuts. */
     /** True while a controller is in use: a gamepad is connected, or a gamepad key was pressed. It decides the hints and wording, not the layout. */
     var controller by mutableStateOf(false)
     /** The name of the device that switched the controller on, shown in Settings, About to trace a wrong detection. */
     var controllerDevice by mutableStateOf<String?>(null)
-    var qam by mutableStateOf(false)
+    private var qamWanted by mutableStateOf(false)
+    /** Whether the menu should be open. It slides there: [qamUp] until it is all gone, [qamFull] once it stands. */
+    var qam: Boolean
+        get() = qamWanted
+        set(v) {
+            // where the focus goes back to when the menu is closed again
+            if (v && !qamUp) qamFrom = if (dialog == null) app.hearth.home.ui.LastFocus.current to stack.lastOrNull() else null
+            // the focus goes in when the menu stands, and that is not a move
+            if (v != qamWanted) if (v) Sounds.opened(500) else Sounds.closed(500)
+            qamWanted = v
+        }
+    val qamSlide = FireQuickSlide()
+    /** Any part of the menu is to be seen. */
+    val qamUp: Boolean get() = qamWanted || !qamSlide.closed
+    /** Open and at rest: only then it has the focus. */
+    val qamFull: Boolean get() = qamWanted && qamSlide.fullyOpen
+    /** On its way, or held by a finger: the controller waits. */
+    val qamMoving: Boolean get() = qamUp && !qamFull
+    private var qamFrom: Pair<androidx.compose.ui.focus.FocusRequester?, Screen?>? = null
+    /** True for the moment the menu gives the focus away: otherwise it keeps it inside. */
+    var qamLetsGo = false
+
+    /** The menu is all gone: the focus goes back to the item it came from, if that screen is still there. */
+    fun qamClosed() {
+        val (back, on) = qamFrom ?: return
+        qamFrom = null
+        if (back == null || dialog != null || stack.lastOrNull() != on) return
+        qamLetsGo = true
+        runCatching { back.requestFocus() }
+        qamLetsGo = false
+    }
+
+    /** An entry of the menu leads somewhere else: it is gone at once, so the next screen can take the focus. */
+    fun leaveQam() { qam = false; qamSlide.shut(); qamClosed() }
     var qamTab by mutableStateOf("quick")
     /** Set while a Quick Access slider is being changed: B puts the old value back. */
     var qamCancel by mutableStateOf<(() -> Unit)?>(null)
@@ -175,7 +257,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val focusMemory = HashMap<String, String>()
     /** When the last dialog closed, in milliseconds. Settings ignores focus moves for a moment after that. */
     var dialogClosedAt = 0L
+    /** True for the moment a closing dialog hands the focus back: the only time it may leave the dialog. */
+    var dialogLetsGo = false
+        private set
+    /** An unseen place for the focus while a page is swapped for another one (see [parkFocus]). It stands in the Settings screen. */
+    val focusPark = androidx.compose.ui.focus.FocusRequester()
+    var focusParked by mutableStateOf(false)
+
+    /**
+     * Call right before the item with the focus goes away with its page. Without it Android puts the focus on the first thing of the screen, the back
+     * arrow, until the new page asks for it. From here it goes straight to the new page's first item.
+     */
+    fun parkFocus() {
+        focusParkOn = true
+        headerShut = true
+        headerJob?.cancel()
+        headerJob = viewModelScope.launch { delay(300); headerShut = false }
+        runCatching { focusPark.requestFocus() }
+        // whether it worked is told a little later. By touch nothing has the focus, so there is nothing to keep: then it closes again
+        viewModelScope.launch { delay(600); if (!focusParked) focusParkOn = false }
+    }
+    /** Only then the unseen place can take the focus, so the D-pad never finds it. */
+    var focusParkOn = false
+    /** While a page is swapped, the buttons of the header cannot take the focus: Android would put it on the first of them. */
+    var headerShut by mutableStateOf(false)
+    private var headerJob: kotlinx.coroutines.Job? = null
     private var focusBeforeDialog: androidx.compose.ui.focus.FocusRequester? = null
+    /** Set by the setup while its Games step is open: Next. Once a Hearth folder is chosen the focus goes there and not back to the card that asked. */
+    var focusOnceChosen: androidx.compose.ui.focus.FocusRequester? = null
     private var screenBeforeDialog: Screen? = null
 
     /** Set by MainActivity. They open the system pickers. */
@@ -203,9 +312,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch(Dispatchers.IO) { ThemeShare.follow(ctx, data) }
+        viewModelScope.launch(Dispatchers.IO) { Updater.cleanUp(ctx) }
         if (!s.firstRunDone) stack = listOf(Screen.FirstRun) else stack = homeStack()
         viewModelScope.launch {
-            delay(if (s.animations) 900 else 0)
+            delay(if (moving()) 900 else 0)
             splash = false
         }
         viewModelScope.launch {
@@ -216,11 +326,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { Backup.maybeWeekly(store) }
+            // Waits until this view model is complete: it is built on the main thread, so the main thread is free again only then. Without
+            // this, refreshApps could set a value further down in this class before it exists, and Hearth crashed at start.
+            withContext(Dispatchers.Main) { }
+            if (store.trouble.isNotBlank()) pictureLog.add("note:", "library", "Hearth", store.trouble)
+            // before anything else: pictures whose entry got lost are linked again
+            val lost = checkPictures()
+            ensureSuite()
+            runCatching { Backup.maybeWeekly(store, suiteDir()) }
             refreshApps()
             if (hasStorageAccess() && (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank())) scanAll(silent = true)
-            // an artwork search that was cut off by closing the app carries on
-            withContext(Dispatchers.Main) { data.value.settings.let { if (it.artPending && it.autoCover && it.firstRunDone) startMissingArt(null) } }
+            // an artwork search that was cut off by closing the app carries on; without one, only the pictures that are gone are fetched
+            withContext(Dispatchers.Main) { data.value.settings.let { if (it.autoCover && it.firstRunDone) { if (it.artPending) startMissingArt(null) else if (lost.isNotEmpty()) startMissingArt(null, lost) } } }
             if (s.autoUpdate) {
                 runCatching { Updater.check(data.value.settings) }.getOrNull()?.let { if (it.newer) update = it }
             }
@@ -230,7 +347,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- navigation ----------
 
     val current: Screen get() = stack.last()
-    fun open(s: Screen) { jumpToLast = false; stack = stack + s }
+    fun open(s: Screen) { Sounds.play(FireSound.Select); jumpToLast = false; if (s is Screen.Settings) settingsDetail = false; stack = stack + s }
+
+    /** Opens Settings right on one of its pages (see SettingsPages); B goes to the cards first, as if it was opened from them. */
+    fun openSettingsPage(page: Int) { open(Screen.Settings); settingsPage = page; settingsDetail = true }
 
     /** Switches the games screen to another platform without adding to the back stack. */
     fun switchPlatform(id: String) { jumpToLast = false; stack = stack.dropLast(1) + Screen.Games(id) }
@@ -245,6 +365,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val sys = launcherSystem()
         return if (data.value.settings.startScreen == 1 && sys != null) listOf(Screen.Platforms, Screen.Games(sys)) else listOf(Screen.Platforms)
     }
+
+    /**
+     * Without the platforms that are gone: one that was removed, or Favorites and Recent once they are hidden. The first platform takes
+     * their place; with none left it is the platform chooser.
+     */
+    private fun onlyShown(s: List<Screen>): List<Screen> {
+        val ids = cycleIds()
+        val first = data.value.systems.firstOrNull()?.id
+        return s.mapNotNull { x -> if (x is Screen.Games && !x.hidden && x.systemId !in ids) first?.let { Screen.Games(it) } else x }.ifEmpty { listOf(Screen.Platforms) }
+    }
+
+    /** L1 and R1: the platform before or after [from] in the bar. From one that is not in the bar it goes to the first platform. */
+    fun stepPlatform(from: String, forward: Boolean) {
+        val ids = cycleIds()
+        val at = ids.indexOf(from)
+        val stay = if (at < 0) data.value.systems.isEmpty() && ids.isEmpty() else ids.size < 2
+        Sounds.play(if (stay) FireSound.Edge else FireSound.Tab)
+        if (at < 0) (data.value.systems.firstOrNull()?.id ?: ids.firstOrNull())?.let { switchPlatform(it) }
+        else if (ids.size > 1) switchPlatform(ids[(at + (if (forward) 1 else ids.size - 1)) % ids.size])
+    }
+
+    /** Where the platform bar was scrolled to (item and offset), kept from one platform to the next. */
+    var tabsPlace = 0 to 0
 
     /** Platform ids in the order L1 and R1 cycle through: Favorites and Recent (when shown), then the platforms. */
     fun cycleIds(): List<String> {
@@ -286,13 +429,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun back(): Boolean {
+    fun back(): Boolean = Sounds.tap(FireSound.Back) { backOne() }
+
+    private fun backOne(): Boolean {
         jumpToLast = false
-        Sounds.back()
         if (stoppable) { stopFetch(); return true }
-        if (reorderMode) { reorderMode = false; return true }
+        if (reorderMode && !qamUp) { reorderMode = false; return true }
         val dlg = dialog
         if (dlg is Dlg.SetupSystem) { cancelSetup(dlg.systemId); return true }
+        if (dlg is Dlg.TwoFolders) { laterSuite(); return true }
         if (dlg is Dlg.Tour) { if (tourStep > 0) tourGo(tourStep - 1) else endTour(); return true }
         if (dlg is Dlg.QamTour) { if (qamTourStep > 0) qamTourGo(qamTourStep - 1) else endQamTour(); return true }
         if (dlg is Dlg.Tip) { closeTip(dlg); return true }
@@ -303,19 +448,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (qamToRail?.invoke() == true) return true
             qam = false; return true
         }
-        if (settingsDetail && current is Screen.Settings) { settingsDetail = false; return true }
+        if (qamUp) return true // still sliding out
+        if (settingsDetail && current is Screen.Settings) { parkFocus(); settingsDetail = false; return true }
         // in the first-run setup B goes one step back (the controller calls this directly, not Android's back handler)
         if (current is Screen.FirstRun && firstRunStep > 0) { firstRunStep -= 1; return true }
-        if (stack.size > 1) { stack = stack.dropLast(1); return true }
+        if (stack.size > 1) { stack = onlyShown(stack.dropLast(1)); return true }
         // on the platform chooser B opens the game launcher
         if (current is Screen.Platforms) return openLauncher()
         return false
     }
-    fun canBack() = dialog != null || qam || reorderMode || (current is Screen.FirstRun && firstRunStep > 0) || stack.size > 1 || settingsDetail || (current is Screen.Platforms && launcherSystem() != null)
+    fun canBack() = dialog != null || qamUp || reorderMode || (current is Screen.FirstRun && firstRunStep > 0) || stack.size > 1 || (settingsDetail && current is Screen.Settings) || (current is Screen.Platforms && launcherSystem() != null)
 
-    fun say(msg: String) {
+    /** A message that something did not work, or cannot be done. */
+    fun fail(msg: String, ms: Long = 3000) = say(msg, ms, bad = true)
+
+    fun say(msg: String, ms: Long = 3000, bad: Boolean = false) {
         toast = msg
-        viewModelScope.launch { delay(2600); if (toast == msg) toast = null }
+        if (bad) Sounds.failed() else Sounds.play(FireSound.Notify)
+        viewModelScope.launch { delay(ms); if (toast == msg) toast = null }
+    }
+
+    /** When the last game was started, 0 once that is dealt with. */
+    private var startedAt = 0L
+
+    /** Hearth is in front again. Back this soon after starting a game, it probably did not work: only then, and not while the game takes over, say what to do. */
+    fun cameBack() {
+        val since = System.currentTimeMillis() - startedAt
+        if (startedAt > 0 && since < 15_000) say("Didn't it work? Try another launch method in the game menu.", 5000)
+        startedAt = 0
+        // as the home app Hearth runs for days: a downloaded APK also goes on the way back, not while one is being downloaded
+        if (busy == null) viewModelScope.launch(Dispatchers.IO) { Updater.cleanUp(ctx) }
     }
 
     // ---------- settings ----------
@@ -371,11 +533,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Moves a platform up or down in the order. The order also decides the L1 and R1 platform cycling. */
-    fun moveSystem(id: String, delta: Int) = store.update { d ->
-        val list = d.systems.toMutableList()
-        val at = list.indexOfFirst { it.id == id }
-        val to = (at + delta).coerceIn(0, list.lastIndex)
-        if (at < 0 || at == to) d else { list.add(to, list.removeAt(at)); d.copy(systems = list) }
+    fun moveSystem(id: String, delta: Int) {
+        val all = data.value.systems
+        Sounds.step(all.indexOfFirst { it.id == id } + delta in all.indices)
+        store.update { d ->
+            val list = d.systems.toMutableList()
+            val at = list.indexOfFirst { it.id == id }
+            val to = (at + delta).coerceIn(0, list.lastIndex)
+            if (at < 0 || at == to) d else { list.add(to, list.removeAt(at)); d.copy(systems = list) }
+        }
     }
 
     fun updateSystem(id: String, f: (SystemCfg) -> SystemCfg) =
@@ -383,6 +549,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun scanSystem(id: String) {
         val sys = systemCfg(id) ?: return
+        // an SD card that is out is no reason to forget its games
+        if (sys.folder.isNotBlank() && !withContext(Dispatchers.IO) { Suite.storageThere(sys.folder) }) return
         val clean = data.value.settings.cleanNames
         val found = withContext(Dispatchers.IO) { Scanner.scan(sys, clean) }
         store.update { d ->
@@ -412,16 +580,164 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return added
     }
 
-    /** Where Hearth makes its ROM folders: on the SD card (path of the volume) or on internal storage. */
-    fun storageChoices(): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>()
-        out.add("Internal storage" to "/storage/emulated/0/Hearth/Roms")
-        runCatching {
-            File("/storage").listFiles { f -> f.isDirectory && f.name != "emulated" && f.name != "self" && f.canRead() }.orEmpty()
-                .forEach { out.add(0, "SD card" to it.path + "/Hearth/Roms") }
-        }
-        return out
+    /** Where Hearth makes its folder: on the SD card or on internal storage. The path is the one of the games. */
+    fun storageChoices(): List<Pair<String, String>> =
+        Suite.storages().sortedBy { it.volume == HearthFolder.PRIMARY }.map { it.label to it.root.path + "/" + HearthFolder.NAME + "/" + HearthFolder.ROMS }
+
+    // ---------- the one Hearth folder (see Suite) ----------
+
+    /** The Hearth folder is set, but its storage is not there. Nothing is deleted or created then. */
+    var suiteMissing by mutableStateOf(false)
+        private set
+    /** More than one Hearth folder was found and the player has to choose: AppRoot opens the question when nothing else is open. */
+    var suiteQuestion by mutableStateOf(false)
+    private val suiteLock = kotlinx.coroutines.sync.Mutex()
+    private var suiteDone = ""
+
+    /** The Hearth folder, or null when there is none or its storage is not there. */
+    fun suiteDir(): File? = data.value.settings.suiteFolder.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isDirectory }
+
+    /**
+     * Finds or makes the Hearth folder that belongs to the games and brings Hearth's own files there. With games in .../Hearth/Roms it is the folder
+     * above. With a folder of one's own the games stay there, and an existing Hearth folder is used, or a new one is made on the same storage. When there
+     * are two, Hearth asks instead of choosing. Called often, so it returns at once when nothing changed.
+     */
+    suspend fun ensureSuite() {
+        if (!hasStorageAccess()) return
+        suiteLock.lock()
+        try {
+            withContext(Dispatchers.IO) {
+                val s = data.value.settings
+                val root = s.romRoot
+                val above = Suite.ofGames(root)
+                val key = root + "|" + s.suiteFolder
+                val set = s.suiteFolder.takeIf { it.isNotBlank() }?.let { File(it) }
+                if (key == suiteDone && set?.isDirectory == true && File(set, HearthFolder.MARKER).isFile) { suiteMissing = false; return@withContext }
+                val found = Suite.find()
+                // its SD card is out: wait for it, never make or take another one instead
+                if (above == null && set != null && !Suite.storageThere(set.path)) { suiteMissing = true; return@withContext }
+                val target = above ?: set ?: when {
+                    root.isBlank() -> null
+                    found.size == 1 -> found[0].dir
+                    found.size > 1 -> { if (!s.suiteAsked) suiteQuestion = true; null }
+                    else -> Suite.storageOf(root)?.let { File(it.root, HearthFolder.NAME) }
+                }
+                // two folders and the games in one of them: that one is in use, and the player is asked once about the other
+                if (above != null && found.size > 1 && !s.suiteAsked) suiteQuestion = true
+                if (target == null) { suiteMissing = set != null; return@withContext }
+                if (!Suite.storageThere(target.path) || (above != null && !target.isDirectory)) { suiteMissing = true; return@withContext }
+                runCatching {
+                    Suite.ensure(target, root)
+                    Suite.bringOwn(target, Backup.oldDir(), Backup.oldDir())
+                    if (s.suiteFolder != target.path) set { it.copy(suiteFolder = target.path) }
+                    suiteMissing = false
+                    suiteDone = root + "|" + target.path
+                }
+            }
+        } finally { suiteLock.unlock() }
     }
+
+    /** The folder of the games, chosen by the player. Choosing the Hearth folder itself means the games in it. */
+    fun useRoms(path: String) {
+        viewModelScope.launch {
+            val p = withContext(Dispatchers.IO) { File(path).let { f -> if (HearthFolder.isHearthFolder(f.name) { File(f, it).exists() }) Suite.gamesOf(f).path else path } }
+            set { it.copy(romRoot = p) }
+            ensureSuite()
+            scanAll()
+        }
+    }
+
+    /** Uses the Hearth folder [dir] that is there already, perhaps made by another app: only what is missing is created. */
+    fun useSuite(dir: File) {
+        viewModelScope.launch {
+            val roms = withContext(Dispatchers.IO) { Suite.gamesOf(dir) }
+            val none = withContext(Dispatchers.IO) { Suite.storageThere(roms.path) && Catalog.systems.none { Scanner.findFolder(roms.path, it) != null } }
+            set { it.copy(suiteFolder = dir.path) }
+            if (none) createHearthFolders(roms.path).onFailure { fail(it.message ?: "Could not create the folders") } else set { it.copy(romRoot = roms.path) }
+            ensureSuite()
+            scanAll()
+        }
+    }
+
+    /** What to do with the games of the folder that is not kept. */
+    enum class Merge { COPY, MOVE, LEAVE }
+
+    /**
+     * Keeps the Hearth folder [keep]. The games of [others] are copied there, moved there, or left alone; nothing is overwritten and no folder is deleted.
+     * Hearth's own backups and favorites of the others come along. Everything is checked for room first.
+     */
+    fun keepSuite(keep: File, others: List<File>, how: Merge) {
+        if (dialog != null) focusOnceChosen?.let { focusBeforeDialog = it }
+        dialog = null
+        suiteQuestion = false
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            busy = "Looking at the folders"
+            val before = data.value.settings.romRoot
+            // with a folder of one's own for the games, that is where they go
+            val own = before.isNotBlank() && Suite.ofGames(before) == null && withContext(Dispatchers.IO) { (others + keep).none { Suite.gamesOf(it).path == before } }
+            val now = withContext(Dispatchers.IO) { if (own) File(before) else Suite.gamesOf(keep) }
+            val from = withContext(Dispatchers.IO) { others.map { Suite.gamesOf(it) } }
+            val plans = if (how == Merge.LEAVE) emptyList() else withContext(Dispatchers.IO) { from.map { Suite.plan(it, now) } }
+            val need = plans.sumOf { it.bytes }
+            val free = withContext(Dispatchers.IO) { Suite.storageOf(now.path)?.root?.usableSpace ?: Long.MAX_VALUE }
+            // a little stays free, and a game that is moved needs its room twice until its copy is checked: it is on another storage, so that is the same sum
+            if (need > 0 && need + 50_000_000L > free) {
+                busy = null
+                dialog = Dlg.Info(bad = true, title = "Not enough room", body = "The folder you want to keep has " + sizeText(free) + " left, and the games need " + sizeText(need) + ". Nothing was changed.")
+                return@launch
+            }
+            var copied = 0
+            var failed = 0
+            var stopped = false
+            val total = plans.sumOf { it.steps.size }
+            stoppable = total > 0
+            try {
+                val job = coroutineContext[kotlinx.coroutines.Job]
+                var base = 0
+                for (p in plans) {
+                    val r = withContext(Dispatchers.IO) {
+                        Suite.run(p, how == Merge.MOVE, { job?.isActive != false }) { i, _ -> busy = (if (how == Merge.MOVE) "Moving" else "Copying") + " files " + (base + i) + " of " + total }
+                    }
+                    copied += r.copied; failed += r.failed; base += p.steps.size
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { stopped = true; throw e } finally {
+                stoppable = false
+                // also after Stop: the folder is chosen, and what was copied is there
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    withContext(Dispatchers.IO) {
+                        val mine = !own
+                        if (mine) store.update { d -> Suite.follow(d, from, now).let { it.copy(settings = it.settings.copy(romRoot = now.path)) } }
+                        set { it.copy(suiteFolder = keep.path, suiteAsked = true, suiteChosen = true) }
+                        if (mine && !now.isDirectory && Suite.storageThere(now.path)) now.mkdirs()
+                    }
+                    ensureSuite()
+                    val changed = withContext(Dispatchers.IO) {
+                        others.forEach { o -> runCatching { Suite.bringOwn(keep, Suite.backups(o), Suite.shared(o)) } }
+                        runCatching { SharedGames.sync(sharedDirs(), data.value, alsoRead = others.map { Suite.shared(it) }) }.getOrDefault(emptyMap())
+                    }
+                    takeShared(changed)
+                    busy = null
+                    val there = plans.sumOf { it.there }
+                    say(
+                        if (stopped || copied + failed < total) "Stopped. " + counted(copied, "file") + if (how == Merge.MOVE) " moved" else " copied"
+                        else if (total == 0) "The Hearth folder is set"
+                        else counted(copied, "file") + (if (how == Merge.MOVE) " moved" else " copied") + (if (there > 0) ", $there were there already" else "") + (if (failed > 0) ", $failed failed and stay where they are" else ""),
+                        6000,
+                    )
+                    scanAll(silent = true)
+                }
+            }
+        }
+    }
+
+    /** "Not now" in the question: nothing changes. Settings, Library can ask again. */
+    fun laterSuite() { suiteQuestion = false; dialog = null; set { it.copy(suiteAsked = true) } }
+
+    fun sizeText(b: Long): String = if (b >= 1_000_000_000L) String.format(java.util.Locale.US, "%.1f GB", b / 1e9) else (b / 1_000_000L).coerceAtLeast(if (b > 0) 1 else 0).toString() + " MB"
+
+    /** Where the shared files are: in the Hearth folder, and for a few versions in the old place too. */
+    private fun sharedDirs(): List<File> = listOfNotNull(suiteDir()?.let { Suite.shared(it) }, Backup.oldDir())
 
     /**
      * Makes the Hearth ROM folder with one empty subfolder per catalog platform. Existing folders stay as they are, nothing is copied or deleted.
@@ -437,8 +753,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!f.exists()) { if (f.mkdirs()) made++ }
         }
         // BIOS files for the emulators that need them (Cauldron looks here); the scanner skips this folder
-        File(base, "bios").mkdirs()
+        File(base, HearthFolder.BIOS).mkdirs()
         set { it.copy(romRoot = root) }
+        viewModelScope.launch { ensureSuite() }
         made
     }
 
@@ -518,20 +835,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return allVisible().filter { it.title.lowercase().contains(t) }.sortedBy { it.title.lowercase() }.take(80)
     }
 
-    fun toggleFavorite(g: GameEntry) { editMeta(g.id) { it.copy(favorite = !it.favorite, favoriteAt = System.currentTimeMillis()) }; syncShared() }
+    fun toggleFavorite(g: GameEntry) { Sounds.play(if (data.value.meta[g.id]?.favorite == true) FireSound.Back else FireSound.Favorite); editMeta(g.id) { it.copy(favorite = !it.favorite, favoriteAt = System.currentTimeMillis()) }; syncShared() }
+    /** Sets how often a game was played back to zero. When it was last played stays, so Recent and Continue do not change. */
+    fun resetPlays(g: GameEntry) {
+        editMeta(g.id) { it.copy(plays = 0) }
+        say("Times played is back to zero")
+    }
+
+    fun resetAllPlays() {
+        store.update { d -> d.copy(meta = d.meta.mapValues { (_, m) -> if (m.plays == 0) m else m.copy(plays = 0) }) }
+        say("Times played is back to zero for every game")
+    }
+
     fun setHidden(g: GameEntry, hidden: Boolean) { editMeta(g.id) { it.copy(hidden = hidden, hiddenAt = System.currentTimeMillis()) }; syncShared() }
 
     /**
-     * Shares favorites and hidden games with Cauldron through two small files in Documents/Hearth (see [SharedGames]): takes over what the
+     * Shares favorites and hidden games with Cauldron through two small files in the Hearth folder (see [SharedGames]): takes over what the
      * other app changed more recently and writes Hearth's own file. Runs when Hearth opens or comes back, after a scan and after each change.
      */
     fun syncShared() {
         viewModelScope.launch {
-            val changed = withContext(Dispatchers.IO) { runCatching { SharedGames.sync(Backup.dir(), data.value) }.getOrDefault(emptyMap()) }
-            if (changed.isNotEmpty()) store.update { d ->
-                // only the shared settings are taken over, so nothing else that changed meanwhile is overwritten
-                d.copy(meta = d.meta + changed.mapValues { (id, n) -> (d.meta[id] ?: GameMeta()).copy(favorite = n.favorite, favoriteAt = n.favoriteAt, hidden = n.hidden, hiddenAt = n.hiddenAt) })
-            }
+            ensureSuite()
+            takeShared(withContext(Dispatchers.IO) { runCatching { SharedGames.sync(sharedDirs(), data.value) }.getOrDefault(emptyMap()) })
+        }
+    }
+    private fun takeShared(changed: Map<String, GameMeta>) {
+        if (changed.isNotEmpty()) store.update { d ->
+            // only the shared settings are taken over, so nothing else that changed meanwhile is overwritten
+            d.copy(meta = d.meta + changed.mapValues { (id, n) -> (d.meta[id] ?: GameMeta()).copy(favorite = n.favorite, favoriteAt = n.favoriteAt, hidden = n.hidden, hiddenAt = n.hiddenAt) })
         }
     }
     fun setGameEmulator(g: GameEntry, emuId: String?) = editMeta(g.id) { it.copy(emulatorId = emuId) }
@@ -574,7 +905,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the app itself. No emulator, no launch method. */
     private fun playApp(g: GameEntry) {
         val pkg = g.extra ?: return
-        if (ctx.packageManager.getLaunchIntentForPackage(pkg) == null) { say(g.title + " is not installed any more"); return }
+        if (ctx.packageManager.getLaunchIntentForPackage(pkg) == null) { fail(g.title + " is not installed any more"); return }
+        Sounds.play(FireSound.Launch)
         store.update { cur ->
             val m = cur.meta[g.id] ?: GameMeta()
             cur.copy(
@@ -633,32 +965,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             LaunchEngine.themeVars = mapOf(
                 "hearth.bg" to hex(pal.bg), "hearth.text" to hex(pal.text), "hearth.sub" to hex(pal.sub),
                 "hearth.accent" to hex(pal.accent), "hearth.dark" to pal.dark.toString(),
+                // what the kit makes its colours from: "light", "dark" or "amoled" (System is one of the first two by now), and the accent for firePal()
+                "hearth.mode" to (if (d.settings.theme == ThemeMode.SYSTEM) (if (pal.dark) ThemeMode.DARK else ThemeMode.LIGHT) else d.settings.theme).name.lowercase(),
+                "hearth.accentBase" to hex(app.hearth.home.ui.accentFor(if (pal.dark) ThemeMode.DARK else ThemeMode.LIGHT, app.hearth.home.ui.accentColors[d.settings.accent.coerceIn(0, app.hearth.home.ui.accentColors.lastIndex)])),
+                "hearth.volume" to (if (d.settings.uiSounds) d.settings.uiVolume.coerceIn(0, 100) else 0).toString(),
             )
         }
-        launching = g.title
+        Sounds.play(FireSound.Launch)
+        // the same name goes along to Cauldron, so the words do not change when it takes over
+        launching = named(g).title
         launchedSystem = g.systemId
         viewModelScope.launch {
-            if (d.settings.animations) delay(350)
+            if (moving()) delay(350)
             val res = withContext(Dispatchers.Default) {
                 LaunchEngine.launch(ctx, g, sys, Catalog.system(sys.catalogId ?: sys.id), emu, d.meta[g.id], variantId)
             }
-            // Cauldron opens on the same picture: keep Hearth's Starting screen up until Hearth leaves the screen, so the
-            // two read as one. It never waits longer than 2.5 s, in case the other app is slow to come up.
-            if (res.ok && emu?.id == "cauldron" && d.settings.animations) {
-                withTimeoutOrNull(2500) { snapshotFlow { hostStopped }.first { it } }
+            // Keep the Starting screen up until the game has taken over, so Hearth's own screen does not flash in between (Cauldron opens on
+            // the same picture, so the two read as one). See [untilTakenOver].
+            if (res.ok) {
+                startedAt = System.currentTimeMillis()
+                untilTakenOver(snapshotFlow { hostStopped to hostFront })
             }
             launching = null
             store.update { cur ->
                 val m = cur.meta[g.id] ?: GameMeta()
                 val entry = LogEntry(System.currentTimeMillis(), g.title, emu?.name ?: "none", res.ok, res.message, res.command, res.method)
-                cur.copy(
+                val log = (cur.log + entry).takeLast(60)
+                // only a game that really started counts as played
+                if (!res.ok) cur.copy(log = log) else cur.copy(
                     meta = cur.meta + (g.id to m.copy(lastPlayed = System.currentTimeMillis(), plays = m.plays + 1)),
                     settings = cur.settings.copy(lastGameId = g.id, lastSystemId = g.systemId),
-                    log = (cur.log + entry).takeLast(60),
+                    log = log,
                 )
             }
             if (!res.ok) dialog = Dlg.LaunchHelp(g, res.message, res.method)
-            else say("Started with: " + res.method + ". Not working? Game menu, Launch method")
         }
     }
 
@@ -689,7 +1029,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun teachShortcut(g: GameEntry) {
         val emu = emulatorFor(g)
         val pkg = emu?.let { LaunchEngine.installedPackage(ctx, it) }
-        if (pkg == null) { say("The emulator is not installed."); return }
+        if (pkg == null) { fail("The emulator is not installed."); return }
         LearnState.pendingGameId = g.id
         ctx.packageManager.getLaunchIntentForPackage(pkg)?.let {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -711,8 +1051,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (it.command.isNotBlank()) append("    ").append(it.command).append('\n')
             }
         }
+        val pics = pictureLog.last(80).let { if (it.isEmpty()) "" else "\nPictures\n" + it.joinToString("\n") + "\n" }
         val cm = ctx.getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newPlainText("Hearth launch log", text))
+        cm.setPrimaryClip(ClipData.newPlainText("Hearth launch log", text + pics + lightsText()))
         say("Launch log copied")
     }
 
@@ -723,7 +1064,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val pm = ctx.packageManager
             val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val list = pm.queryIntentActivities(main, android.content.pm.PackageManager.ResolveInfoFlags.of(0))
+            val list = pm.activitiesFor(main)
                 .map { AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
                 .distinctBy { it.pkg }
                 .sortedBy { it.label.lowercase() }
@@ -731,7 +1072,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val labels = list.map { it.label.lowercase() }.toSet()
             installedIds = Catalog.all(data.value).filter { e ->
                 e.packages.any { p ->
-                    p in pkgs || runCatching { pm.getPackageInfo(p, android.content.pm.PackageManager.PackageInfoFlags.of(0)) }.isSuccess
+                    p in pkgs || runCatching { pm.packageInfoOf(p) }.isSuccess
                 } || e.labels.any { it.lowercase() in labels }
             }.map { it.id }.toSet()
             apps = list.filter { it.pkg != ctx.packageName }
@@ -754,7 +1095,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * prompt and the list refreshes when Hearth is shown again.
      */
     fun uninstallApp(pkg: String) {
-        if (pkg == ctx.packageName) { say("Hearth cannot remove itself"); return }
+        if (pkg == ctx.packageName) { fail("Hearth cannot remove itself"); return }
         val name = apps.firstOrNull { it.pkg == pkg }?.label ?: pkg
         if (canUninstallSilently) {
             viewModelScope.launch {
@@ -762,11 +1103,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val ok = withContext(Dispatchers.IO) { Root.uninstall(pkg) }
                 busy = null
                 refreshApps()
-                say(if (ok) "$name was uninstalled" else "Could not uninstall $name. System apps cannot be removed")
+                say(if (ok) "$name was uninstalled" else "Could not uninstall $name. System apps cannot be removed", bad = !ok)
             }
         } else {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                .onFailure { say("Could not start the uninstall") }
+                .onFailure { fail("Could not start the uninstall") }
         }
     }
 
@@ -786,6 +1127,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 0 not loaded, 1 loading, 2 loaded, 3 root did not answer. */
     var runningState by mutableStateOf(0)
 
+    private val sticks = StickLights(app)
+    private val sticksOne = Mutex()
+    /** The device has lights around its sticks that Hearth can set. */
+    var stickLightsFound by mutableStateOf(false)
+        private set
+    /** For the diagnostics: what the device has instead, when they were not found. */
+    private var lightNames: String? = null
+
+    /** While the window "Match the sticks" is open: both sticks are white, the right one with these values. */
+    private var stickTrial: StickTune? = null
+    /** Shows the values on the sticks at once; null when the window is gone, then the accent comes back with the saved ones. */
+    fun tryStick(t: StickTune?) { stickTrial = t; syncSticks() }
+    fun saveStick(t: StickTune) = set { it.copy(stickRed = t.red, stickGreen = t.green, stickBlue = t.blue) }
+
+    /** Runs when Hearth comes back and after a change of the accent colour: Retroid's own setting may have taken over meanwhile. */
+    fun syncSticks(fresh: Boolean = false) {
+        viewModelScope.launch {
+            sticksOne.withLock {
+                stickLightsFound = withContext(Dispatchers.IO) { sticks.found() }
+                val s = data.value.settings
+                if (!stickLightsFound) { if (s.rootGranted && lightNames == null) lightNames = withContext(Dispatchers.IO) { Root.lightNames() }; return@withLock }
+                if (!s.stickLights || !s.rootGranted) return@withLock
+                val rgb = app.hearth.home.ui.accentColors[s.accent.coerceIn(0, app.hearth.home.ui.accentColors.lastIndex)].toArgb() and 0xFFFFFF
+                val trial = stickTrial
+                val ok = withContext(Dispatchers.IO) { sticks.follow(if (trial != null) 0xFFFFFF else rgb, fresh, trial ?: s.stickTune) }
+                if (!ok && fresh) { set { it.copy(stickLights = false) }; fail("Could not set the stick lights") }
+            }
+        }
+    }
+
+    /** The switch in Settings. Off brings back the colour the sticks had before. */
+    fun setStickLights(on: Boolean) {
+        if (on && !data.value.settings.rootGranted) { fail("Grant root first under Settings, System"); return }
+        set { it.copy(stickLights = on) }
+        if (on) syncSticks(fresh = true)
+        else viewModelScope.launch { sticksOne.withLock { if (!withContext(Dispatchers.IO) { sticks.giveBack() }) fail("Could not set the stick lights back") } }
+    }
+
     /** Asks for root, only when the player pressed the button. Magisk shows its own question. */
     fun requestRoot(onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
@@ -793,15 +1172,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) { Root.grant() }
             busy = null
             set { it.copy(rootGranted = ok) }
-            say(if (ok) "Root access granted. The Switch button is on." else "Root was not granted")
+            say(if (ok) "Root access granted. The Switch button is on." else "Root was not granted", bad = !ok)
             onDone(ok)
         }
     }
 
-    fun revokeRootButton() { set { it.copy(rootGranted = false) }; say("Switch button turned off") }
+    fun revokeRootButton() { if (data.value.settings.stickLights) setStickLights(false); set { it.copy(rootGranted = false) }; say("Switch button turned off") }
 
     fun openSwitcher() {
-        if (!data.value.settings.rootGranted) { say("Grant root first under Settings, Controls"); return }
+        if (!data.value.settings.rootGranted) { fail("Grant root first under Settings, System"); return }
         open(Screen.Switcher)
         loadRunning()
     }
@@ -822,7 +1201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (apps.none { it.pkg == a.pkg }) return
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { Root.forceStop(a.pkg).also { Root.removeTask(a.taskId) } }
-            if (ok) { running = running.filterNot { it.pkg == a.pkg }; say("Closed " + a.label) } else say("Could not close " + a.label)
+            if (ok) { running = running.filterNot { it.pkg == a.pkg }; say("Closed " + a.label) } else fail("Could not close " + a.label)
         }
     }
 
@@ -842,12 +1221,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- quick access menu ----------
 
-    /** Select or the edge swipe: opens or closes the menu. Does nothing while it is switched off or during setup. */
+    /** Select or the round button: opens or closes the menu. Does nothing while it is switched off or during setup. */
     fun toggleQam() {
         if (!BuildConfig.QAM || !data.value.settings.qam || current is Screen.FirstRun || setupSplash) return
-        if (qam) { qam = false; return }
+        if (qam) { Sounds.down(); qam = false; return }
         if (dialog != null) return
-        qamTab = "quick"
+        if (!qamUp) qamTab = "quick" // turned around on its way out, it stays on its tab
         qam = true
         refreshApps()
     }
@@ -857,18 +1236,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!data.value.settings.rootGranted) return
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { if (what == "wifi") Root.setWifi(on) else Root.setBluetooth(on) }
-            if (!ok) say("Could not switch " + (if (what == "wifi") "Wi-Fi" else "Bluetooth"))
+            if (!ok) fail("Could not switch " + (if (what == "wifi") "Wi-Fi" else "Bluetooth"))
         }
     }
 
     fun rootPower(reboot: Boolean) {
         if (!data.value.settings.rootGranted) return
+        Sounds.play(FireSound.Power)
         viewModelScope.launch(Dispatchers.IO) { if (reboot) Root.reboot() else Root.powerOff() }
     }
 
     // ---------- artwork ----------
 
-    fun coverOf(g: GameEntry): File? = data.value.meta[g.id]?.cover?.let { File(it) }?.takeIf { it.exists() }
+    fun coverOf(g: GameEntry): File? = data.value.meta[g.id]?.cover?.let { File(it) }?.takeIf { it.length() > 0 }
 
     fun currentScraper(): Scraper = Scrapers.all[data.value.settings.scraper.coerceIn(0, Scrapers.all.size - 1)]
 
@@ -900,44 +1280,145 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private data class Saved(val source: String?, val error: String?, val answered: Boolean)
 
-    /** Tries each scraper of the chain until one gives a cover that downloads. An error counts as "try the next one". */
-    private suspend fun findAndSave(g: GameEntry): Saved {
+    /** Tries each scraper of the chain until one gives a cover that downloads. An error counts as "try the next one". One search per game at a time. */
+    private suspend fun findAndSave(g: GameEntry): Saved = lockOf(g.id + "/cover").withLock {
         var err: String? = null
         var answered = false
+        val before = data.value.meta[g.id]?.cover
         for (s in chain()) {
             val r = fetchCovers(g, s)
+            // nothing for this platform is no failure: with no other source there is simply no cover
+            if (r.exceptionOrNull() is NotForThis) continue
             if (r.isFailure) { err = s.name + ": " + (r.exceptionOrNull()?.message ?: "failed"); continue }
             answered = true
             for (c in r.getOrNull().orEmpty().take(3)) {
-                val dest = newArtFile(g, "cover")
-                val ok = withContext(Dispatchers.IO) { runCatching { Net.download(c.url, dest) }.isSuccess }
-                if (ok) { replaceCover(g, dest); return Saved(s.name, null, true) }
-                dest.delete()
+                val dest = download(g, "cover", c.url) ?: continue
+                // chosen or removed by the player while this was looking: theirs counts
+                if (data.value.meta[g.id]?.cover != before) { dest.delete(); return@withLock Saved(null, null, true) }
+                putArt(g, "cover", dest.path, c.url, "search, " + s.name)
+                return@withLock Saved(s.name, null, true)
             }
         }
-        return Saved(null, err, answered)
+        Saved(null, err, answered || err == null)
     }
 
-    fun setCoverFromUrl(g: GameEntry, url: String) {
-        viewModelScope.launch {
-            busy = "Saving cover"
-            val dest = newArtFile(g, "cover")
-            val ok = withContext(Dispatchers.IO) {
-                runCatching { Net.download(url, dest) }.isSuccess
-            }
-            busy = null
-            if (ok) { replaceCover(g, dest); editMeta(g.id) { it.copy(userPicked = true) } } else { dest.delete(); say("Could not download the cover") }
+    private val locks = HashMap<String, Mutex>()
+    private fun lockOf(key: String) = locks.getOrPut(key) { Mutex() }
+
+    /** Downloads a picture to a new file that is whole and safely on the disk, or gives null. */
+    private suspend fun download(g: GameEntry, kind: String, url: String): File? {
+        val dest = newArtFile(g, kind)
+        val r = withContext(Dispatchers.IO) { runCatching { Pictures.receive(dest) { Net.download(url, it) } } }
+        r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it; pictureLog.add("not saved:", kind, g.title, Pictures.why(it)); return null }
+        return dest
+    }
+
+    /** Notes the file at [path] as the picture of [kind] on what is known now. The old file goes only after that is saved. */
+    private fun putArt(g: GameEntry, kind: String, path: String, url: String?, why: String, picked: Boolean = false) {
+        val old = Pictures.of(data.value.meta[g.id], kind)
+        editMeta(g.id) { m ->
+            var n = Pictures.put(m, kind, path)
+            if (picked) n = n.copy(userPicked = true, artTried = n.artTried || kind != "cover")
+            if (old != null && old != path && !artWindow) n = n.copy(artFrom = n.artFrom - File(old).name)
+            n.from(path, url)
         }
+        if (old != path) { dropArt(old); pictureLog.add(if (old == null) "saved" else "replaced", kind, g.title, why) }
+    }
+
+    private val oldFiles = LinkedHashSet<String>()
+    private var oldFilesJob: kotlinx.coroutines.Job? = null
+    /** Deletes a file nobody needs any more, but only once what is known is safely on the disk and names it no longer. */
+    private fun deleteLater(path: String) {
+        oldFiles += path
+        if (oldFilesJob?.isActive == true) return
+        oldFilesJob = viewModelScope.launch {
+            while (oldFiles.isNotEmpty()) {
+                delay(500)
+                val batch = oldFiles.toList()
+                oldFiles.clear()
+                withContext(Dispatchers.IO) {
+                    if (!store.saveNow()) return@withContext // not saved: better one file too many
+                    val d = data.value
+                    val used = d.meta.values.flatMapTo(HashSet()) { listOfNotNull(it.cover, it.hero, it.logo, it.wide) }
+                    d.settings.bgImage?.let { used += it }
+                    batch.forEach { if (it !in used) File(it).delete() }
+                }
+            }
+        }
+    }
+
+    /** Compares what is noted with the files: links pictures again whose entry got lost. Returns the games that miss one whose file is really gone. */
+    private suspend fun checkPictures(): Set<String> {
+        val d = data.value
+        val r = withContext(Dispatchers.IO) { Pictures.check(d, coversDir) }
+        val titles by lazy { d.games.values.flatten().associate { it.id to (d.meta[it.id]?.titleOverride ?: it.title) } }
+        r.links.filter { l -> Pictures.of(data.value.meta[l.game], l.kind) == l.from }.forEach { l ->
+            editMeta(l.game) { m -> if (Pictures.of(m, l.kind) == l.from) Pictures.put(m, l.kind, l.to) else m }
+            pictureLog.add("linked again", l.kind, titles[l.game] ?: l.game, if (l.from == null) "the entry was lost, the file was there" else "the entry named a file that is gone")
+        }
+        val lost = LinkedHashSet<String>()
+        for ((id, kind) in r.lost) {
+            val g = titles[id]?.let { d.games.values.flatten().find { g -> g.id == id } } ?: continue
+            // an app's icon is not searched for, it is drawn again
+            if (kind == "cover" && isAppIcon(g)) { withContext(Dispatchers.IO) { saveAppIcon(g) }; continue }
+            pictureLog.add("lost", kind, titles[id] ?: id, if (File(Pictures.of(d.meta[id], kind).orEmpty()).name in r.broken) "the file was empty" else "the file is gone")
+            lost += id
+        }
+        return lost
+    }
+
+    /** Only for the picture tests, which have no network: the pictures a source offers. */
+    var testCandidates: ((String) -> List<CoverCandidate>)? = null
+    /** What is being saved in the window of pictures: the kind ("cover", "wide", "hero", "logo") and the address. */
+    var savingArt by mutableStateOf<Pair<String, String>?>(null)
+    /** True while the window of pictures is open: pictures that were replaced stay until it closes, so a choice can be taken back. */
+    private var artWindow = false
+    private val artOld = HashSet<String>()
+
+    fun openArtWindow() { artWindow = true }
+    fun closeArtWindow(id: String) {
+        artWindow = false
+        val m = data.value.meta[id]
+        val used = setOfNotNull(m?.cover, m?.hero, m?.logo, m?.wide)
+        (artOld - used).forEach { deleteLater(it) }
+        artOld.clear()
+        val names = used.map { File(it).name }.toSet()
+        if (m != null && m.artFrom.keys.any { it !in names }) editMeta(id) { it.copy(artFrom = it.artFrom.filterKeys { n -> n in names }) }
+    }
+    private fun dropArt(path: String?) { if (path == null) return; if (artWindow) artOld += path else deleteLater(path) }
+
+    /** A short code of a picture's address, without the login some sources put into it. */
+    fun artCode(url: String): String = java.security.MessageDigest.getInstance("SHA-1")
+        .digest(url.replace(Regex("([?&])(devid|devpassword|ssid|sspassword)=[^&]*"), "$1").toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    private fun GameMeta.from(path: String?, url: String?): GameMeta =
+        if (path == null || url == null) this else copy(artFrom = artFrom + (File(path).name to artCode(url)))
+
+    fun artPath(m: GameMeta?, kind: String): String? = if (kind == "cover") m?.cover else artOf(m, kind)
+
+    /** A picture chosen in the window: it is saved while the window stays open. The last choice counts; when the download fails the old one stays. */
+    fun chooseArt(g: GameEntry, kind: String, url: String) {
+        val mine = kind to url
+        savingArt = mine
+        viewModelScope.launch {
+            val dest = download(g, kind, url)
+            if (savingArt !== mine) { dest?.delete(); return@launch }
+            savingArt = null
+            if (dest == null) { fail("Could not download the picture"); return@launch }
+            useArt(g, kind, dest.path, url)
+        }
+    }
+
+    /** Makes the file at [path] the picture of [kind]. */
+    fun useArt(g: GameEntry, kind: String, path: String, url: String? = null) {
+        putArt(g, kind, path, url, "chosen by the player", picked = true)
     }
 
     fun setCoverFromUri(g: GameEntry, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val dest = newArtFile(g, "cover")
-            val ok = runCatching {
-                ctx.contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { o -> i.copyTo(o) } }
-            }.isSuccess
+            val ok = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { Pictures.receive(dest, it) } }.isSuccess
             withContext(Dispatchers.Main) {
-                if (ok) { replaceCover(g, dest); editMeta(g.id) { it.copy(userPicked = true) } } else { dest.delete(); say("Could not read that image") }
+                if (ok) useArt(g, "cover", dest.path) else fail("Could not read that image")
             }
         }
     }
@@ -948,21 +1429,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A new file name every time, so the pictures on screen reload when a cover is replaced. */
     private fun newArtFile(g: GameEntry, kind: String) = File(coversDir, g.id + "-" + kind + "-" + System.currentTimeMillis() + ".img")
 
-    /** Makes [dest] the cover of the game and deletes the old file. */
-    private fun replaceCover(g: GameEntry, dest: File) {
-        val old = data.value.meta[g.id]?.cover
-        editMeta(g.id) { it.copy(cover = dest.path) }
-        if (old != null && old != dest.path) File(old).delete()
-    }
+    fun clearCover(g: GameEntry) = clearArt(g, "cover")
 
-    fun clearCover(g: GameEntry) {
-        coverOf(g)?.delete()
-        editMeta(g.id) { it.copy(cover = null) }
-    }
+    private fun removed(g: GameEntry, kind: String) = kind in data.value.meta[g.id]?.artRemoved.orEmpty()
+    /** Set when a game got no answer from any source: then the search is not finished. */
+    private var unanswered = false
 
     /** Covers for every game of a platform that has none: the preferred scraper first, then the others one by one. Returns how many were found. */
-    private suspend fun coversPass(systemId: String, quiet: Boolean, force: Boolean = false): Int {
-        val list = data.value.games[systemId].orEmpty().filter { force || coverOf(it) == null || isAppIcon(it) }.map { named(it) }
+    private suspend fun coversPass(systemId: String, quiet: Boolean, force: Boolean = false, auto: Boolean = false): Int {
+        // by itself Hearth does not bring back a cover the player removed
+        val list = data.value.games[systemId].orEmpty().filter { force || (coverOf(it) == null && !(auto && removed(it, "cover"))) || isAppIcon(it) }.map { named(it) }
         if (list.isEmpty()) { if (!quiet) say("Every game already has a cover"); return 0 }
         var done = 0
         var bad = 0
@@ -975,7 +1451,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 busy = "Artwork " + name + " " + (n + 1) + " of " + list.size
                 val r = findAndSave(g)
                 if (r.source != null) { done++; counts[r.source] = (counts[r.source] ?: 0) + 1; bad = 0 }
-                else if (!r.answered) { bad++; lastErr = r.error; if (bad >= 4) break }
+                else if (!r.answered) { bad++; unanswered = true; lastErr = r.error; if (bad >= 4) break }
                 else bad = 0
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -987,7 +1463,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!quiet) {
             val detail = if (counts.isEmpty()) "" else " (" + counts.entries.joinToString(", ") { it.key + " " + it.value } + ")"
-            say(if (bad >= 4 && lastErr != null) "Stopped, every source failed: $lastErr" else "Found $done of ${list.size} covers$detail")
+            say(if (bad >= 4 && lastErr != null) "Stopped, every source failed: $lastErr" else "Found $done of ${list.size} covers$detail", bad = bad >= 4 && lastErr != null)
         }
         return done
     }
@@ -1031,7 +1507,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Release date, genre, developer, publisher and summary for every game of a system that has none yet. TheGamesDB first, then IGDB, then ScreenScraper, using the ones with a key. Returns how many were found, or -1 without any key. */
     private suspend fun detailsPass(systemId: String, quiet: Boolean, force: Boolean = false): Int {
         val sources = detailSources()
-        if (sources.isEmpty()) { if (!quiet) say("Game details need a key for TheGamesDB, IGDB or ScreenScraper. Enter one under Artwork & Metadata first."); return -1 }
+        if (sources.isEmpty()) { if (!quiet) fail("Game details need a key for TheGamesDB, IGDB or ScreenScraper. Enter one in Settings, Artwork first."); return -1 }
         val list = data.value.games[systemId].orEmpty().filter { g -> val m = data.value.meta[g.id]; force || (m?.summary == null && m?.released == null) }.map { named(it) }
         if (list.isEmpty()) { if (!quiet) say("Every game already has its details"); return 0 }
         var done = 0
@@ -1065,7 +1541,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val sources = detailSources()
             val art = what != 1
             val details = what != 0
-            if (details && sources.isEmpty() && !art) { say("Game details need a key. Enter one under Artwork & Metadata first."); return@launch }
+            if (details && sources.isEmpty() && !art) { fail("Game details need a key. Enter one in Settings, Artwork first."); return@launch }
             var covers = 0
             var infos = 0
             var total = 0
@@ -1124,7 +1600,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 for (s in data.value.systems.map { it.id }) {
                     val r = detailsPass(s, true)
-                    if (r < 0) { say("Game details need a key. Enter one under Artwork & Metadata first."); return@launch }
+                    if (r < 0) { fail("Game details need a key. Enter one in Settings, Artwork first."); return@launch }
                     n += r
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { say("Stopped. Found details for " + counted(n, "game")); throw e }
@@ -1139,9 +1615,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Fetches covers, then details (when a TheGamesDB key is set), for a platform in the background, one platform after the other.
-     * Used when a platform is set up. The player can stop it with B.
+     * Used when a platform is set up. The player can stop it with B. During the first setup nothing is fetched: [finishFirstRun] does it for every
+     * platform, when the keys are in and a backup is restored.
      */
     fun queueScrape(systemId: String) {
+        if (!data.value.settings.firstRunDone) return
         if (!data.value.settings.autoCover) return
         if (systemId !in scrapeQueue) scrapeQueue.addLast(systemId)
         if (scrapeJob?.isActive == true) return
@@ -1149,12 +1627,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             var covers = 0
             var details = 0
             var noKey = false
+            unanswered = false
             try {
                 while (keyArtRunning) delay(500)
                 while (scrapeQueue.isNotEmpty()) {
                     val id = scrapeQueue.removeFirst()
                     if (systemCfg(id) == null) continue
-                    covers += coversPass(id, true)
+                    covers += coversPass(id, true, auto = true)
                     if (data.value.settings.gameStyle == 1) artPass(id, true, false)
                     val n = if (data.value.settings.autoDetails) detailsPass(id, true) else 0
                     if (n < 0) noKey = true else details += n
@@ -1163,7 +1642,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 scrapeQueue.clear()
                 throw e
             }
-            say("Artwork done: " + counted(covers, "cover") + if (details > 0) ", details for " + counted(details, "game") else if (noKey) ". Add a key under Artwork & Metadata for game details" else "")
+            say("Artwork done: " + counted(covers, "cover") + if (details > 0) ", details for " + counted(details, "game") else if (noKey) ". Add a key in Settings, Artwork for game details" else "")
+            // no source answered for some of them: tried again once there is a connection
+            if (unanswered && !data.value.settings.artPending) startMissingArt(null)
         }
         scrapeJob = job
         fetchJob = job
@@ -1175,7 +1656,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveSteamGridKey(raw: String) {
         val key = raw.trim()
         val old = data.value.settings.steamGridKey
-        set { it.copy(steamGridKey = key, artPending = it.artPending && key.isNotBlank()) }
+        set {
+            it.copy(
+                steamGridKey = key, artPending = it.artPending && (key.isNotBlank() || !it.firstRunDone),
+                steamGridBad = it.steamGridBad && key == old, keysFromBackup = if (key == old) it.keysFromBackup else it.keysFromBackup - "steamGridKey",
+            )
+        }
         if (key.isBlank() || (key == old && key != keyToRetry)) return
         keyToRetry = null
         keyCheckJob?.cancel()
@@ -1184,9 +1670,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (data.value.settings.steamGridKey != key) return@launch
             if (ok != true) {
                 keyToRetry = key
-                say(if (ok == false) "SteamGridDB did not accept this key" else "Could not reach SteamGridDB to check the key. Save it again when you are online")
+                if (ok == false) set { it.copy(steamGridBad = true) }
+                fail(if (ok == false) "SteamGridDB did not accept this key" else "Could not reach SteamGridDB to check the key. Save it again when you are online")
                 return@launch
             }
+            set { it.copy(steamGridBad = false) }
             if (!data.value.settings.autoCover) { say("SteamGridDB accepted the key"); return@launch }
             if (currentScraper() !== Scrapers.SteamGridDb && !data.value.settings.scraperFallback) {
                 while (dialog != null) delay(300)
@@ -1205,32 +1693,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Fetches every missing cover and background on all platforms, after any scan or artwork download that is running.
-     * During the first setup it only takes a note: [finishFirstRun] starts it.
+     * Fetches every missing cover and background on all platforms, after any scan or artwork download that is running. With [only] just what these games
+     * lost. During the first setup it only takes a note: [finishFirstRun] starts it. By itself (no [message]) it waits for a connection first.
+     * When no source answers it tries again a little later, and at the next start.
      */
-    private fun startMissingArt(message: String?) {
-        set { it.copy(artPending = true) }
+    private fun startMissingArt(message: String?, only: Set<String>? = null) {
+        if (only == null) set { it.copy(artPending = true) }
         if (!data.value.settings.firstRunDone) { if (message != null) say("$message. Artwork follows after the setup"); return }
         keyArtJob?.cancel()
         keyArtJob = viewModelScope.launch {
+            val me = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
             if (message != null) say(message)
-            while (keyArtRunning || busy != null || scrapeJob?.isActive == true || fetchJob?.isActive == true) delay(500)
-            missingArtPass(message)
+            var tries = 0
+            while (true) {
+                if (message == null || tries > 0) while (!Net.online(ctx)) delay(10_000)
+                while (keyArtRunning || busy != null || scrapeJob?.isActive == true || fetchJob?.let { it !== me && it.isActive } == true) delay(500)
+                if (missingArtPass(message.takeIf { tries == 0 }, only)) break
+                if (++tries > 4) break
+                delay(60_000L * tries)
+            }
         }
     }
 
-    private suspend fun missingArtPass(message: String?) {
-        fun needsCover(g: GameEntry) = coverOf(g) == null || isAppIcon(g)
-        fun needsArt(g: GameEntry) = canFetchArt() && data.value.meta[g.id]?.hero == null
-        val list = data.value.systems.flatMap { data.value.games[it.id].orEmpty() }.filter { needsCover(it) || needsArt(it) }
+    /** Returns true when it is finished: every game got an answer from a source, also when that was "nothing". */
+    private suspend fun missingArtPass(message: String?, only: Set<String>?): Boolean {
+        val lost = checkPictures()
+        fun needsCover(g: GameEntry) = (coverOf(g) == null && !removed(g, "cover") && (only == null || data.value.meta[g.id]?.cover != null)) || (only == null && isAppIcon(g))
+        fun needsArt(g: GameEntry) = canFetchArt() && if (only == null) artMissing(data.value.meta[g.id]) else artGone(data.value.meta[g.id])
+        val list = data.value.systems.flatMap { data.value.games[it.id].orEmpty() }.filter { only == null || it.id in only || it.id in lost }.filter { needsCover(it) || needsArt(it) }
         if (list.isEmpty()) {
-            set { it.copy(artPending = false) }
+            if (only == null) set { it.copy(artPending = false) }
             if (message != null) say("$message. No artwork is missing")
-            return
+            return true
         }
         var covers = 0
         var arts = 0
         var bad = 0
+        var open = false
         var lastErr: String? = null
         keyArtRunning = true
         // a fetch started by hand cancels this one, as it does with every other fetch
@@ -1239,13 +1738,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         try {
             for ((n, g) in list.withIndex()) {
                 busy = "Artwork " + (n + 1) + " of " + list.size
+                var answered = true
                 if (needsCover(g)) {
                     val r = findAndSave(named(g))
                     if (r.source != null) covers++
-                    if (r.answered) bad = 0 else { bad++; lastErr = r.error }
-                    if (bad >= 4) break
+                    if (!r.answered) { answered = false; lastErr = r.error ?: lastErr } else if (r.source == null) forget(g, "cover")
                 }
-                if (needsArt(g) && fetchArt(g)) arts++
+                if (needsArt(g)) {
+                    val r = lookUpArt(g, onlyMissing = true)
+                    if (r.found) arts++
+                    if (!r.answered) answered = false
+                }
+                if (answered) bad = 0 else { bad++; open = true }
+                if (bad >= 4) break
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             say("Stopped. Found " + counted(covers, "cover"))
@@ -1255,10 +1760,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stoppable = false
             keyArtRunning = false
         }
-        // without an answer from any source (offline, say) the rest is tried again at the next start
-        if (bad >= 4) { say("Stopped, every source failed: " + (lastErr ?: "no answer")); return }
-        set { it.copy(artPending = false) }
-        say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
+        if (bad >= 4 && message != null) fail("Stopped, every source failed: " + (lastErr ?: "no answer"))
+        else if (only == null || covers + arts > 0) say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
+        // without an answer (offline, say) the rest is tried again
+        if (open) return false
+        if (only == null) set { it.copy(artPending = false) }
+        return true
+    }
+
+    /** The file is gone and every source said it has none: the entry goes too, or it would be looked for at every start. */
+    private fun forget(g: GameEntry, kind: String) {
+        val p = Pictures.of(data.value.meta[g.id], kind) ?: return
+        if (Pictures.there(p)) return
+        editMeta(g.id) { if (Pictures.of(it, kind) == p) Pictures.put(it, kind, null) else it }
+        pictureLog.add("gone", kind, g.title, "no source has one")
     }
 
     // ---------- hero, logo and landscape art ----------
@@ -1266,19 +1781,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** SteamGridDB first (it has all three), then the rest of the chain. Only sources that can be tried. */
     private fun artChain(): List<Scraper> {
         val first = Scrapers.SteamGridDb
-        return (if (usable(first)) listOf(first) else emptyList()) + chain().filter { it !== first }
+        return ((if (usable(first)) listOf(first) else emptyList()) + chain().filter { it !== first }).filter { it.hasArt }
     }
 
     fun canFetchArt(): Boolean = artChain().isNotEmpty()
 
-    private suspend fun findArt(g: GameEntry): GameArt {
+    /** [answered]: a source could be asked. [sure]: all of them could, so what is not here does not exist. */
+    private class FoundArt(val art: GameArt, val answered: Boolean, val sure: Boolean)
+
+    private suspend fun findArt(g: GameEntry, want: List<String>): FoundArt {
         var got = GameArt(null, null, null)
+        var answered = false
+        var sure = true
         for (s in artChain()) {
-            if (got.hero != null && got.logo != null && got.wide != null) break
+            if (want.all { got.of(it) != null }) break
             val r = withContext(Dispatchers.IO) { runCatching { s.art(g, systemCfg(g.systemId)?.catalogId ?: g.systemId, keyFor(s)) } }
-            r.getOrNull()?.let { got = got.or(it) }
+            val a = r.getOrNull()
+            if (a == null) { sure = false; continue }
+            got = got.or(a)
+            answered = answered || a.sure || !a.isEmpty()
+            sure = sure && a.sure
         }
-        return got
+        return FoundArt(got, answered, sure)
     }
 
     /** [kind] is "wide", "hero" or "logo". */
@@ -1286,33 +1810,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { s.artCandidates(named(g), systemCfg(g.systemId)?.catalogId ?: g.systemId, keyFor(s), kind) }
     }
     private fun artOf(m: GameMeta?, kind: String): String? = when (kind) { "wide" -> m?.wide; "logo" -> m?.logo; else -> m?.hero }
-    private fun GameMeta.withArt(kind: String, path: String?, picked: Boolean): GameMeta {
-        val c = when (kind) { "wide" -> copy(wide = path); "logo" -> copy(logo = path); else -> copy(hero = path) }
-        return if (picked) c.copy(artTried = true, userPicked = true) else c
-    }
-    fun setArtFromUrl(g: GameEntry, url: String, kind: String) {
-        viewModelScope.launch {
-            busy = "Saving picture"
-            val m = data.value.meta[g.id]
-            val path = saveArt(url, g, kind, artOf(m, kind))
-            editMeta(g.id) { it.withArt(kind, path, true) }
-            busy = null
-        }
-    }
     fun setArtFromUri(g: GameEntry, uri: Uri, kind: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val dest = newArtFile(g, kind)
-            val ok = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { o -> i.copyTo(o) } } }.isSuccess
+            val ok = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { Pictures.receive(dest, it) } }.isSuccess
             withContext(Dispatchers.Main) {
-                if (!ok) { dest.delete(); say("Could not read that image"); return@withContext }
-                artOf(data.value.meta[g.id], kind)?.let { File(it).delete() }
-                editMeta(g.id) { it.withArt(kind, dest.path, true) }
+                if (!ok) { fail("Could not read that image"); return@withContext }
+                useArt(g, kind, dest.path)
             }
         }
     }
+    /** The player removes a picture: Hearth does not bring it back by itself. */
     fun clearArt(g: GameEntry, kind: String) {
-        artOf(data.value.meta[g.id], kind)?.let { File(it).delete() }
-        editMeta(g.id) { it.withArt(kind, null, false) }
+        val old = Pictures.of(data.value.meta[g.id], kind)
+        editMeta(g.id) { Pictures.put(it, kind, null).let { m -> m.copy(artRemoved = m.artRemoved + kind) } }
+        dropArt(old)
+        if (old != null) pictureLog.add("removed", kind, g.title, "by the player")
     }
 
     // ---------- emulator install ----------
@@ -1322,7 +1835,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val i = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { ctx.startActivity(i) }.isFailure) {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                .onFailure { say("Could not open Google Play") }
+                .onFailure { fail("Could not open Google Play") }
         }
     }
 
@@ -1342,51 +1855,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         dialog = null
         viewModelScope.launch {
+            download = Download(emu.name, "Downloading")
             busy = "Downloading " + emu.name
-            val res = withContext(Dispatchers.IO) { runCatching { Installer.download(ctx, rel, asset, emu) } }
+            val res = withContext(Dispatchers.IO) { runCatching { Installer.download(ctx, rel, asset, emu) { download = download?.copy(progress = it) } } }
             busy = null
-            res.onSuccess { Updater.install(ctx, it) }.onFailure { dialog = Dlg.Info("Could not install " + emu.name, it.message ?: "Something went wrong") }
+            download = null
+            res.onSuccess { Updater.install(ctx, it) }.onFailure { dialog = Dlg.Info("Could not install " + emu.name, it.message ?: "Something went wrong", bad = true) }
         }
     }
 
-    /** Downloads [url] to a new file. Returns its path, or [old] when there is nothing new or the download fails. The old file goes only when the new one is saved. */
-    private suspend fun saveArt(url: String?, g: GameEntry, kind: String, old: String?): String? {
-        if (url == null) return old
-        val dest = newArtFile(g, kind)
-        val ok = withContext(Dispatchers.IO) { runCatching { Net.download(url, dest) }.isSuccess }
-        if (!ok) { dest.delete(); return old }
-        if (old != null && old != dest.path) File(old).delete()
-        return dest.path
-    }
+    private class ArtResult(val found: Boolean, val answered: Boolean)
 
     /** Looks up hero, logo and landscape art of one game and stores what it finds. Returns true when something was found. */
-    suspend fun fetchArt(g0: GameEntry): Boolean {
+    suspend fun fetchArt(g: GameEntry, onlyMissing: Boolean = false): Boolean = lookUpArt(g, onlyMissing).found
+
+    /** One search per game at a time. It changes only the kinds it found something for. */
+    private suspend fun lookUpArt(g0: GameEntry, onlyMissing: Boolean): ArtResult = lockOf(g0.id).withLock {
         val g = named(g0)
-        val art = findArt(g)
-        val m = data.value.meta[g.id]
-        val hero = saveArt(art.hero, g, "hero", m?.hero)
-        val logo = saveArt(art.logo, g, "logo", m?.logo)
-        val wide = saveArt(art.wide, g, "wide", m?.wide)
-        editMeta(g.id) { it.copy(hero = hero, logo = logo, wide = wide, artTried = true) }
-        return !art.isEmpty()
+        val before = data.value.meta[g.id]
+        // a picture that is there stays, also one the player chose, and one that was removed does not come back by itself
+        val want = Pictures.KINDS.filter { it != "cover" }.filter { k -> !onlyMissing || (!removed(g, k) && !Pictures.there(Pictures.of(before, k))) }
+        if (want.isEmpty()) return@withLock ArtResult(false, true)
+        val r = findArt(g, want)
+        var found = false
+        var failed = false
+        for (k in want) {
+            val url = r.art.of(k)
+            if (url == null) { if (r.sure && r.answered) forget(g, k); continue }
+            val dest = download(g, k, url)
+            if (dest == null) { failed = true; continue }
+            // chosen or removed by the player while this was looking: theirs counts
+            if (Pictures.of(data.value.meta[g.id], k) != Pictures.of(before, k) || (onlyMissing && removed(g, k))) { dest.delete(); continue }
+            putArt(g, k, dest.path, url, "search")
+            found = true
+        }
+        if (r.answered && !failed) editMeta(g.id) { it.copy(artTried = true) }
+        ArtResult(found, r.answered)
     }
+
+    /** A picture that is noted, but its file is gone: a restored backup knows where the pictures were, but does not bring them. */
+    private fun artGone(m: GameMeta?): Boolean = m != null && listOfNotNull(m.hero, m.logo, m.wide).any { !Pictures.there(it) }
+    /** No background yet, or a picture whose file is gone. */
+    private fun artMissing(m: GameMeta?): Boolean = (m?.hero == null && "hero" !in m?.artRemoved.orEmpty()) || artGone(m)
 
     private val artBusy = HashSet<String>()
     private val artLooked = HashSet<String>()
 
-    /** Showcase and the game page call this for the game on screen: it looks once, in the background. */
+    /** Showcase and the game page call this for the game on screen: it looks once, in the background. Without an answer it looks again the next time. */
     fun ensureArt(g: GameEntry) {
         val m = data.value.meta[g.id]
         // looks once per game and session whenever there is no background yet, however the game got its other pictures
-        if (m?.hero != null || g.id in artBusy || g.id in artLooked || !canFetchArt()) return
-        artLooked.add(g.id)
+        if (g.id in artBusy || g.id in artLooked || !artMissing(m) || !canFetchArt() || !Net.online(ctx)) return
         artBusy.add(g.id)
-        viewModelScope.launch { try { fetchArt(g) } finally { artBusy.remove(g.id) } }
+        viewModelScope.launch { try { if (lookUpArt(g, onlyMissing = true).answered) artLooked.add(g.id) } finally { artBusy.remove(g.id) } }
     }
 
     private suspend fun artPass(systemId: String, quiet: Boolean, force: Boolean): Int {
         if (!canFetchArt()) return 0
-        val list = data.value.games[systemId].orEmpty().filter { g -> force || data.value.meta[g.id]?.hero == null }
+        val list = data.value.games[systemId].orEmpty().filter { g -> force || artMissing(data.value.meta[g.id]) }
         if (list.isEmpty()) return 0
         var done = 0
         val name = systemCfg(systemId)?.name ?: ""
@@ -1394,7 +1920,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         try {
             for ((n, g) in list.withIndex()) {
                 busy = "Background art " + name + " " + (n + 1) + " of " + list.size
-                if (fetchArt(g)) done++
+                if (fetchArt(g, onlyMissing = !force)) done++
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1432,10 +1958,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             var detailsOk = false
             try {
                 if (mode != 1) { coverOk = findAndSave(named).source != null; artOk = fetchArt(g) }
-                else if (data.value.meta[g.id]?.hero == null) artOk = fetchArt(g)
+                else if (artMissing(data.value.meta[g.id])) artOk = fetchArt(g, onlyMissing = true)
                 if (mode != 0) {
                     val sources = detailSources()
-                    if (sources.isEmpty()) say("Game details need a key. Enter one under Artwork & Metadata first.")
+                    if (sources.isEmpty()) fail("Game details need a key. Enter one in Settings, Artwork first.")
                     else {
                         val info = withContext(Dispatchers.IO) { lookUpDetails(named, sources) }
                         if (info != null) {
@@ -1492,18 +2018,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun backupNow() {
         viewModelScope.launch(Dispatchers.IO) {
             val s = data.value.settings
-            val r = runCatching { Backup.write(store, s.backupKeys) }
+            ensureSuite()
+            val r = runCatching { Backup.write(store, s.backupKeys, suiteDir()) }
             withContext(Dispatchers.Main) {
-                r.onSuccess { set { x -> x.copy(lastBackup = System.currentTimeMillis()) }; say("Saved " + it.name) }
-                    .onFailure { say("Backup failed: " + (it.message ?: "")) }
+                r.onSuccess { set { x -> x.copy(lastBackup = System.currentTimeMillis()) }; say(if (suiteMissing) "Hearth folder not found. Saved in Documents/Hearth instead" else "Saved " + it.name) }
+                    .onFailure { fail("Backup failed: " + (it.message ?: "")) }
             }
         }
     }
 
     fun restore(f: File) {
-        runCatching { Backup.restore(store, f) }
-            .onSuccess { say("Restored"); goHome() }
-            .onFailure { say("Restore failed: " + (it.message ?: "")) }
+        val setup = !data.value.settings.firstRunDone
+        val step = firstRunStep
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Backup.restore(store, f) } }
+            r.onFailure { fail("Restore failed: " + (it.message ?: "")); return@launch }
+            if (setup) {
+                // the setup goes on with its next step; its end fetches the artwork
+                importedInSetup = true
+                if (firstRunStep == step) firstRunStep = step + 1
+                say("Restored")
+                ensureSuite()
+                scanAll(silent = true)
+            } else {
+                goHome()
+                if (data.value.settings.autoCover) startMissingArt("Restored") else say("Restored")
+            }
+        }
     }
 
     fun importFrom(kind: String, path: String) {
@@ -1523,7 +2064,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             r.onSuccess { (d, res) ->
                 store.replace(d)
                 say("Imported " + res.favorites + " favorites, " + res.covers + " covers, " + res.commands + " launch commands")
-            }.onFailure { say("Import failed: " + (it.message ?: "")) }
+            }.onFailure { fail("Import failed: " + (it.message ?: "")) }
         }
     }
 
@@ -1533,36 +2074,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val r = withContext(Dispatchers.IO) { runCatching { Updater.check(data.value.settings) } }
             busy = null
             r.onSuccess { update = it; if (manual) say(if (it.newer) "Version " + it.version + " is available" else "You are up to date") }
-                .onFailure { if (manual) say(it.message ?: "Could not check") }
+                .onFailure { if (manual) fail(it.message ?: "Could not check") }
         }
     }
 
     fun installUpdate() {
         val u = update ?: return
         viewModelScope.launch {
+            download = Download("Version " + u.version + " is available", "Downloading from GitHub")
             busy = "Downloading and verifying"
-            val r = withContext(Dispatchers.IO) { runCatching { Updater.download(ctx, u) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.download(ctx, u) { download = download?.copy(progress = it) } } }
             busy = null
-            r.onSuccess { Updater.install(ctx, it) }.onFailure { say(it.message ?: "Update failed") }
+            download = null
+            r.onSuccess { Updater.install(ctx, it) }.onFailure { fail(it.message ?: "Update failed") }
         }
     }
 
     fun setBackground(uri: Uri?) {
         if (uri == null) {
-            data.value.settings.bgImage?.let { File(it).delete() }
+            val old = data.value.settings.bgImage
             set { it.copy(bgImage = null) }
+            old?.let { deleteLater(it) }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             val dest = File(ctx.filesDir, "background-" + System.currentTimeMillis() + ".img")
-            val ok = runCatching {
-                ctx.contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { o -> i.copyTo(o) } }
-            }.isSuccess
+            val ok = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { Pictures.receive(dest, it) } }.isSuccess
             withContext(Dispatchers.Main) {
                 if (ok) {
-                    data.value.settings.bgImage?.let { File(it).delete() }
+                    val old = data.value.settings.bgImage
                     set { it.copy(bgImage = dest.path) }
-                } else say("Could not read that image")
+                    old?.let { deleteLater(it) }
+                } else fail("Could not read that image")
             }
         }
     }
@@ -1583,17 +2126,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             busy = null
             r.onSuccess { list ->
-                if (list.isEmpty()) { say("No profiles found"); return@onSuccess }
+                if (list.isEmpty()) { fail("No profiles found"); return@onSuccess }
                 val summary = list.joinToString("\n") { e ->
                     "• " + e.name + ": " + (e.spec?.let { LaunchEngine.specToCommand(it) } ?: e.kind.name.lowercase())
                 }
-                dialog = Dlg.Confirm("Apply " + list.size + " launch profiles?", "These come from the internet. Check what they start:\n" + summary, danger = false) {
+                dialog = Dlg.Confirm("Apply " + list.size + " launch profiles?", "These come from the internet. Check what they start:\n" + summary, danger = false, careful = true) {
                     store.update { it.copy(onlineProfiles = list.map { e -> e.copy(verified = false) }) }
                     say("Profiles applied")
                 }
-            }.onFailure { say("Could not fetch profiles: " + (it.message ?: "")) }
+            }.onFailure { fail("Could not fetch profiles: " + (it.message ?: "")) }
         }
     }
+
+    private fun lightsText() = "Stick lights: " + (if (stickLightsFound) (if (data.value.settings.stickLights) "found, follow the accent" + data.value.settings.stickTune.let { t -> if (t.none) "" else ", right one ${t.red} ${t.green} ${t.blue}" } else "found") else "not found") + "\n" +
+        lightNames?.takeIf { it.isNotBlank() }?.let { "Lights of this device:\n$it\n" }.orEmpty()
 
     fun diagnostics(): String = buildString {
         append("Hearth ").append(BuildConfig.VERSION_NAME).append('\n')
@@ -1601,23 +2147,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         append("All files access: ").append(if (hasStorageAccess()) "yes" else "no").append('\n')
         append("Home app: ").append(if (isHome()) "yes" else "no").append('\n')
         append("Root: ").append(if (!rootAvailable) "no su found" else if (data.value.settings.rootGranted) "granted" else "not asked").append('\n')
+        append(lightsText())
         data.value.systems.forEach { s ->
             val e = allEmulators().find { it.id == s.emulatorId }
             append(s.name).append(": ").append(e?.name ?: "none").append(if (e != null && isInstalled(e)) " (installed)" else " (missing)")
                 .append(", ").append(counted(data.value.games[s.id].orEmpty().size, "game")).append("\n")
         }
+        val games = data.value.games.values.flatten()
+        fun count(kind: String) = games.count { Pictures.there(Pictures.of(data.value.meta[it.id], kind)) }
+        append("Pictures: ").append(count("cover")).append(" covers, ").append(count("hero")).append(" backgrounds, ").append(count("logo")).append(" logos, ").append(count("wide")).append(" wide, of ").append(counted(games.size, "game")).append('\n')
+        val gone = games.sumOf { g -> Pictures.KINDS.count { k -> Pictures.of(data.value.meta[g.id], k).let { it != null && !Pictures.there(it) } } }
+        append("Pictures noted but gone: ").append(gone).append('\n')
+        pictureLog.last(8).let { if (it.isNotEmpty()) append("Last changes:\n").append(it.joinToString("\n")).append('\n') }
     }
 
     fun isHome(): Boolean {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val r = ctx.packageManager.resolveActivity(i, android.content.pm.PackageManager.ResolveInfoFlags.of(android.content.pm.PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+        val r = ctx.packageManager.activityFor(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
         return r?.activityInfo?.packageName == ctx.packageName
     }
 
     /** The animated splash that plays once after the setup, before the home screen. */
     var setupSplash by mutableStateOf(false)
     var splashEndedAt = 0L
-    fun endSetupSplash() { if (setupSplash) { setupSplash = false; splashEndedAt = System.currentTimeMillis() } }
+    fun endSetupSplash() { if (setupSplash) { app.hearth.home.ui.firelight.FireSounds.stop(FireSound.SplashHearth); setupSplash = false; splashEndedAt = System.currentTimeMillis() } }
     /** True when the person imported or restored something during the setup, for its closing summary. */
     var importedInSetup by mutableStateOf(false)
 
@@ -1660,6 +2213,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startQamTour() {
         set { it.copy(qamTourDone = true) }
+        tourTargets.clear() // places from another screen do not count
         dialog = Dlg.QamTour
         qamTourGo(0)
     }
@@ -1672,6 +2226,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             1, 2 -> { qamTab = "quick"; qam = true }
             3 -> { qamTab = "game"; qam = true }
         }
+        // the cards point at places in the menu, so here it does not slide
+        if (qam) qamSlide.show() else qamSlide.shut()
     }
 
     fun endQamTour() {
@@ -1688,7 +2244,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun nextTip(artWaited: Boolean): Dlg.Tip? {
         val d = data.value
         val s = d.settings
-        val idle = s.firstRunDone && s.tourDone && !tourPending && !qamTourDue() && !setupSplash && !splash && dialog == null && !qam && busy == null && launching == null &&
+        val idle = s.firstRunDone && s.tourDone && !tourPending && !qamTourDue() && !setupSplash && !splash && dialog == null && !qamUp && busy == null && launching == null &&
             (current is Screen.Platforms || current is Screen.Games)
         if (!idle || libraryEmpty()) return null
         val noKey = s.steamGridKey.isBlank() && s.gamesDbKey.isBlank() && s.igdbId.isBlank() && s.ssUser.isBlank() && s.scraper != 3
@@ -1716,9 +2272,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun finishFirstRun() {
-        setupSplash = data.value.settings.animations
+        setupSplash = moving()
         tourPending = !data.value.settings.tourDone
-        set { it.copy(firstRunDone = true, firstRunStep = 0) }
+        set { it.copy(firstRunDone = true, firstRunStep = 0, keysFromBackup = emptyList()) }
         stack = homeStack()
         viewModelScope.launch {
             scanAll()

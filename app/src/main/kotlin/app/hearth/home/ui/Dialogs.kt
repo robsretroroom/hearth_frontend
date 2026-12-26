@@ -1,5 +1,22 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.FireSound
+import app.hearth.home.ui.firelight.FireEmberDot
+import java.io.File
+import app.hearth.home.ui.firelight.FirePictureTile
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.border
+import app.hearth.home.ui.firelight.hearth.LocalOnSolid
+import app.hearth.home.ui.firelight.hearth.LocalItemFocused
+import app.hearth.home.ui.firelight.fireSolid
+import app.hearth.home.ui.firelight.fireFocus
+import app.hearth.home.ui.firelight.FireSpec
+import app.hearth.home.ui.firelight.FireMenuPanel
+import app.hearth.home.ui.firelight.FireMenuScrim
+import app.hearth.home.ui.firelight.FireFocusKind
+import app.hearth.home.ui.firelight.FireBarTrack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -62,6 +79,8 @@ import app.hearth.home.AppInfo
 import app.hearth.home.AppViewModel
 import app.hearth.home.CoverCandidate
 import app.hearth.home.Dlg
+import app.hearth.home.StickTune
+import app.hearth.home.stickTune
 import app.hearth.home.EmulatorDef
 import app.hearth.home.GameEntry
 import app.hearth.home.LaunchKind
@@ -93,27 +112,84 @@ fun DialogHost(vm: AppViewModel) {
     }
     // The tour and its tips are drawn over the real screen, not in a dialog box
     val overlayMod = Modifier
-        .focusProperties { exit = { FocusRequester.Cancel } }
+        .focusProperties { exit = { if (vm.dialogLetsGo) FocusRequester.Default else FocusRequester.Cancel } }
         .focusRequester(dialogFr)
         .onFocusChanged { hasFocus = it.hasFocus }
         .focusGroup()
-    if (dlg is Dlg.Tour) { TourOverlay(vm, overlayMod); return }
-    if (dlg is Dlg.QamTour) { QamTourOverlay(vm, overlayMod); return }
-    if (dlg is Dlg.Tip) { TipBanner(vm, dlg, overlayMod); return }
+    if (dlg is Dlg.Tour || dlg is Dlg.QamTour || dlg is Dlg.Tip) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalOnSolid provides true) {
+            when (dlg) {
+                is Dlg.Tour -> TourOverlay(vm, overlayMod)
+                is Dlg.QamTour -> QamTourOverlay(vm, overlayMod)
+                is Dlg.Tip -> TipBanner(vm, dlg, overlayMod)
+                else -> {}
+            }
+        }
+        return
+    }
+    val screen = LocalScreenSize.current
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val menu = dlg is Dlg.Pick && dlg.menu
+    // what opened the menu: the Menu button on a phone used by touch, "Start Menu" in the hints everywhere else
+    val byButton = LocalCompact.current && !LocalController.current
+    // the menu of a game or an app opens beside it; without a known place, or on a narrow screen, it sits in the middle like a dialog
+    val popup = (dlg is Dlg.GameMenu || dlg is Dlg.AppMenu) && !LocalCompact.current
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val item = remember(dlg) { if (popup) LastFocus.bounds else null }
+    // keeps the controller inside the dialog
+    val inside = Modifier
+        .pointerInput(Unit) { detectTapGestures { } }
+        .focusProperties { exit = { if (vm.dialogLetsGo) FocusRequester.Default else FocusRequester.Cancel } }
+        .focusRequester(dialogFr)
+        .onFocusChanged { hasFocus = it.hasFocus }
+        .focusGroup()
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (dlg is Dlg.SetupSystem) vm.cancelSetup(dlg.systemId) else if (dlg is Dlg.Tip) vm.closeTip(dlg) else vm.dialog = null },
-        contentAlignment = Alignment.Center,
+        Modifier.fillMaxSize(),
     ) {
+      // the dimmed layer behind the card, not around it: around it, it would merge the card's TalkBack titles into its own, which crashes
+      val close = Modifier
+            .focusProperties { canFocus = false }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (dlg is Dlg.SetupSystem) vm.cancelSetup(dlg.systemId) else if (dlg is Dlg.TwoFolders) vm.laterSuite() else if (dlg is Dlg.Tip) vm.closeTip(dlg) else vm.dialog = null }
+      if (menu) {
+          var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+          val opener = vm.tourTargets[if (byButton) "menu" else "hint-Start"]?.translate(-at)
+          val key = if (byButton) opener else vm.tourTargets["key-Start"]?.translate(-at)
+          // the word beside the Start key gets a little air at its end
+          val air = if (byButton) 0f else with(dens) { 10.dp.toPx() }
+          FireMenuScrim(p.fire, opener?.let { it.copy(right = it.right + air) }, key, Modifier.matchParentSize().onGloballyPositioned { at = it.positionInRoot() }.then(close))
+      } else Box(Modifier.matchParentSize().background(if (popup) p.fire.scrim.copy(alpha = p.fire.scrim.alpha * 0.55f) else p.fire.scrim).then(close))
+      // cards and menus keep clear of the camera as a whole; the dimmed layer fills the screen
+      Box(Modifier.fillMaxSize().padding(LocalCameraSides.current).onGloballyPositioned { origin = it.positionInRoot() }, contentAlignment = Alignment.Center) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalOnSolid provides true) {
+        if (menu) {
+            // right above what opened it, in line with the right edge of the content; a long one grows up to the header
+            val below = if (byButton) MENU_BUTTON_TOP else (FireSpec.BAR + FireSpec.HINT_KEY) / 2
+            FireMenuPanel(
+                dlg.title, p.fire,
+                Modifier.align(Alignment.BottomEnd).padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).then(inside),
+            ) { PickDialog(vm, dlg) }
+            return@CompositionLocalProvider
+        }
+        val shape = RoundedCornerShape(if (popup) 18.dp else FireSpec.CARD_RADIUS)
+        val w = 320.dp
+        val place: Modifier = if (item == null) Modifier else {
+            val gap = with(dens) { FireSpec.EDGE.toPx() }
+            val wPx = with(dens) { w.toPx() }
+            val sw = with(dens) { screen.width.toPx() }
+            val sh = with(dens) { (screen.height - FireSpec.BAR).toPx() } // the hints stay in view
+            val r = item.translate(-origin)
+            // right of the item, else left of it, else at the right edge over a wide row; as high as the item, but never off the screen
+            val x = if (r.right + gap + wPx + gap <= sw) r.right + gap else if (r.left - gap - wPx >= gap) r.left - gap - wPx else sw - wPx - gap
+            Modifier.align(Alignment.TopStart).layout { m, c ->
+                val pl = m.measure(c)
+                val y = r.top.coerceIn(gap, maxOf(gap, sh - pl.height - gap))
+                layout(pl.width, pl.height) { pl.place(x.toInt(), y.toInt()) }
+            }
+        }
         Column(
-            Modifier.fillMaxWidth(0.94f).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.Licences) 640.dp else 440.dp).heightIn(max = LocalScreenSize.current.height - 16.dp)
-                .lift(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(p.surface).padding(20.dp)
-                .pointerInput(Unit) { detectTapGestures { } }
-                // keeps the controller inside the dialog
-                .focusProperties { exit = { FocusRequester.Cancel } }
-                .focusRequester(dialogFr)
-                .onFocusChanged { hasFocus = it.hasFocus }
-                .focusGroup(),
+            (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.Licences || dlg is Dlg.TwoFolders) 640.dp else 520.dp).fillMaxWidth())
+                .heightIn(max = if (popup) screen.height - FireSpec.BAR - FireSpec.EDGE * 2 else screen.height - 16.dp - LocalTopInset.current * 2)
+                .clip(shape).fireSolid(p.fire, shape).then(inside).padding(if (popup) 10.dp else 22.dp),
         ) {
             when (dlg) {
                 is Dlg.GameMenu -> GameMenu(vm, dlg.game)
@@ -123,9 +199,11 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.Emulator -> EmulatorDialog(vm, dlg)
                 is Dlg.AddSystem -> AddSystemDialog(vm)
                 is Dlg.CreateFolder -> CreateFolderDialog(vm)
+                is Dlg.TwoFolders -> TwoFoldersDialog(vm)
                 is Dlg.ReplaceOptions -> ReplaceOptionsDialog(vm)
                 is Dlg.ReplacePlatforms -> ReplacePlatformsDialog(vm, dlg)
                 is Dlg.Slider -> SliderDialog(vm, dlg)
+                is Dlg.MatchSticks -> MatchSticksDialog(vm)
                 is Dlg.InstallEmulator -> InstallEmulatorDialog(vm, dlg.emulatorId)
                 is Dlg.SetupSystem -> SetupSystemDialog(vm, dlg.systemId)
                 is Dlg.Text -> TextDialog(vm, dlg.title, dlg.initial, dlg.secret, false) { dlg.onOk(it) }
@@ -140,29 +218,40 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.AddPcGame -> TextDialog(vm, "Add a PC game (title,steam app id)", "", false, false) { v ->
                     val title = v.substringBefore(',').trim()
                     val id = v.substringAfter(',', "").trim()
-                    if (title.isBlank() || id.toIntOrNull() == null) vm.say("Write it as Title,12345") else vm.addPcGame(title, id)
+                    if (title.isBlank() || id.toIntOrNull() == null) vm.fail("Write it as Title,12345") else vm.addPcGame(title, id)
                 }
             }
         }
+      }
+      }
     }
 }
 
 @Composable
 internal fun DTitle(text: String) {
-    Label(text, Modifier.padding(bottom = 10.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
+    Label(text, Modifier.padding(bottom = 10.dp), 24, weight = FontWeight.SemiBold, maxLines = 2)
 }
+
+/** The name of the game or app over its small menu. */
+@Composable
+private fun MenuTitle(text: String) = Label(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
+
+/** The buttons of a dialog, at the bottom right as everywhere in Firelight. Their order, and which one has the focus, stay each dialog's own. */
+@Composable
+private fun DButtons(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = content)
 
 @Composable
 private fun AppMenuDialog(vm: AppViewModel, a: AppInfo) {
     val fr = rememberAutoFocus()
-    DTitle(a.label)
+    MenuTitle(a.label)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SettingRow("Open", modifier = Modifier.focusRequester(fr)) { vm.dialog = null; vm.openApp(a.pkg) }
         SettingRow("Uninstall", if (vm.canUninstallSilently) "Removes the app and its data" else "Android asks once more before it removes the app") {
-            vm.dialog = Dlg.Confirm("Uninstall " + a.label + "?", "The app and its data are removed from this device.") { vm.uninstallApp(a.pkg) }
+            vm.dialog = Dlg.Confirm("Uninstall " + a.label + "?", "The app and its data are removed from this device.") { app.hearth.home.Sounds.play(FireSound.Back); vm.uninstallApp(a.pkg) }
         }
         SettingRow("App info", "Permissions, storage and defaults in Android settings") { vm.dialog = null; vm.openAppInfo(a.pkg) }
-        SettingRow("Close") { vm.dialog = null }
+        SettingRow("Close") { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null }
     }
 }
 
@@ -172,7 +261,7 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
     val fr = rememberAutoFocus()
     val m = d.meta[g.id]
     val emu = vm.emulatorFor(g)
-    DTitle(g.title)
+    MenuTitle(g.title)
     Column(Modifier.heightIn(max = dlgMax(420.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SettingRow("Play", modifier = Modifier.focusRequester(fr)) { vm.dialog = null; vm.play(g) }
         val isApp = g.systemId == "android"
@@ -188,6 +277,10 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
             vm.dialog = Dlg.Text("Name of the game (empty restores \"$orig\")", g.title) { v -> vm.renameGame(g, v) }
         }
         SettingRow("Cover art") { vm.dialog = Dlg.Cover(g) }
+        val plays = m?.plays ?: 0
+        if (plays > 0) SettingRow("Reset times played", if (plays == 1) "Played once" else "Played $plays times") {
+            vm.dialog = Dlg.Confirm("Reset times played?", "\"" + g.title + "\" starts again at zero. It stays in Recent and keeps its artwork and settings.", true) { vm.resetPlays(g) }
+        }
         if (!isApp) SettingRow("Launch method", "Now: " + vm.methodOf(g).label + ". Change it if the game does not start") { vm.dialog = Dlg.LaunchMethod(g, g.systemId) }
         if (!isApp && d.settings.perGameEmulator) {
             SettingRow("Emulator", if (m?.emulatorId == null) "Platform default" else null, emu?.name) { vm.dialog = Dlg.Emulator(g.systemId, g.id) }
@@ -195,8 +288,8 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
         if (emu != null && (emu.kind == LaunchKind.LEARNED || emu.kind == LaunchKind.SHORTCUT)) {
             SettingRow("Pin a launch shortcut", if (m?.learned != null) "Already saved" else "Opens the emulator so you can pin one for this game") { vm.teachShortcut(g) }
         }
-        if (isApp) SettingRow("Remove from Android", "The app stays installed") { vm.removeAndroidApp(g); vm.dialog = null }
-        else SettingRow(if (m?.hidden == true) "Show again" else "Hide this game") { vm.setHidden(g, m?.hidden != true); vm.dialog = null }
+        if (isApp) SettingRow("Remove from Android", "The app stays installed") { app.hearth.home.Sounds.play(FireSound.Back); vm.removeAndroidApp(g); vm.dialog = null }
+        else SettingRow(if (m?.hidden == true) "Show again" else "Hide this game") { if (m?.hidden != true) app.hearth.home.Sounds.play(FireSound.Back); vm.setHidden(g, m?.hidden != true); vm.dialog = null }
     }
 }
 
@@ -224,15 +317,15 @@ private fun LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod) {
         }
     }
     Spacer(Modifier.height(10.dp))
-    CButton("Close", { vm.dialog = null })
+    DButtons { CButton("Close", { vm.dialog = null }) }
 }
 
 /** The drop-down list: the current entry has the focus, A picks, B closes. */
 @Composable
 private fun PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
     val fr = rememberAutoFocus()
-    DTitle(pick.title)
-    LazyColumn(Modifier.heightIn(max = dlgMax(360.dp))) {
+    if (!pick.menu) DTitle(pick.title)
+    LazyColumn(Modifier.heightIn(max = dlgMax(360.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         itemsIndexed(pick.options) { i, name ->
             SettingRow(name, null, if (i == pick.selected) "✓" else null, if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
                 vm.dialog = null
@@ -253,10 +346,10 @@ private fun LaunchHelpDialog(vm: AppViewModel, h: Dlg.LaunchHelp) {
         SubLabel("Method tried: " + h.method, size = 15, maxLines = 2)
     }
     Spacer(Modifier.height(14.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton("Try next method", { vm.tryNextMethod(h.game) }, Modifier.focusRequester(fr), primary = true)
-        CButton("Choose method", { vm.dialog = Dlg.LaunchMethod(h.game, h.game.systemId) })
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CButton("Close", { vm.dialog = null })
+        CButton("Choose method", { vm.dialog = Dlg.LaunchMethod(h.game, h.game.systemId) })
+        CButton("Try next method", { vm.tryNextMethod(h.game) }, Modifier.focusRequester(fr), primary = true)
     }
 }
 
@@ -266,9 +359,11 @@ private fun ConfirmDialog(vm: AppViewModel, c: Dlg.Confirm) {
     DTitle(c.title)
     Column(Modifier.heightIn(max = dlgMax(260.dp)).verticalScroll(rememberScrollState())) { SubLabel(c.message, size = 16, maxLines = 30) }
     Spacer(Modifier.height(16.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton("Cancel", { vm.dialog = null }, Modifier.focusRequester(fr))
-        CButton("Confirm", { vm.dialog = null; c.action() }, primary = !c.danger, danger = c.danger)
+    DButtons {
+        // starts on the main action; on Cancel when something is lost or has to be read first
+        val main = !c.danger && !c.careful
+        CButton("Cancel", { vm.dialog = null }, if (main) Modifier else Modifier.focusRequester(fr))
+        HButton({ vm.dialog = null; c.action() }, if (main) Modifier.focusRequester(fr) else Modifier, label = "Confirm", size = 44.dp, kind = if (c.red) BtnKind.Red else if (c.danger) BtnKind.Danger else BtnKind.Primary)
     }
 }
 
@@ -326,17 +421,17 @@ private fun LongText(vm: AppViewModel, title: String, blocks: List<String>, size
         itemsIndexed(blocks) { i, b -> SubLabel(b, Modifier.padding(bottom = if (i < blocks.lastIndex) 14.dp else 0.dp), size, Int.MAX_VALUE) }
     }
     Spacer(Modifier.height(16.dp))
-    CButton(
+    DButtons { CButton(
         "Close", { vm.dialog = null },
         Modifier.focusRequester(fr).onPreviewKeyEvent { e ->
             val up = e.key == androidx.compose.ui.input.key.Key.DirectionUp
             val down = e.key == androidx.compose.ui.input.key.Key.DirectionDown
             if (!up && !down) return@onPreviewKeyEvent false
-            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) steps.trySend(if (down) step else -step)
+            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { app.hearth.home.Sounds.silent(); steps.trySend(if (down) step else -step) }
             true
         },
-        primary = true,
-    )
+        page = true,
+    ) }
 }
 
 @Composable
@@ -344,8 +439,9 @@ private fun TextDialog(vm: AppViewModel, title: String, initial: String, secret:
     val p = LocalPal.current
     val fr = rememberAutoFocus()
     var text by remember { mutableStateOf(initial) }
+    androidx.compose.runtime.DisposableEffect(Unit) { app.hearth.home.Sounds.typing = true; onDispose { app.hearth.home.Sounds.typing = false } }
     DTitle(title)
-    Box(Modifier.fillMaxWidth().lift(2.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(p.surface2).padding(12.dp)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(FireSpec.ROW_RADIUS)).background(p.text.copy(alpha = 0.08f)).border(2.dp, p.accent, RoundedCornerShape(FireSpec.ROW_RADIUS)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         BasicTextField(
             value = text, onValueChange = { text = it },
             textStyle = TextStyle(color = p.text, fontSize = 16.sp),
@@ -356,7 +452,7 @@ private fun TextDialog(vm: AppViewModel, title: String, initial: String, secret:
         )
     }
     Spacer(Modifier.height(14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    DButtons {
         CButton("Cancel", { vm.dialog = null })
         CButton("Save", { vm.dialog = null; onOk(text) }, primary = true)
     }
@@ -386,7 +482,7 @@ private fun EmulatorDialog(vm: AppViewModel, e: Dlg.Emulator) {
         items(rest, key = { "r" + it.id }) { emu -> EmuRow(vm, emu, current) { pick(emu.id) } }
     }
     Spacer(Modifier.height(10.dp))
-    CButton("Close", { vm.dialog = null }, if (e.gameId == null) Modifier.focusRequester(fr) else Modifier)
+    DButtons { CButton("Close", { vm.dialog = null }, if (e.gameId == null) Modifier.focusRequester(fr) else Modifier) }
 }
 
 @Composable
@@ -403,11 +499,13 @@ private fun EmuRow(vm: AppViewModel, emu: EmulatorDef, current: String?, onPick:
 
 /** How to get an emulator that is not installed: its official GitHub release first, else Google Play, else a note that it is manual. */
 @Composable
-fun EmuGetAction(vm: AppViewModel, emu: EmulatorDef) {
+fun EmuGetAction(vm: AppViewModel, emu: EmulatorDef, /** The main action of a dialog. */ main: Boolean = false) {
+    val kind = if (main) BtnKind.Primary else BtnKind.Normal
+    val size = if (main) 44.dp else 40.dp
     val src = app.hearth.home.Installer.sources[emu.id]
     when {
-        src?.repo != null -> HButton({ vm.dialog = Dlg.InstallEmulator(emu.id) }, label = "Install", size = 40.dp)
-        src?.play != null -> HButton({ vm.openPlay(src.play) }, label = "Google Play", size = 40.dp)
+        src?.repo != null -> HButton({ vm.dialog = Dlg.InstallEmulator(emu.id) }, label = "Install", size = size, kind = kind)
+        src?.play != null -> HButton({ vm.openPlay(src.play) }, label = "Google Play", size = size, kind = kind)
         else -> Pill("Must be manually installed")
     }
 }
@@ -450,9 +548,9 @@ private fun EmuDetailDialog(vm: AppViewModel, id: String) {
         }
     }
     Spacer(Modifier.height(14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        CButton("Close", { vm.dialog = null }, Modifier.focusRequester(fr), primary = installed)
-        if (!installed) EmuGetAction(vm, e)
+    DButtons {
+        CButton("Close", { vm.dialog = null }, Modifier.focusRequester(fr))
+        if (!installed) EmuGetAction(vm, e, main = true)
     }
 }
 
@@ -481,7 +579,7 @@ private fun InstallEmulatorDialog(vm: AppViewModel, id: String) {
                 Spacer(Modifier.height(6.dp))
                 SubLabel("Google Play can install it instead.", size = 14)
                 Spacer(Modifier.height(6.dp))
-                CButton("Open Google Play", { vm.dialog = null; vm.openPlay(play) }, Modifier.focusRequester(fr))
+                CButton("Open Google Play", { vm.dialog = null; vm.openPlay(play) }, Modifier.focusRequester(fr), primary = true)
             }
         }
         else -> {
@@ -496,7 +594,7 @@ private fun InstallEmulatorDialog(vm: AppViewModel, id: String) {
         }
     }
     Spacer(Modifier.height(8.dp))
-    CButton("Cancel", { vm.dialog = null }, if (state?.isSuccess != true) Modifier.focusRequester(fr) else Modifier)
+    DButtons { CButton("Cancel", { vm.dialog = null }, if (state?.isSuccess != true) Modifier.focusRequester(fr) else Modifier) }
 }
 
 /** First-run: makes Hearth/Roms with one empty folder per platform, on the SD card or on internal storage. Sets up no platforms or emulators. */
@@ -514,14 +612,65 @@ private fun CreateFolderDialog(vm: AppViewModel) {
     Spacer(Modifier.height(4.dp))
     SubLabel("Folders: " + Catalog.systems.joinToString(", ") { it.folders.first() }, size = 12, maxLines = 3)
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    DButtons {
+        CButton("Cancel", { vm.dialog = null })
         CButton("Create folders", {
             vm.dialog = null
             vm.createHearthFolders(choices[sel].second)
                 .onSuccess { n -> vm.say(if (n > 0) "Created $n folders. Copy your games in, then rescan." else "The folders already exist") }
-                .onFailure { vm.say(it.message ?: "Could not create the folders") }
+                .onFailure { vm.fail(it.message ?: "Could not create the folders") }
         }, primary = true)
-        CButton("Cancel", { vm.dialog = null })
+    }
+}
+
+/** Hearth found more than one Hearth folder. It asks which one to keep and what happens to the games in the other one; it never chooses by itself. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.TwoFoldersDialog(vm: AppViewModel) {
+    val p = LocalPal.current
+    val fr = rememberAutoFocus()
+    val places = remember { app.hearth.home.Suite.find() }
+    var infos by remember { mutableStateOf<Map<String, app.hearth.home.Suite.Info>>(emptyMap()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        for (pl in places) { val i = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.hearth.home.Suite.info(pl) }; infos = infos + (pl.dir.path to i) }
+    }
+    var keep by remember { mutableStateOf<String?>(null) }
+    var how by remember { mutableStateOf(AppViewModel.Merge.COPY) }
+    fun words(pl: app.hearth.home.Suite.Place): String {
+        val i = infos[pl.dir.path] ?: return "Counting the games…"
+        if (i.count == 0) return "No games yet"
+        val names = i.platforms.take(2).joinToString(", ") + if (i.platforms.size > 2) " and " + (i.platforms.size - 2) + " more" else ""
+        return names + "\n" + app.hearth.home.counted(i.count, "game") + " · " + vm.sizeText(i.bytes)
+    }
+    DTitle(if (places.size == 2) "Two Hearth folders found" else places.size.toString() + " Hearth folders found")
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        SubLabel("Which one do you want to keep using? All your Hearth apps will use it.", size = 14, maxLines = 2)
+        Spacer(Modifier.height(12.dp))
+        @Composable
+        fun Card(i: Int, m: Modifier) {
+            val pl = places[i]
+            FocusBox({ keep = pl.dir.path }, (if (i == 0) m.focusRequester(fr) else m).heightIn(min = 84.dp), RoundedCornerShape(FireSpec.ROW_RADIUS), background = p.btn, contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.padding(top = 7.dp)) { FireEmberDot(keep == pl.dir.path, LocalPal.current.fire) }
+                    Column { Label(pl.label, size = 17, weight = FontWeight.SemiBold); SubLabel(words(pl), size = 14, maxLines = 2) }
+                }
+            }
+        }
+        if (LocalCompact.current) places.indices.forEach { i -> if (i > 0) Spacer(Modifier.height(12.dp)); Card(i, Modifier.fillMaxWidth()) }
+        else places.indices.chunked(2).forEach { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { r.forEach { i -> Card(i, Modifier.weight(1f)) } } }
+        val others = places.filter { it.dir.path != keep }
+        val kept = places.find { it.dir.path == keep }
+        if (kept != null) {
+            val n = others.mapNotNull { infos[it.dir.path]?.count }.sum()
+            SectionTitle("And the " + (if (n > 0) app.hearth.home.counted(n, "game") else "games") + " on " + (if (others.size == 1) others[0].at else "the others") + "?")
+            SettingRow("Copy what is missing", "Nothing is overwritten. The other folder stays as it is", if (how == AppViewModel.Merge.COPY) "✓" else "☐") { how = AppViewModel.Merge.COPY }
+            SettingRow("Move them", "The same, but each file is removed there once its copy is checked", if (how == AppViewModel.Merge.MOVE) "✓" else "☐") { how = AppViewModel.Merge.MOVE }
+            SettingRow("Leave them there", "Hearth then shows only the games on " + kept.at, if (how == AppViewModel.Merge.LEAVE) "✓" else "☐") { how = AppViewModel.Merge.LEAVE }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    DButtons {
+        CButton("Not now", { vm.laterSuite() })
+        HButton({ keep?.let { k -> vm.keepSuite(File(k), places.filter { it.dir.path != k }.map { it.dir }, how) } }, label = "Continue", size = 44.dp, kind = BtnKind.Primary, enabled = keep != null)
     }
 }
 
@@ -531,14 +680,14 @@ private fun ReplaceOptionsDialog(vm: AppViewModel) {
     val fr = rememberAutoFocus()
     var what by remember { mutableStateOf(2) }
     var mine by remember { mutableStateOf(false) }
-    DTitle("Replace Artwork & Metadata")
+    DTitle("Replace artwork and details")
     SubLabel("Fetches new pictures and details again and swaps them for the ones Hearth has now.", size = 14, maxLines = 3)
     Spacer(Modifier.height(8.dp))
-    Segmented(listOf("Artwork", "Metadata", "Both"), what, { what = it }, focus = fr)
+    Segmented(listOf("Artwork", "Details", "Both"), what, { what = it }, focus = fr)
     Spacer(Modifier.height(6.dp))
     SettingRow("Also replace pictures I chose myself", "Off: pictures you picked or uploaded stay as they are", if (mine) "☑" else "☐") { mine = !mine }
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    DButtons {
         CButton("Cancel", { vm.dialog = null })
         CButton("Choose platforms", { vm.dialog = Dlg.ReplacePlatforms(what, mine) }, primary = true)
     }
@@ -563,7 +712,7 @@ private fun ReplacePlatformsDialog(vm: AppViewModel, dlg: Dlg.ReplacePlatforms) 
         }
     }
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    DButtons {
         CButton("Back", { vm.dialog = Dlg.ReplaceOptions })
         HButton({
             val ids = systems.map { it.id }.filter { it in picked }
@@ -579,13 +728,18 @@ private fun SliderDialog(vm: AppViewModel, d: Dlg.Slider) {
     val p = LocalPal.current
     val fr = rememberAutoFocus()
     var v by remember { mutableStateOf(d.value) }
+    fun put(n: Int) { v = n; d.live?.invoke(n) }
+    fun at(x: Float, width: Int) = put(d.min + ((x / width).coerceIn(0f, 1f) * (d.max - d.min) / d.step).toInt() * d.step)
+    // a finger makes no steps one could hear, so the value is heard when it lets go
+    fun letGo() { if (d.live != null) app.hearth.home.Sounds.play(FireSound.Select) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { d.live?.invoke(null) } }
     DTitle(d.title)
     FocusBox(
         {}, Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRequester(fr).onPreviewKeyEvent { e ->
             val left = e.key == androidx.compose.ui.input.key.Key.DirectionLeft
             val right = e.key == androidx.compose.ui.input.key.Key.DirectionRight
             if (!left && !right) return@onPreviewKeyEvent false
-            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) v = (v + if (right) 1 else -1).coerceIn(d.min, d.max)
+            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { val n = (v + if (right) d.step else -d.step).coerceIn(d.min, d.max); val moved = n != v; put(n); app.hearth.home.Sounds.step(moved) }
             true
         },
         RoundedCornerShape(50), contentAlignment = Alignment.CenterStart,
@@ -595,27 +749,85 @@ private fun SliderDialog(vm: AppViewModel, d: Dlg.Slider) {
             Box(
                 Modifier.weight(1f).height(28.dp)
                     .pointerInput(Unit) {
-                        detectTapGestures { o -> v = d.min + ((o.x / size.width).coerceIn(0f, 1f) * (d.max - d.min)).toInt() }
+                        detectTapGestures { o -> at(o.x, size.width); letGo() }
                     }
                     .pointerInput(Unit) {
-                        detectHorizontalDragGestures { change, _ ->
-                            v = d.min + ((change.position.x / size.width).coerceIn(0f, 1f) * (d.max - d.min)).toInt()
-                        }
+                        detectHorizontalDragGestures(onDragEnd = { letGo() }) { change, _ -> at(change.position.x, size.width) }
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(p.line))
-                Box(Modifier.fillMaxWidth(frac).height(8.dp).clip(RoundedCornerShape(50)).background(p.accent))
+                FireBarTrack(frac, p.fire, LocalPal.current.sub.copy(alpha = 0.25f), height = 8.dp)
             }
             Spacer(Modifier.width(14.dp))
-            Label(if (v == d.min && d.min == 0) "Off" else v.toString() + d.unit, Modifier.width(48.dp), 17, weight = FontWeight.Medium)
+            Label(if (v == d.min && d.min == 0) "Off" else v.toString() + d.unit, Modifier.width(if (d.unit.isEmpty()) 48.dp else 56.dp), 17, weight = FontWeight.Medium)
         }
     }
     SubLabel("Left and right change the value.", Modifier.padding(top = 6.dp), 13, 1)
     Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton("Save", { vm.dialog = null; d.onSave(v) }, primary = true)
+    DButtons {
         CButton("Cancel", { vm.dialog = null })
+        CButton("Save", { vm.dialog = null; d.onSave(v) }, primary = true)
+    }
+}
+
+/** Red, green and blue of the right stick's light, until it looks like the left one. Both are white while the window is open. */
+@Composable
+private fun MatchSticksDialog(vm: AppViewModel) {
+    val fr = rememberAutoFocus()
+    var t by remember { mutableStateOf(vm.data.value.settings.stickTune) }
+    fun put(n: StickTune) { if (n != t) { t = n; vm.tryStick(n) } }
+    LaunchedEffect(Unit) { vm.tryStick(t) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.tryStick(null) } }
+    Label("Match the sticks", Modifier.padding(bottom = 4.dp), 24, weight = FontWeight.SemiBold)
+    SubLabel("Both sticks are white now. Change the right one until it looks like the left.", Modifier.padding(bottom = 8.dp), 13, 2)
+    MiddleSlider("Red", t.red, Modifier.focusRequester(fr)) { put(t.copy(red = it)) }
+    MiddleSlider("Green", t.green) { put(t.copy(green = it)) }
+    MiddleSlider("Blue", t.blue) { put(t.copy(blue = it)) }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        CButton("Reset", { put(StickTune()) })
+        Spacer(Modifier.weight(1f))
+        CButton("Cancel", { vm.dialog = null })
+        CButton("Save", { vm.saveStick(t); vm.dialog = null }, primary = true)
+    }
+}
+
+/** One value that goes from the middle to both sides. Left and right change it, a finger can drag. */
+@Composable
+private fun MiddleSlider(name: String, value: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+    val p = LocalPal.current
+    val most = StickTune.MOST; val step = StickTune.STEP
+    // the finger's gestures outlive a change of the value
+    val v by androidx.compose.runtime.rememberUpdatedState(value)
+    val put by androidx.compose.runtime.rememberUpdatedState(onChange)
+    fun at(x: Float, width: Int) = put(Math.round(((x / width).coerceIn(0f, 1f) * 2 - 1) * most / step) * step)
+    FocusBox(
+        {}, modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent { e ->
+            val left = e.key == androidx.compose.ui.input.key.Key.DirectionLeft
+            val right = e.key == androidx.compose.ui.input.key.Key.DirectionRight
+            if (!left && !right) return@onPreviewKeyEvent false
+            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { val n = (v + if (right) step else -step).coerceIn(-most, most); val moved = n != v; put(n); app.hearth.home.Sounds.step(moved) }
+            true
+        },
+        RoundedCornerShape(50), contentAlignment = Alignment.CenterStart,
+    ) {
+        val ink = LocalPal.current
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label(name, Modifier.width(62.dp), 15, weight = FontWeight.Medium)
+            androidx.compose.foundation.Canvas(
+                Modifier.weight(1f).height(36.dp)
+                    .pointerInput(Unit) { detectTapGestures { o -> at(o.x, size.width); app.hearth.home.Sounds.play(FireSound.Select) } }
+                    .pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { app.hearth.home.Sounds.play(FireSound.Select) }) { change, _ -> at(change.position.x, size.width) } },
+            ) {
+                val h = 8.dp.toPx(); val top = (size.height - h) / 2; val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
+                val mid = size.width / 2; val x = mid + mid * value / most
+                drawRoundRect(ink.sub.copy(alpha = 0.25f), androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h), r)
+                if (value != 0) drawRoundRect(p.fire.accent, androidx.compose.ui.geometry.Offset(minOf(mid, x), top), androidx.compose.ui.geometry.Size(kotlin.math.abs(x - mid), h), r)
+                val line = 2.dp.toPx(); val lh = 15.dp.toPx()
+                drawRoundRect(ink.text.copy(alpha = 0.6f), androidx.compose.ui.geometry.Offset(mid - line / 2, (size.height - lh) / 2), androidx.compose.ui.geometry.Size(line, lh), androidx.compose.ui.geometry.CornerRadius(line / 2))
+            }
+            Box(Modifier.width(58.dp), contentAlignment = Alignment.CenterEnd) { Label(if (value == 0) "0" else (if (value > 0) "+" else "\u2212") + kotlin.math.abs(value) + "%", size = 15, weight = FontWeight.Medium) }
+        }
     }
 }
 
@@ -642,7 +854,7 @@ private fun AddSystemDialog(vm: AppViewModel) {
         }
     }
     Spacer(Modifier.height(10.dp))
-    CButton("Close", { vm.dialog = null })
+    DButtons { CButton("Close", { vm.dialog = null }) }
 }
 
 @Composable
@@ -654,9 +866,9 @@ private fun AndroidSetupDialog(vm: AppViewModel, id: String) {
     Spacer(Modifier.height(8.dp))
     SettingRow("Add apps", "Choose installed apps", d.games["android"].orEmpty().size.toString(), Modifier.focusRequester(fr)) { vm.dialog = Dlg.AddApps }
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton("✓  OK", { vm.finishSetup(id) }, primary = true)
+    DButtons {
         CButton("Cancel", { vm.cancelSetup(id) })
+        CButton("OK", { vm.finishSetup(id) }, primary = true)
     }
 }
 
@@ -677,9 +889,9 @@ private fun AddAppsDialog(vm: AppViewModel) {
         }
     }
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton(if (chosen.isEmpty()) "Add" else "Add " + chosen.size, { vm.dialog = null; vm.addAndroidApps(free.filter { it.pkg in chosen }) }, primary = true)
+    DButtons {
         CButton("Cancel", { vm.dialog = null })
+        CButton(if (chosen.isEmpty()) "Add" else "Add " + chosen.size, { vm.dialog = null; vm.addAndroidApps(free.filter { it.pkg in chosen }) }, primary = true)
     }
 }
 
@@ -704,7 +916,7 @@ private fun SetupSystemDialog(vm: AppViewModel, id: String) {
     LazyColumn(Modifier.heightIn(max = bodyMax)) {
         item { SectionTitle("Cover format") }
         item {
-            val shapes = listOf("2:3", "3:4", "1:1", "16:9")
+            val shapes = app.hearth.home.COVER_SHAPES
             DropRow(vm, "Cover format", "2:3 is the usual box art shape. Changeable later in the platform's settings", shapes, shapes.indexOf(sys.artRatio).coerceAtLeast(0)) { i -> vm.updateSystem(id) { it.copy(artRatio = shapes[i]) } }
         }
         item { SectionTitle(if (isPc) "GameNative export folder" else "Where are the games?") }
@@ -729,25 +941,16 @@ private fun SetupSystemDialog(vm: AppViewModel, id: String) {
     Spacer(Modifier.height(6.dp))
     SubLabel("OK keeps it and fetches covers. B cancels.", size = 12, maxLines = 1)
     Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton("✓  OK", { vm.finishSetup(id) }, primary = true)
+    DButtons {
         CButton("Cancel", { vm.cancelSetup(id) })
+        CButton("OK", { vm.finishSetup(id) }, primary = true)
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedSimple(
-    list: List<app.hearth.home.SystemDef>, fr: FocusRequester, onPick: (app.hearth.home.SystemDef) -> Unit,
-) {
-    list.forEachIndexed { i, s ->
-        item(key = s.id) {
-            SettingRow(s.name, if (s.id == "android") "Installed apps you pick, no folder needed" else s.exts.take(5).joinToString(" ") { "." + it }, modifier = if (i == 0) Modifier.focusRequester(fr) else Modifier) { onPick(s) }
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CoverDialog(vm: AppViewModel, g: GameEntry) {
+private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
     val d by vm.data.collectAsState()
     val p = LocalPal.current
     val scrapers = Scrapers.all
@@ -757,7 +960,7 @@ private fun CoverDialog(vm: AppViewModel, g: GameEntry) {
     var results by remember { mutableStateOf<Map<Int, Result<List<CoverCandidate>>>>(emptyMap()) }
     var shown by remember(tab, kind) { mutableStateOf(10) }
     val fr = rememberAutoFocus()
-    val artKind = when (kind) { 1 -> "wide"; 3 -> "logo"; else -> "hero" }
+    val artKind = when (kind) { 0 -> "cover"; 1 -> "wide"; 3 -> "logo"; else -> "hero" }
     // the picture that was picked last gets the focus when more are loaded, so the controller keeps its place
     var focusIdx by remember(tab, kind) { mutableStateOf(-1) }
     val ratio = if (kind == 0) (vm.systemCfg(g.systemId)?.artRatio ?: "3:4") else "16:9"
@@ -765,69 +968,82 @@ private fun CoverDialog(vm: AppViewModel, g: GameEntry) {
 
     LaunchedEffect(key) {
         if (!results.containsKey(key)) {
-            val r = if (kind == 0) vm.fetchCovers(g, scrapers[tab]) else vm.fetchArtCandidates(g, scrapers[tab], artKind)
+            val r = vm.testCandidates?.let { Result.success(it(artKind)) } ?: if (kind == 0) vm.fetchCovers(g, scrapers[tab]) else vm.fetchArtCandidates(g, scrapers[tab], artKind)
             results = results + (key to r)
         }
     }
 
-    DTitle("Pictures for " + g.title)
-    Segmented(listOf("Cover", "Wide capsule", "Background", "Logo"), kind, { kind = it }, focus = fr)
-    Spacer(Modifier.height(6.dp))
-    Segmented(scrapers.map { it.name }, tab, { tab = it })
-    Spacer(Modifier.height(8.dp))
+    // the window stays open after a choice, so all four kinds can be set in one go
+    androidx.compose.runtime.DisposableEffect(g.id) { vm.openArtWindow(); onDispose { vm.closeArtWindow(g.id) } }
     val m = d.meta[g.id]
-    val hasCurrent = when (kind) { 0 -> vm.coverOf(g) != null; 1 -> m?.wide != null; 3 -> m?.logo != null; else -> m?.hero != null }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CButton("Upload my own", {
-            vm.dialog = null
-            vm.pickImage?.invoke { uri -> if (kind == 0) vm.setCoverFromUri(g, uri) else vm.setArtFromUri(g, uri, artKind) }
-        })
-        if (hasCurrent) CButton("Remove", { if (kind == 0) vm.clearCover(g) else vm.clearArt(g, artKind); vm.dialog = null }, danger = true)
-        CButton("Close", { vm.dialog = null })
-    }
-    Spacer(Modifier.height(10.dp))
+    fun fileOfKind(k: String) = vm.artPath(m, k)?.takeIf { File(it).exists() }
+    val current = fileOfKind(artKind)
+    val code = current?.let { m?.artFrom?.get(File(it).name) }
+    // the pictures this game had while the window is open: one that is not in the list of this source stands before it
+    val had = remember { androidx.compose.runtime.mutableStateMapOf<String, List<String>>() }
+    androidx.compose.runtime.LaunchedEffect(artKind, current) { if (current != null && current !in had[artKind].orEmpty()) had[artKind] = had[artKind].orEmpty() + current }
+
+    DTitle("Pictures for " + g.title)
+    Segmented(listOf("Cover", "Wide capsule", "Background", "Logo"), kind, { if (it != kind) app.hearth.home.Sounds.play(FireSound.Tab); kind = it }, focus = fr, lit = listOf("cover", "wide", "hero", "logo").map { fileOfKind(it) != null })
+    Spacer(Modifier.height(6.dp))
+    Segmented(scrapers.map { it.name }, tab, { if (it != tab) app.hearth.home.Sounds.play(FireSound.Tab); tab = it })
+    Spacer(Modifier.height(4.dp))
     val r = results[key]
-    when {
-        r == null -> SubLabel("Searching " + scrapers[tab].name + "…", size = 16)
-        r.isFailure -> {
-            val msg = r.exceptionOrNull()?.message ?: "Something went wrong"
-            SubLabel(if (msg == "No API key") "Add your " + scrapers[tab].name + " API key in Settings, Artwork & Metadata." else msg, size = 16, maxLines = 3)
-        }
-        else -> {
-            val all = r.getOrNull().orEmpty()
-            if (all.isEmpty()) {
-                SubLabel(if (kind == 0) "No covers found for this title." else "Nothing found here. SteamGridDB has the most wide pictures and logos.", size = 16)
-            } else {
-                val visible = all.take(shown)
-                val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                // the new pictures start below the old ones, out of view: scroll to the first one so it is built and can take the focus
-                androidx.compose.runtime.LaunchedEffect(focusIdx) { if (focusIdx >= 0) runCatching { gridState.animateScrollToItem(focusIdx) } }
-                LazyVerticalGrid(
-                    GridCells.Adaptive(if (ratio == "16:9") 200.dp else 110.dp), Modifier.heightIn(max = dlgMax(260.dp)), state = gridState,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    itemsIndexed(visible, key = { i, c -> i.toString() + c.url }) { i, c ->
-                        val itemFr = remember { FocusRequester() }
-                        if (i == focusIdx) androidx.compose.runtime.LaunchedEffect(focusIdx, shown) {
-                            kotlinx.coroutines.delay(60)
-                            if (runCatching { itemFr.requestFocus() }.isSuccess) focusIdx = -1
-                        }
-                        FocusBox({
-                            if (kind == 0) vm.setCoverFromUrl(g, c.url) else vm.setArtFromUrl(g, c.url, artKind)
-                            vm.dialog = null
-                        }, Modifier.focusRequester(itemFr), RoundedCornerShape(10.dp)) {
-                            Box(Modifier.padding(4.dp)) {
-                                AsyncImage(
-                                    model = c.thumb, contentDescription = "Picture " + (i + 1), contentScale = if (kind == 3) ContentScale.Fit else ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().aspectRatioFor(ratio).clip(RoundedCornerShape(8.dp)).background(p.surface2),
-                                )
-                            }
-                        }
-                    }
-                    if (shown < all.size) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { CButton("Load more", { focusIdx = shown; shown += 10 }) }
-                }
+    val all = r?.getOrNull().orEmpty()
+    val message = when {
+        r == null -> "Searching " + scrapers[tab].name + "…"
+        r.isFailure -> (r.exceptionOrNull()?.message ?: "Something went wrong").let { if (it == "No API key") "Add your " + scrapers[tab].name + " API key in Settings, Artwork." else it }
+        all.isEmpty() -> if (kind == 0) "No covers found for this title." else "Nothing found here. SteamGridDB has the most wide pictures and logos."
+        else -> null
+    }
+    val codes = remember(all) { all.map { vm.artCode(it.url) } }
+    val own = had[artKind].orEmpty().filterIndexed { i, f ->
+        val c = m?.artFrom?.get(File(f).name)
+        // the first one, uploads and the one in use; what was tried in between is still in its own source
+        (c == null || c !in codes) && (i == 0 || c == null || f == current) && File(f).exists()
+    }
+    val visible = all.take(shown)
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // the new pictures start below the old ones, out of view: scroll to the first one so it is built and can take the focus
+    androidx.compose.runtime.LaunchedEffect(focusIdx) { if (focusIdx >= 0) runCatching { gridState.animateScrollToItem(own.size + focusIdx) } }
+    @Composable
+    fun Tile(model: Any, name: String, picked: Boolean, saving: Boolean, req: FocusRequester?, act: () -> Unit) {
+        FocusBox(act, if (req != null) Modifier.focusRequester(req) else Modifier, plain = true) {
+            FirePictureTile(p.fire, LocalItemFocused.current, picked, Modifier.fillMaxWidth().aspectRatioFor(ratio), if (saving) "Saving…" else null, animate = LocalAnim.current) {
+                AsyncImage(model = model, contentDescription = if (picked) "$name, in use" else name, contentScale = if (kind == 3) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(coverColumn(ratio, 100.dp, 140.dp, 190.dp)),
+        // as high as there is room; the buttons below always stay in view
+        Modifier.weight(1f, fill = false).heightIn(max = if (LocalCompact.current) 560.dp else 260.dp), state = gridState,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(FireSpec.EDGE),
+        horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP),
+    ) {
+        items(own.size, key = { own[it] }) { i ->
+            val f = own[i]
+            Tile(File(f), "Picture set before", f == current, false, null) { vm.savingArt = null; if (f != current) vm.useArt(g, artKind, f) }
+        }
+        itemsIndexed(visible, key = { i, c -> i.toString() + c.url }) { i, c ->
+            val itemFr = remember { FocusRequester() }
+            if (i == focusIdx) androidx.compose.runtime.LaunchedEffect(focusIdx, shown) {
+                kotlinx.coroutines.delay(60)
+                if (runCatching { itemFr.requestFocus() }.isSuccess) focusIdx = -1
+            }
+            val picked = code != null && codes.getOrNull(i) == code
+            Tile(c.thumb, "Picture " + (i + 1), picked, vm.savingArt == artKind to c.url, itemFr) { if (!picked) vm.chooseArt(g, artKind, c.url) else vm.savingArt = null }
+        }
+        if (message != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SubLabel(message, size = 16, maxLines = 3) }
+        if (shown < all.size) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { CButton("Load more", { focusIdx = shown; shown += 10 }) }
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        CButton("Upload my own", { vm.pickImage?.invoke { uri -> if (kind == 0) vm.setCoverFromUri(g, uri) else vm.setArtFromUri(g, uri, artKind) } })
+        // it stays in its place without a picture, so the focus does not get lost
+        HButton({ app.hearth.home.Sounds.play(FireSound.Back); vm.savingArt = null; if (kind == 0) vm.clearCover(g) else vm.clearArt(g, artKind) }, label = "Remove", size = 44.dp, enabled = current != null)
+        Spacer(Modifier.weight(1f))
+        CButton("Done", { vm.dialog = null }, primary = true)
     }
 }
 

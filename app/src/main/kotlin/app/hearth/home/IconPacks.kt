@@ -32,7 +32,7 @@ object IconPacks {
         val pm = ctx.packageManager
         val out = LinkedHashMap<String, IconPack>()
         for (a in actions) {
-            runCatching { pm.queryIntentActivities(Intent(a), PackageManager.ResolveInfoFlags.of(0)) }.getOrDefault(emptyList()).forEach {
+            runCatching { pm.activitiesFor(Intent(a)) }.getOrDefault(emptyList()).forEach {
                 val pkg = it.activityInfo.packageName
                 if (pkg !in out) out[pkg] = IconPack(pkg, it.loadLabel(pm).toString())
             }

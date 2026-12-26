@@ -3,7 +3,6 @@ package app.hearth.home
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,12 +18,31 @@ class Store(context: Context) {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val file = File(context.filesDir, "appdata.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var saveJob: Job? = null
+    /** Written and flushed first, then renamed. */
+    private val tmp = File(file.path + ".tmp")
+    /** The last good copy before the current one. */
+    private val last = File(file.path + ".last")
+    private val writing = Any()
+    private val asked = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var written: AppData? = null
+    /** What the file could not be read from at this start, for the picture log: "" when all was well. */
+    var trouble: String = ""
+        private set
 
     val state = MutableStateFlow(load())
 
-    private fun load(): AppData =
-        runCatching { json.decodeFromString<AppData>(file.readText()) }.getOrElse { AppData() }
+    /** A broken file is never taken for an empty library: the copies beside it are read, and the broken one is kept. */
+    private fun load(): AppData {
+        fun read(f: File): AppData? = if (f.length() == 0L) null else runCatching { json.decodeFromString<AppData>(f.readText()) }.getOrNull()
+        read(file)?.let { return it }
+        val there = file.exists()
+        if (there) { trouble = "the library file was broken"; runCatching { file.renameTo(File(file.path + ".broken")) } }
+        for (f in listOf(tmp, last)) read(f)?.let { d ->
+            trouble = (if (there) "the library file was broken" else "the library file was missing") + ", the copy was used"
+            return d
+        }
+        return AppData()
+    }
 
     fun update(f: (AppData) -> AppData) {
         state.update(f)
@@ -37,13 +55,20 @@ class Store(context: Context) {
     }
 
     private fun scheduleSave() {
-        saveJob?.cancel()
-        saveJob = scope.launch {
-            delay(400)
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(json.encodeToString(state.value))
-            tmp.renameTo(file)
-        }
+        if (asked.getAndSet(true)) return
+        scope.launch { delay(400); asked.set(false); saveNow() }
+    }
+
+    /** Writes the state of right now and says whether it is safely on the disk. One writer at a time. Not for the main thread. */
+    fun saveNow(): Boolean = synchronized(writing) {
+        val now = state.value
+        if (now === written) return true
+        runCatching {
+            java.io.FileOutputStream(tmp).use { o -> o.write(json.encodeToString(now).toByteArray()); o.flush(); o.fd.sync() }
+            if (file.exists()) file.renameTo(last)
+            if (!tmp.renameTo(file)) throw java.io.IOException("not renamed")
+            written = now
+        }.isSuccess
     }
 
     /** JSON for backups. API keys are left out unless asked for. */

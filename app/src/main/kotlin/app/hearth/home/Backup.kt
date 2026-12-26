@@ -1,31 +1,51 @@
 package app.hearth.home
 
+import app.hearth.home.ui.firelight.HearthFolder
 import android.os.Environment
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Backups are plain JSON files in Documents/Hearth. API keys are only included when the player allows it. */
+/**
+ * Backups are plain JSON files in the Hearth folder, under Backups (see [Suite]). Until there is one they are in Documents/Hearth, and for a few
+ * versions new ones are written there as well: an older Hearth and an older Cauldron look for them there. API keys are only included when the player allows it.
+ */
 object Backup {
-    fun dir(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Hearth")
+    const val KEEP = 10
+    private val PREFIX = HearthFolder.backupPrefix("hearth")
 
-    fun write(store: Store, includeKeys: Boolean): File {
-        val d = dir()
-        d.mkdirs()
+    /** The old place, for backups and the shared file. */
+    fun oldDir(): File = File(Environment.getExternalStoragePublicDirectory(HearthFolder.OLD_PARENT), HearthFolder.NAME)
+
+    fun inDir(dir: File): List<File> = dir.listFiles { f -> f.isFile && f.name.startsWith(PREFIX) && f.extension == "json" }.orEmpty().sortedByDescending { it.name }
+
+    /** [suite] is the Hearth folder, or null when there is none (or its SD card is out). */
+    fun write(store: Store, includeKeys: Boolean, suite: File?): File {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val f = File(d, "hearth-backup-$stamp.json")
-        f.writeText(store.exportJson(includeKeys))
-        // keep the newest ten
-        list().drop(10).forEach { it.delete() }
-        return f
+        val text = store.exportJson(includeKeys)
+        val dirs = listOfNotNull(suite?.let { Suite.backups(it) }, oldDir())
+        var first: File? = null
+        var why: Throwable? = null
+        for (d in dirs) runCatching {
+            d.mkdirs()
+            val f = File(d, "$PREFIX$stamp.json")
+            Suite.writeSafely(f, text)
+            // keep the newest ten
+            inDir(d).drop(KEEP).forEach { it.delete() }
+            f
+        }.onSuccess { if (first == null) first = it }.onFailure { if (why == null) why = it }
+        return first ?: throw (why ?: java.io.IOException("No place to save it"))
     }
 
-    fun list(): List<File> =
-        dir().listFiles { f -> f.isFile && f.name.startsWith("hearth-backup-") && f.extension == "json" }
-            .orEmpty().sortedByDescending { it.name }
+    fun list(suite: File?): List<File> =
+        (suite?.let { inDir(Suite.backups(it)) }.orEmpty() + inDir(oldDir())).distinctBy { it.name }.sortedByDescending { it.name }
 
-    /** Restores everything except API keys, which stay as they are on this device unless the backup has them. */
+    /**
+     * Restores everything except API keys, which stay as they are on this device unless the backup has them. A backup knows where pictures were, not the
+     * pictures themselves, so the search for missing ones is noted (artPending). During the setup the setup goes on, and the folder of the games chosen
+     * in it stays: what the backup knows about the games moves over to it. Reads files, so call it off the main thread.
+     */
     fun restore(store: Store, file: File) {
         val incoming = store.parse(file.readText())
         val cur = store.state.value.settings
@@ -39,17 +59,33 @@ object Backup {
             ssPass = s.ssPass.ifBlank { cur.ssPass },
             ssDevId = s.ssDevId.ifBlank { cur.ssDevId },
             ssDevPass = s.ssDevPass.ifBlank { cur.ssDevPass },
+            // where the Hearth folder is belongs to this device, not to the backup
+            suiteFolder = cur.suiteFolder, suiteAsked = cur.suiteAsked, suiteChosen = cur.suiteChosen,
+            // the same goes for the setup: a backup says it is done, but here it may still be running
+            firstRunDone = cur.firstRunDone, firstRunStep = cur.firstRunStep,
+            artPending = s.autoCover,
+            steamGridBad = if (s.steamGridKey.isBlank() || s.steamGridKey == cur.steamGridKey) cur.steamGridBad else false,
+            keysFromBackup = if (cur.firstRunDone) emptyList() else keysIn(s),
         )
-        store.replace(incoming.copy(settings = merged))
+        val chosen = cur.romRoot.takeIf { !cur.firstRunDone && it.isNotBlank() }
+        if (chosen == null) { store.replace(incoming.copy(settings = merged)); return }
+        val moved = if (s.romRoot.isBlank() || File(s.romRoot).path == File(chosen).path) incoming.copy(settings = merged)
+        else Suite.follow(incoming.copy(settings = merged), listOf(File(s.romRoot)), File(chosen))
+        store.replace(moved.copy(settings = moved.settings.copy(romRoot = chosen)))
     }
 
-    fun maybeWeekly(store: Store) {
+    private fun keysIn(s: Settings): List<String> = listOf(
+        "steamGridKey" to s.steamGridKey, "gamesDbKey" to s.gamesDbKey, "igdbId" to s.igdbId, "igdbSecret" to s.igdbSecret,
+        "ssDevId" to s.ssDevId, "ssDevPass" to s.ssDevPass, "ssUser" to s.ssUser, "ssPass" to s.ssPass,
+    ).filter { it.second.isNotBlank() }.map { it.first }
+
+    fun maybeWeekly(store: Store, suite: File?) {
         val s = store.state.value.settings
         if (!s.weeklyBackup || !s.firstRunDone) return
         val week = 7L * 24 * 3600 * 1000
         if (System.currentTimeMillis() - s.lastBackup < week) return
         runCatching {
-            write(store, s.backupKeys)
+            write(store, s.backupKeys, suite)
             store.update { it.copy(settings = it.settings.copy(lastBackup = System.currentTimeMillis())) }
         }
     }

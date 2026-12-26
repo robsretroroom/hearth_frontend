@@ -3,24 +3,25 @@
 [![Latest release](https://img.shields.io/github/v/release/robsretroroom/hearth_frontend?include_prereleases&label=release)](../../releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/robsretroroom/hearth_frontend/build.yml?branch=main&label=build)](../../actions)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-![Android 15+](https://img.shields.io/badge/Android-15%2B-3DDC84)
+![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84)
 
-A feature-rich, controller-first launcher and library for retro games on Android 15 and newer.
+A feature-rich, controller-first launcher and library for retro games on Android 12 and newer.
 Hearth starts your emulators and keeps your collection tidy. It contains no games, firmware or keys.
 
 > **Early release.** Hearth is under active development. Cauldron, RetroArch and a few other launches are tested; many others are written from the emulators' documentation and are marked "not verified" in the app. Please report what works and what does not.
 
 ## What it does
 
-- **One library for every platform.** Point Hearth at your ROM folder and it adds each platform folder it recognises (`snes`, `psx`, `switch` and so on). "Create a Hearth folder" makes the whole tree, including `Roms/bios`.
+- **One library for every platform.** Point Hearth at your ROM folder and it adds each platform folder it recognises (`snes`, `psx`, `switch` and so on). "Create a Hearth folder" makes the whole tree, including `Roms/bios`. It is the one folder for every Hearth app: games, backups and shared favorites.
 - **Built for a handheld.** Everything works with a controller, on 16:9 first and any other aspect ratio too. Home, Showcase and list views, favorites, hidden games and collections.
 - **Artwork.** Covers, heroes and logos from SteamGridDB, TheGamesDB and other sources, with your own pictures as an override.
 - **Starts your emulators.** Launch commands become an Android intent, never a shell command. You can edit the command of every platform.
-- **Cauldron.** The companion emulator (a Lemuroid fork) starts with a seamless handover in Hearth's colours, and favorites and hidden games are shared between the two apps through small files in `Documents/Hearth`.
-- **One look.** Cauldron and Ember, the companion keyboard, can follow Hearth's theme, accent colour and confirm button with their "Match Hearth" switch (from version 0.2.0 on).
+- **Cauldron.** The companion emulator (a Lemuroid fork) starts with a seamless handover in Hearth's colours, and favorites and hidden games are shared between the two apps through small files in the Hearth folder (`Hearth/Shared`).
+- **Firelight.** One warm look and one set of sounds, in Dark, Light and AMOLED, with an accent colour that colours all of it. Held sideways or upright.
+- **Everything together.** Cauldron and Ember, the companion keyboard, can follow Hearth's theme, accent colour and confirm button with their "Match Hearth" switch (from version 0.2.0 on).
 - **PC and Android games.** GameNative, Winlator, DroidDeck, Peanuts Native and installed apps can sit beside your ROMs.
 - **Two editions.** *Standard*, and *QAM* with the Quick Access Menu for handhelds that need it (extra permissions: write settings, notification policy, Wi-Fi state).
-- **Backups.** One JSON file in `Documents/Hearth`; API keys are left out unless you turn that on.
+- **Backups.** One JSON file in `Hearth/Backups`; API keys are left out unless you turn that on.
 
 ## Install
 
@@ -29,7 +30,7 @@ Hearth starts your emulators and keeps your collection tidy. It contains no game
 3. Allow installs from your browser or file manager when Android asks, then install.
 4. Follow the setup steps and grant **All files access** so Hearth can read your ROM folders.
 
-Hearth needs **Android 15 or newer**. It is distributed only through GitHub; updates come from the Releases page of this repository.
+Hearth needs **Android 12 or newer**. It is distributed only through GitHub; updates come from the Releases page of this repository.
 
 > Coming from a build older than 0.1.5.10? Make a backup in Settings and uninstall the old Hearth once. Those builds used a temporary signing key; from 0.1.5.10 on, updates install normally.
 
@@ -37,7 +38,7 @@ Hearth needs **Android 15 or newer**. It is distributed only through GitHub; upd
 
 1. Pick your ROM folder. Hearth adds every platform folder it recognises.
 2. Settings, Artwork: add a free API key for SteamGridDB or TheGamesDB.
-3. Optional: Settings, Controls, Home app, to start Hearth when you press Home. Shortcut-based launching (Peanuts Native, DroidDeck, Winlator) only works when Hearth is the home app.
+3. Optional: Settings, Home and layout, Home app, to start Hearth when you press Home. Shortcut-based launching (Peanuts Native, DroidDeck, Winlator) only works when Hearth is the home app.
 
 ## Emulator support
 
@@ -52,7 +53,7 @@ Hearth needs **Android 15 or newer**. It is distributed only through GitHub; upd
 
 RetroArch's private folder is not visible to Hearth, so it cannot warn about a missing core or BIOS.
 
-When a game does not start: Settings, Updates and info, **Copy launch log**, and attach it to your bug report.
+When a game does not start: Settings, System, **Copy launch log**, and attach it to your bug report.
 
 ## Privacy and safety
 
@@ -74,6 +75,13 @@ app/src/main/kotlin/app/hearth/home/
   Backup.kt  SharedGames.kt  Updater.kt  backup, sharing with Cauldron, updates
   ui/                                    Compose screens and UI kit
 ```
+
+## Firelight
+
+This app uses Firelight, the design shared by Hearth, Cauldron, Ember and Wildfire. How every screen should look and
+behave is written down in [docs/FIRELIGHT.md](docs/FIRELIGHT.md); the shared building blocks (sizes, colours, focus,
+surfaces, hints and logos) are the Firelight kit in `app/src/main/kotlin/app/hearth/home/ui/firelight`. Both are the same in all four apps. Change them in
+Hearth first, then copy them unchanged to the others: the build checks this and fails when a copy differs.
 
 ## Contributing
 

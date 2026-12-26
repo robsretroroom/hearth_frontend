@@ -7,7 +7,7 @@ plugins {
 
 // The name of the update, shared by Hearth, Cauldron and Ember. It stays the same for 0.2.1, 0.2.2 and so on; 0.3 gets a new one.
 // The build workflow reads it from this line for the release title.
-val updateName = "Kindling"
+val updateName = "Firelight"
 
 /** Puts NOTICE.md and LICENSE into the app, so the Licences pop-up always shows the texts of this repository. */
 abstract class CopyLicenceTexts : DefaultTask() {
@@ -37,19 +37,35 @@ androidComponents {
     }
 }
 
+// The Firelight alpha: built with -Pfirelight=true (the workflow does that on the firelight-kit branch only). It is its own
+// app, "Hearth Firelight alpha" 0.2.9.9 with the package app.hearth.home.firelight, so it installs beside the normal one, talks to the
+// other Firelight alphas, and never updates itself from the normal releases.
+val firelight = providers.gradleProperty("firelight").orNull == "true"
+
 android {
     namespace = "app.hearth.home"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "app.hearth.home"
-        minSdk = 35
+        minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "27").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.2.2"
+        versionCode = (System.getenv("VERSION_CODE") ?: "42").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc15"
+        if (firelight) {
+            applicationIdSuffix = ".firelight"
+            versionName = "0.2.9.9"
+        }
+        buildConfigField("boolean", "FIRELIGHT", "$firelight")
+        manifestPlaceholders["appLabel"] = if (firelight) "Hearth Firelight alpha" else "@string/app_name"
         buildConfigField("String", "UPDATE_NAME", "\"$updateName\"")
         // "owner/repo" of the GitHub repository that hosts the releases. The release workflow sets it.
         buildConfigField("String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "OWNER/REPO"}\"")
+    }
+
+    // Hearth runs on Android 12 and newer: a call to anything newer stops the build instead of crashing on a device.
+    lint {
+        fatal += "NewApi"
     }
 
     // Two editions of the same app: "standard" has no Quick Access Menu, "qam" has it.
@@ -89,6 +105,16 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("roborazzi.test.record", "true")
+            // the picture tests are dealt out to four classes, one for each core
+            it.maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+            it.maxHeapSize = "2g"
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -116,4 +142,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // pictures of the Firelight look, drawn by a test (FirelightShotsTest) so the alpha can be checked by eye
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.11.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.11.0")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }

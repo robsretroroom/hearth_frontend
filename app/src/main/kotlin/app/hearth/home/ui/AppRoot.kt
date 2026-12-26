@@ -1,7 +1,22 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.fireCameraSides
+import app.hearth.home.ui.firelight.rememberFireCamera
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsets
+import app.hearth.home.ui.firelight.fireSolid
+import app.hearth.home.ui.firelight.FireStarting
+import app.hearth.home.ui.firelight.FireSpec
+import app.hearth.home.ui.firelight.FireMessage
+import app.hearth.home.ui.firelight.FireLoadingLine
+import app.hearth.home.ui.firelight.FireDownloading
+import app.hearth.home.ui.firelight.FireEmberDot
+import app.hearth.home.ui.firelight.FireBackdrop
+import app.hearth.home.ui.firelight.FireApp
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -9,13 +24,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -26,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.width
@@ -48,6 +65,14 @@ import app.hearth.home.Screen
 import coil.compose.AsyncImage
 import java.io.File
 
+/** Android's start screen for [mode]: dark brown, black on AMOLED, light with a dark logo on Light. */
+internal fun startTheme(mode: app.hearth.home.ThemeMode): Int = when (mode) {
+    app.hearth.home.ThemeMode.LIGHT -> app.hearth.home.R.style.Theme_Hearth_StartLight
+    app.hearth.home.ThemeMode.DARK -> app.hearth.home.R.style.Theme_Hearth
+    app.hearth.home.ThemeMode.AMOLED -> app.hearth.home.R.style.Theme_Hearth_StartAmoled
+    app.hearth.home.ThemeMode.SYSTEM -> app.hearth.home.R.style.Theme_Hearth_StartFollow
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -62,18 +87,26 @@ fun AppRoot(vm: AppViewModel) {
             if (d.settings.keepAwake) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+    // Android shows this screen before Hearth runs, so it is told now for the next start
+    LaunchedEffect(d.settings.theme) {
+        var c: android.content.Context = actCtx
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        runCatching { (c as? android.app.Activity)?.splashScreen?.setSplashScreenTheme(startTheme(d.settings.theme)) }
+    }
     // tells the Starting screen when another app has taken over the display (see AppViewModel.hostStopped)
     val lifeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifeOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.hostFront = true; vm.readAnimations() }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) vm.hostFront = false
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) vm.hostStopped = true
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) vm.hostStopped = false
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) { if (vm.hostStopped) vm.cameBack(); vm.hostStopped = false }
         }
         lifeOwner.lifecycle.addObserver(obs)
         onDispose { lifeOwner.lifecycle.removeObserver(obs) }
     }
     // the first-start tour waits until the setup splash is over, then opens once
-    val tourReady = vm.tourPending && !vm.setupSplash && !vm.splash && vm.dialog == null && vm.current !is Screen.FirstRun && !vm.qam
+    val tourReady = vm.tourPending && !vm.setupSplash && !vm.splash && vm.dialog == null && vm.current !is Screen.FirstRun && !vm.qamUp
     LaunchedEffect(tourReady) {
         if (tourReady) {
             kotlinx.coroutines.delay(700)
@@ -81,14 +114,23 @@ fun AppRoot(vm: AppViewModel) {
         }
     }
     // the tour of the Quick Access Menu: once, on the home screen, after the first tour
-    val qamTourReady = vm.qamTourDue() && !vm.setupSplash && !vm.splash && vm.dialog == null && !vm.qam && vm.busy == null &&
+    val qamTourReady = vm.qamTourDue() && !vm.setupSplash && !vm.splash && vm.dialog == null && !vm.qamUp && vm.busy == null &&
         (vm.current is Screen.Platforms || vm.current is Screen.Games)
     LaunchedEffect(qamTourReady) {
         if (qamTourReady) {
             kotlinx.coroutines.delay(700)
-            if (vm.qamTourDue() && vm.dialog == null && !vm.qam) vm.startQamTour()
+            if (vm.qamTourDue() && vm.dialog == null && !vm.qamUp) vm.startQamTour()
         }
     }
+    // two Hearth folders: asked during the setup right away, else when nothing else is going on
+    LaunchedEffect(vm.suiteQuestion, vm.dialog == null, vm.busy == null, vm.splash, vm.setupSplash, vm.tourPending, vm.current) {
+        val home = vm.current is Screen.Platforms || vm.current is Screen.Games
+        if (vm.suiteQuestion && vm.dialog == null && !vm.splash && !vm.setupSplash && (vm.current is Screen.FirstRun || (home && !vm.tourPending && vm.busy == null && vm.launching == null && !vm.qamUp))) {
+            kotlinx.coroutines.delay(600)
+            if (vm.suiteQuestion && vm.dialog == null) vm.dialog = app.hearth.home.Dlg.TwoFolders
+        }
+    }
+    LaunchedEffect(vm.suiteMissing, vm.splash) { if (vm.suiteMissing && !vm.splash) vm.fail("Hearth folder not found. Nothing was deleted", 5000) }
     // one-time tips: no artwork yet (after the covers had time to arrive), no emulator for a platform
     val tipIdle = vm.dialog == null && vm.busy == null && vm.launching == null && !vm.tourPending && !vm.setupSplash && !vm.splash
     LaunchedEffect(tipIdle, vm.emuChecked, vm.current, d.settings.tourDone, d.settings.tipArtDone, d.settings.tipEmuDone, vm.libraryEmpty()) {
@@ -98,8 +140,8 @@ fun AppRoot(vm: AppViewModel) {
         kotlinx.coroutines.delay(25000)
         vm.nextTip(true)?.let { vm.dialog = it }
     }
-    val qamOpen: (() -> Unit)? = if (BuildConfig.QAM && d.settings.qam) ({ vm.toggleQam() }) else null
-    HearthTheme(d) {
+    val qamOpen: (() -> Unit)? = if ((BuildConfig.QAM || LocalFakeQam.current) && d.settings.qam) ({ vm.toggleQam() }) else null
+    HearthTheme(d, vm.androidStill) {
         val p = LocalPal.current
         // a simulated screen shape (Settings, System) is drawn centred on black
         val sim = SimScreens.units(d.settings.simScreen)
@@ -109,8 +151,9 @@ fun AppRoot(vm: AppViewModel) {
             val widthPx = with(base) { maxWidth.toPx() }
             val ctxSnd = androidx.compose.ui.platform.LocalContext.current
             androidx.compose.runtime.LaunchedEffect(Unit) { Sounds.init(ctxSnd.applicationContext) }
-            Sounds.enabled = d.settings.uiSounds
-            Sounds.style = d.settings.uiSoundStyle.coerceIn(0, 2)
+            app.hearth.home.ui.firelight.FireSounds.enabled = d.settings.uiSounds
+            // only when the setting changes: its slider turns the volume itself while it is open
+            androidx.compose.runtime.remember(d.settings.uiVolume) { app.hearth.home.ui.firelight.FireSounds.volume = d.settings.uiVolume / 100f; 0 }
             // One layout unit is a fixed share of the SHORT side (about 1/420), so text and buttons keep the same
             // physical size in portrait and landscape. The result stays close to the device's own density.
             // The numbers live in ScaleSpec, which Cauldron shares.
@@ -142,35 +185,40 @@ fun AppRoot(vm: AppViewModel) {
             CompositionLocalProvider(
                 LocalDensity provides scaled, LocalCompact provides compact, LocalQamOpen provides qamOpen,
                 LocalUpright provides upright,
+                LocalHeaderShut provides androidx.compose.runtime.remember(vm) { { vm.headerShut } },
                 LocalDarkenIcons provides d.settings.darkenIcons,
                 LocalTourMark provides androidx.compose.runtime.remember(vm) { { key: String -> Modifier.tourTarget(vm, key) } },
                 LocalController provides controller,
-                LocalScreenSize provides androidx.compose.ui.unit.DpSize(unitsW.dp, unitsH.dp),
                 androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides airSpec,
             ) {
-                val canBack = (vm.stack.size > 1 || vm.settingsDetail) && vm.dialog == null
-                CompositionLocalProvider(LocalBack provides (if (canBack) ({ vm.back(); Unit }) else null)) {
+                // Clear of the camera. Held upright everything starts below the strip beside it; held sideways the header, the content and the
+                // bar move in on its side. Android reports the cutout: a device without one reports none, and nothing moves.
+                val here = LocalDensity.current
+                val fake = LocalFakeCamera.current
+                val camera = rememberFireCamera()
+                val cutTop = with(here) { WindowInsets.displayCutout.union(WindowInsets.statusBars).getTop(here).toDp() }
+                val cutSides = fireCameraSides()
+                val sides = if (upright || sim != null) PaddingValues(0.dp) else if (fake != null) PaddingValues(start = fake.first, end = fake.second) else cutSides
+                CompositionLocalProvider(
+                    LocalTopInset provides (if (!upright) 0.dp else if (sim != null) 32.dp else maxOf(24.dp, cutTop)),
+                    LocalCamera provides (if (sim != null) null else camera),
+                    LocalCameraSides provides sides,
+                ) {
+                // what is left of the width beside the camera
+                CompositionLocalProvider(LocalScreenSize provides androidx.compose.ui.unit.DpSize(unitsW.dp - cameraStart() - cameraEnd(), unitsH.dp)) {
+                val canBack = (vm.stack.size > 1 || (vm.settingsDetail && vm.current is Screen.Settings)) && vm.dialog == null
+                CompositionLocalProvider(
+                    LocalBack provides (if (canBack) ({ vm.back(); Unit }) else null),
+                    LocalBackTap provides (if (vm.canBack()) ({ vm.back(); Unit }) else null),
+                ) {
                 val screen: @Composable () -> Unit = {
                 Box(Modifier.fillMaxSize()) {
                     Backdrop(d)
                     BackHandler(enabled = vm.canBack()) { vm.back() }
-                    Crossfade(vm.current, animationSpec = tween(if (d.settings.animations) 180 else 0), label = "screen") { s ->
+                    Crossfade(vm.current, animationSpec = tween(if (LocalAnim.current) 180 else 0), label = "screen") { s ->
                         ScreenSwitch(vm, s)
                     }
                     QamPanel(vm)
-                    // a swipe in from the middle of the right edge opens the Quick Access Menu. Android uses the same swipe for Back,
-                    // so this part of the edge is excluded from its gesture; Android allows at most 200 units of height per edge
-                    if (BuildConfig.QAM && d.settings.qam && !vm.qam && vm.current !is Screen.FirstRun) {
-                        Box(
-                            Modifier.align(Alignment.CenterEnd).height(200.dp).width(14.dp).tourTarget(vm, "qam-edge")
-                                .systemGestureExclusion().pointerInput(Unit) {
-                                var dx = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dx = 0f }, onDragEnd = { if (dx < -40f) vm.toggleQam() }, onHorizontalDrag = { _: androidx.compose.ui.input.pointer.PointerInputChange, a: Float -> dx += a },
-                                )
-                            },
-                        )
-                    }
                     DialogHost(vm)
                     Overlays(vm)
                     if (vm.setupSplash) SetupSplash(vm)
@@ -185,6 +233,8 @@ fun AppRoot(vm: AppViewModel) {
                         }
                     }
                 } else screen()
+                }
+                }
                 }
             }
         }
@@ -209,25 +259,30 @@ private fun ScreenSwitch(vm: AppViewModel, s: Screen) {
 
 @Composable
 private fun Backdrop(d: AppData) {
-    if (d.settings.gameStyle != 0) return // Showcase draws its own backgrounds
-    val img = d.settings.bgImage?.let { File(it) }?.takeIf { it.exists() } ?: return
     val p = LocalPal.current
-    Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = img, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().blur(d.settings.bgBlur.dp),
-        )
-        Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = if (p.dark) 0.72f else 0.78f)))
-    }
+    // Showcase draws its own backgrounds; Classic can have a picture of the player's own behind every screen
+    val img = d.settings.bgImage?.let { File(it) }?.takeIf { d.settings.gameStyle == 0 && it.exists() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    FireBackdrop(
+        p.fire,
+        art = if (img == null) null else ({
+            val req = coil.request.ImageRequest.Builder(ctx).data(img).allowHardware(false)
+            AsyncImage(
+                model = if (d.settings.bgBlur <= 0) req.build() else req.transformations(BlurTransformation(d.settings.bgBlur)).build(),
+                contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = if (p.dark) 0.42f else 0.72f)))
+        }),
+    )
 }
 
 @Composable
 private fun Splash() {
     val p = LocalPal.current
-    Box(Modifier.fillMaxSize().background(p.bg), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mark(88.dp)
-            Label("Hearth", size = 28, weight = FontWeight.SemiBold)
+    FireBackdrop(p.fire) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Mark(96.dp)
+            Label("Hearth", size = 32, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -241,38 +296,61 @@ private fun Overlays(vm: AppViewModel) {
     val update = vm.update
 
     LaunchedEffect(update?.version) {
-        if (update != null && update.newer) vm.say("Version " + update.version + " is available. See Settings, Updates and info.")
+        if (update != null && update.newer) vm.say("Version " + update.version + " is available. See Settings, System.")
     }
 
     // The Starting screen is laid out exactly like the first picture of Cauldron's own Starting screen (solid background, same sizes,
     // the same free room under the title where Cauldron shows its loading bar), so when Cauldron opens nothing seems to move.
     AnimatedVisibility(launching != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
-        Box(Modifier.fillMaxSize().background(p.bg), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Mark(64.dp)
-                Label("Starting", size = 14, color = p.sub)
-                Label(launching ?: "", size = 24, weight = FontWeight.SemiBold, maxLines = 2)
-                Spacer(Modifier.height(24.dp))
-            }
-        }
+        FireStarting(FireApp.Hearth, launching ?: "", p.fire)
     }
-    AnimatedVisibility(busy != null && launching == null, enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.padding(top = 18.dp).lift(8.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(p.surface2).padding(horizontal = 18.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Label(busy ?: "", size = 15)
-                    if (vm.stoppable) {
-                        Label("Stop (B)", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 2.dp), 15, p.accent, FontWeight.SemiBold)
+    // a download is drawn like in every app, on a solid panel and without the line under the header. While it fades out it shows what it last was
+    val download = vm.download
+    val lastDownload = remember { arrayOfNulls<AppViewModel.Download>(1) }
+    if (download != null) lastDownload[0] = download
+    AnimatedVisibility(download != null && launching == null, enter = fadeIn(), exit = fadeOut()) {
+        lastDownload[0]?.let { dl ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Row(
+                    Modifier.padding(top = LocalTopInset.current + 6.dp).padding(horizontal = 16.dp).widthIn(max = 400.dp).fillMaxWidth()
+                        .fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    FireEmberDot(true, p.fire)
+                    FireDownloading(dl.progress, p.fire, false, Modifier.weight(1f), LocalAnim.current) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Label(dl.name, size = 15, weight = FontWeight.SemiBold)
+                            SubLabel(dl.sub, size = 13)
+                        }
                     }
                 }
             }
         }
     }
-    AnimatedVisibility(toast != null, enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.padding(bottom = 48.dp).lift(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(p.surface2).padding(horizontal = 18.dp, vertical = 10.dp)) {
-                Label(toast ?: "", size = 15, maxLines = 3)
+    AnimatedVisibility(busy != null && download == null && launching == null, enter = fadeIn(), exit = fadeOut()) {
+        // the loading line under the header, and what is going on (with Stop) on a solid pill
+        val m = busy?.let { Regex("(\\d+) of (\\d+)").find(it) }
+        val part = m?.let { (it.groupValues[1].toFloatOrNull() ?: 0f) / (it.groupValues[2].toFloatOrNull() ?: 1f).coerceAtLeast(1f) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            FireLoadingLine(p.fire, Modifier.padding(top = LocalTopInset.current + FireSpec.HEADER), progress = part, animate = LocalAnim.current)
+            Row(
+                Modifier.padding(top = LocalTopInset.current + 6.dp).height(44.dp).fireSolid(p.fire, RoundedCornerShape(50)).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Label(busy ?: "", size = 15)
+                if (vm.stoppable) {
+                    Label("Stop (B)", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), 15, p.accent, FontWeight.SemiBold)
+                }
             }
+        }
+    }
+    AnimatedVisibility(toast != null, enter = fadeIn(), exit = fadeOut()) {
+        // one line on the kit's pill, FireSpec.EDGE above the bar; a message too long for one line keeps all its words
+        val text = toast ?: ""
+        val room = LocalScreenSize.current.width - 56.dp
+        Box(Modifier.fillMaxSize().padding(bottom = FireSpec.BAR + FireSpec.EDGE), contentAlignment = Alignment.BottomCenter) {
+            if (text.length * 7.6f + 40f < room.value) FireMessage(text, p.fire, ok = null)
+            else Box(Modifier.padding(horizontal = 28.dp).fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp)) { Label(text, size = 15, maxLines = 4) }
         }
     }
 }
