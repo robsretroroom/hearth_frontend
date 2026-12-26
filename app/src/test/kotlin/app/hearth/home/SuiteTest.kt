@@ -488,6 +488,41 @@ class SuiteTest {
         assertNull(other.options); assertNull(other.intent.identifier)
     }
 
+    /** Skewer's .nutshell files are games. One that also has a .nup shows once, as the .nup. */
+    @Test fun nutshellAndNupShowOnce() {
+        val dir = File(tmp.root, "switch").apply { mkdirs() }
+        /** The start of a .nup: its header, then the list of packages (title ID and kind: 0 the game, 1 an update, 2 an add-on). */
+        fun nup(name: String, vararg packages: Pair<Long, Int>) {
+            val b = java.nio.ByteBuffer.allocate(0x80 + 0x30 + 0x40 * packages.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            "NUP".forEachIndexed { i, c -> b.put(i, c.code.toByte()) }
+            b.put(3, 1.toByte()); b.putShort(4, 0x80.toShort()); b.putInt(0x48, packages.size)
+            packages.forEachIndexed { i, (id, kind) -> b.putLong(0xB0 + 0x40 * i, id); b.put(0xB0 + 0x40 * i + 0x18, kind.toByte()) }
+            File(dir, name).writeBytes(b.array())
+        }
+        fun entry(name: String, id: String) = File(dir, "$name.nutshell").writeText("Peanuts Native app.hearth.skewer\n$id\n")
+        // told by what is in the .nup, whatever it is called
+        nup("my odyssey.nup", 0x0100000000010000L to 0, 0x0100000000010800L to 1, 0x0100000000011001L to 2)
+        entry("Super Mario Odyssey [0100000000010000]", "0100000000010000")
+        // only an update in the .nup, and an entry somebody renamed
+        nup("Zelda.nup", 0x0100F2C0115B6800L to 1); entry("My Zelda", "0100F2C0115B6000")
+        // not readable as a .nup: its name tells
+        File(dir, "Kirby [01004D300C5AE000][v0].nup").writeText("?"); entry("Kirby [01004D300C5AE000]", "01004D300C5AE000")
+        // no .nup of its own: it stays. Another game's .nup does not hide it
+        entry("Pokemon Legends Z-A [0100F43008C44000]", "0100F43008C44000")
+        // a collection: its first program is the file's, the other game keeps its own entry
+        nup("Collection.nup", 0x010090C022978000L to 0, 0x010090C022978003L to 0); entry("Second Game [010090C022978003]", "010090C022978003")
+        // nothing to go by: it stays
+        File(dir, "Other.nutshell").writeText("something else")
+        // a saved platform still has the old list of formats
+        val sys = SystemCfg(id = "switch", name = "Nintendo Switch", folder = dir.path, extensions = listOf("nsp", "nup"), emulatorId = "peanuts", catalogId = "switch")
+        val found = Scanner.scan(sys, true)
+        assertEquals(
+            listOf("Collection.nup", "Kirby [01004D300C5AE000][v0].nup", "my odyssey.nup", "Other.nutshell", "Pokemon Legends Z-A [0100F43008C44000].nutshell", "Second Game [010090C022978003].nutshell", "Zelda.nup"),
+            found.map { File(it.path).name },
+        )
+        assertTrue("the title has no bracket", found.any { it.title == "Pokemon Legends Z-A" })
+    }
+
     /** A download tells how far it is, and says nothing about it when the server names no size. */
     @Test fun downloadsTellHowFarTheyAre() {
         val body = ByteArray(300_000) { it.toByte() }

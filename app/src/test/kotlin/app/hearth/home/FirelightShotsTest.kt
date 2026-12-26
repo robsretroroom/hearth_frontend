@@ -794,6 +794,8 @@ abstract class FirelightShotsTest {
         vm.finished = listOf("Finding artwork" to "Finished at 16:40", "Scanning SNES" to "Finished at 16:31")
         vm.store.update { d -> d.copy(log = listOf(LogEntry(1, "EarthBound", "Cauldron", true, "", "", "Standard"), LogEntry(2, "Super Metroid", "RetroArch", false, "", "", "Standard"))) }
     })
+    /** A download on its card: with the focus all of it is dark on cream. */
+    @Test fun realQamActivityDownload() = menu("real_qam_activity_download", "activity", more = { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) })
     @Test fun activityRemoves() {
         var v: AppViewModel? = null
         real("real_qam_activity_removed", artLibrary()) { vm ->

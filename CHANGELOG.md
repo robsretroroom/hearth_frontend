@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-rc15
+**Firelight:** Skewer's games, and downloads in the quick menu. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Switch: Hearth finds the `.nutshell` files that Skewer writes for the games it has built. A game that also has a `.nup` shows only once.
+- The Activity tab of the quick menu shows a download with its percentage and bar.
+- Showcase without artwork no longer shows hints for Options and Favorite, because no game is on the screen.
+- Settings: beside a note the panel is empty. Before, it still described the line above.
+
 ## 0.3.0-rc14
 **Firelight:** one cream item, and downloads that show how far they are. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
