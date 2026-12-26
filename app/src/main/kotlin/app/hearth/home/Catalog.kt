@@ -24,7 +24,7 @@ object Catalog {
         SystemDef("gba", "Game Boy Advance", listOf("gba"), listOf("gba", "zip", "7z"), "retroarch", "1:1", "mgba_libretro_android.so"),
         SystemDef("nds", "Nintendo DS", listOf("nds"), listOf("nds", "zip", "7z"), "melonds", "1:1", "melonds_libretro_android.so"),
         SystemDef("n3ds", "Nintendo 3DS", listOf("n3ds", "3ds"), listOf("3ds", "cia", "cxi", "3dsx", "app"), "azahar", "1:1"),
-        SystemDef("switch", "Nintendo Switch", listOf("switch"), listOf("nsp", "xci", "nro", "nca", "nup"), "peanuts", "3:4"),
+        SystemDef("switch", "Nintendo Switch", listOf("switch"), listOf("nsp", "xci", "nro", "nca", "nup", "nutshell"), "peanuts", "3:4"),
         SystemDef("gc", "GameCube", listOf("gc", "gamecube"), listOf("iso", "gcm", "gcz", "rvz", "ciso", "wbfs"), "dolphin", "3:4"),
         SystemDef("wii", "Wii", listOf("wii"), listOf("iso", "wbfs", "rvz", "gcz", "wad", "ciso"), "dolphin", "3:4"),
         SystemDef("psx", "PlayStation", listOf("psx", "ps1"), disc, "retroarch", "1:1", "pcsx_rearmed_libretro_android.so"),

@@ -41,6 +41,14 @@ object Scanner {
             if ((ext == "bin" || ext == "img") && (f.parent.orEmpty() + "/" + f.nameWithoutExtension) in cueStems) exclude.add(f.path)
         }
 
+        // Skewer and Peanuts Native write a small .nutshell file for each game they have built. Where the game's own .nup is there too, the
+        // .nup stays: it is the older one, so its favorite, times played and artwork stay with it
+        val entries = files.filter { it.extension.equals("nutshell", true) }
+        if (entries.isNotEmpty()) {
+            val dumps = files.filter { it.extension.equals("nup", true) }.mapNotNull { nupTitle(it) }.toSet()
+            for (f in entries) if (entryTitle(f)?.let { it in dumps } == true) exclude.add(f.path)
+        }
+
         return files.filter { it.path !in exclude }.map {
             val stem = it.nameWithoutExtension
             GameEntry(
@@ -50,6 +58,33 @@ object Scanner {
             )
         }.sortedBy { it.title.lowercase() }
     }
+
+    private val titleId = Regex("\\[([0-9A-Fa-f]{16})]")
+
+    /** The title ID in a file's name, the last bracket of 16 hex digits. */
+    private fun titleInName(f: File): Long? = titleId.findAll(f.nameWithoutExtension).lastOrNull()?.groupValues?.get(1)?.toULongOrNull(16)?.toLong()
+
+    /** The title ID of a .nutshell file: in its name, or in its second line when the file was renamed. */
+    private fun entryTitle(f: File): Long? = titleInName(f) ?: runCatching {
+        if (f.length() > 512) return@runCatching null
+        val lines = f.readLines()
+        if (lines.size < 2 || !lines[0].startsWith("Peanuts Native ")) null else lines[1].trim().takeIf { it.length == 16 }?.toULongOrNull(16)?.toLong()
+    }.getOrNull()
+
+    /**
+     * The title ID of a .nup, from the list of packages at its start; from its name when the file can't be read. An update's ID is the
+     * game's plus 0x800. A collection holds several games: the first one is the file's own, the others keep their .nutshell files.
+     */
+    private fun nupTitle(f: File): Long? = (runCatching {
+        java.io.RandomAccessFile(f, "r").use { r ->
+            fun read(at: Long, n: Int) = java.nio.ByteBuffer.wrap(ByteArray(n).also { r.seek(at); r.readFully(it) }).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val top = read(0, 0x80)
+            if (top.get(0) != 'N'.code.toByte() || top.get(1) != 'U'.code.toByte() || top.get(2) != 'P'.code.toByte()) return@use null
+            val count = top.getInt(0x48).coerceIn(0, 4096)
+            val list = read((top.getShort(4).toInt() and 0xFFFF).toLong() + 0x30, count * 0x40)
+            (0 until count).filter { list.get(it * 0x40 + 0x18).toInt() in 0..1 }.map { list.getLong(it * 0x40) }.minOrNull()
+        }
+    }.getOrNull() ?: titleInName(f))?.let { it and 0x800L.inv() }
 
     /** A plain-text account of what the scan sees, for when games do not show up. */
     fun report(sys: SystemCfg): String {
