@@ -263,7 +263,7 @@ fun FocusBox(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(FireSpec.ROW_RADIUS),
     selected: Boolean = false,
-    /** Glass for the palette's surface or button colour; the accent stays when focused; anything else is the fill at rest. */
+    /** Glass for the palette's surface or button colour; anything else is the fill at rest, which gives way to the cream of focus. Only the red one stays. */
     background: Color? = null,
     onFocus: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -280,9 +280,9 @@ fun FocusBox(
     val p = LocalPal.current
     var focused by remember { mutableStateOf(false) }
     val own = remember { androidx.compose.ui.focus.FocusRequester() }
-    // an accent-filled item (and the red one) keeps its fill when focused, so its text stays readable; the cream ring shows the focus
+    // only the red button that switches the device off keeps its fill when focused; the cream ring shows the focus
     val red = background != null && background == p.fire.danger
-    val keep = if (red) (if (focused) p.fire.dangerFocus else p.fire.danger) else if (background != null && background == p.accent) background else null
+    val keep = if (red) (if (focused) p.fire.dangerFocus else p.fire.danger) else null
     val share = fireFocusShare(focused && !plain && keep == null, LocalAnim.current)
     val surface = if (background != null && (background == p.surface || background == p.btn)) (if (LocalOnSolid.current) FireSurface.Quiet else FireSurface.Glass) else if (background == p.solid) FireSurface.Solid else FireSurface.None
     val rest = when {
@@ -317,7 +317,7 @@ fun FocusBox(
     }
 }
 
-/** Page is the main action of a page (Play, Next): cream. Primary is the main action of a dialog: the accent. */
+/** Page is the main action of a page (Play, Next), Primary that of a dialog: both in the accent. Focused, all but Red turn cream. */
 enum class BtnKind {
     Normal, Page, Primary, Danger,
     /** The main action of the dialog that switches the device off, and nothing else: red. */
@@ -326,7 +326,7 @@ enum class BtnKind {
 
 /**
  * The one button of the app. Always a full pill: with only an icon it has equal width and height, so it is a circle.
- * Secondary buttons are glass; primary and danger use the accent.
+ * Secondary buttons are glass; page, primary and danger use the accent. The one with the focus is cream, and only that one.
  */
 @Composable
 fun HButton(
@@ -350,23 +350,20 @@ fun HButton(
 ) {
     val p = LocalPal.current
     val fill = when (kind) {
-        BtnKind.Primary, BtnKind.Danger -> p.accent
-        BtnKind.Page -> p.fire.focusFill
+        BtnKind.Page, BtnKind.Primary, BtnKind.Danger -> p.accent
         BtnKind.Red -> p.fire.danger
         else -> if (selected) p.fire.text.copy(alpha = 0.14f) else p.btn
-    }
-    val fg = when (kind) {
-        BtnKind.Primary, BtnKind.Danger -> p.onAccent
-        BtnKind.Page -> p.fire.onFocus
-        BtnKind.Red -> p.fire.onDanger
-        else -> p.text
     }
     val iconOnly = label == null && !stacked
     val sizeMod = if (iconOnly) Modifier.size(size) else Modifier.heightIn(min = size)
     FocusBox(
         if (enabled) onClick else ({}), modifier.then(sizeMod).then(if (enabled) Modifier else Modifier.alpha(0.4f)), RoundedCornerShape(50), background = fill, onFocus = onFocus, onLongClick = onLongClick,
     ) {
-        val fg = if (kind == BtnKind.Normal) LocalPal.current.text else fg
+        val fg = when (kind) {
+            BtnKind.Page, BtnKind.Primary, BtnKind.Danger -> fireInk(LocalItemFocused.current, p.fire.onFocus, p.onAccent, LocalAnim.current)
+            BtnKind.Red -> p.fire.onDanger
+            else -> LocalPal.current.text
+        }
         if (stacked) {
             Column(Modifier.align(Alignment.Center).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (icon != null) SvgIcon(icon, color = fg)
@@ -391,7 +388,7 @@ private val backWords = setOf("Cancel", "Close", "Back", "Not now", "Later")
 @Composable
 fun CButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    primary: Boolean = false, danger: Boolean = false, /** The main action of a page: cream. */ page: Boolean = false,
+    primary: Boolean = false, danger: Boolean = false, /** The main action of a page. */ page: Boolean = false,
 ) = HButton(if (text in backWords) { { app.hearth.home.Sounds.play(FireSound.Back); onClick() } } else onClick, modifier, label = text, size = 44.dp, kind = if (page) BtnKind.Page else if (primary) BtnKind.Primary else if (danger) BtnKind.Danger else BtnKind.Normal)
 
 /** Told which setting has the focus, so the settings page can say more about it. Null everywhere else. */

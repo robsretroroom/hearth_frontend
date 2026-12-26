@@ -59,8 +59,8 @@ val LocalOnSolid = staticCompositionLocalOf { false }
  * Firelight's drawing of one focusable item, in place of the app's own background, border, shadow and ring: the focus
  * glow ([FireFocusKind.Grow] for tiles and cards, [FireFocusKind.Dense] for rows, keys, tabs and buttons), the cream
  * fill when [focused], and glass, solid or nothing otherwise. It draws only; it never takes or moves focus.
- * [rest] is another fill while not focused (a quiet active tab). [keep] is a fill that stays when focused (the accent of a
- * main action); its ring is cream then, so the focus shows.
+ * [rest] is another fill while not focused (a quiet active tab, the accent of a main action). [keep] is a fill that stays
+ * when focused, only for the red button that switches the device off; its ring is cream then, so the focus shows.
  */
 @Composable
 fun Modifier.fireItem(
