@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
 import java.io.File
 import java.text.DateFormat
@@ -195,10 +196,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Reordering was opened with the button under the platforms: the focus goes back there afterwards. */
     var reorderFromButton = false
     /** The Quick Access Menu is open, and which tab: quick, game, apps, activity or shortcuts. */
-    /** True while a controller is in use: a gamepad is connected, or a gamepad key was pressed. It decides the hints and wording, not the layout. */
-    var controller by mutableStateOf(false)
-    /** The name of the device that switched the controller on, shown in Settings, About to trace a wrong detection. */
-    var controllerDevice by mutableStateOf<String?>(null)
     private var qamWanted by mutableStateOf(false)
     /** Whether the menu should be open. It slides there: [qamUp] until it is all gone, [qamFull] once it stands. */
     var qam: Boolean

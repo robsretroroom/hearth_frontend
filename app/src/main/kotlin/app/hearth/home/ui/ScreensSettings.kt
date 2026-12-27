@@ -12,24 +12,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.focusGroup
 import app.hearth.home.ui.firelight.hearth.LocalItemFocused
 import app.hearth.home.ui.firelight.fireGlass
+import app.hearth.home.ui.firelight.FireController
 import app.hearth.home.ui.firelight.FireTabs
 import app.hearth.home.ui.firelight.FireUpdateRow
 import app.hearth.home.ui.firelight.fireSettingsTabIndex
 import app.hearth.home.ui.firelight.fireSettingsTabs
 import androidx.compose.ui.platform.LocalDensity
-import app.hearth.home.ui.firelight.fireSideFade
 import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireIcons
-import app.hearth.home.ui.firelight.FireHintKey
 import app.hearth.home.ui.firelight.FireCardSpec
 import app.hearth.home.ui.firelight.FireCard
 import app.hearth.home.ui.firelight.FireAboutPanel
@@ -80,6 +77,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import app.hearth.home.InputBus
 import app.hearth.home.Pad
 import app.hearth.home.Screen
 import kotlin.math.roundToInt
@@ -195,27 +193,18 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
         },
     ) {
         Column(Modifier.fillMaxSize()) {
-            // the pages as tabs: L1 and R1 switch them, a finger taps them. The D-pad stays in the rows
-            val scroll = rememberScrollState()
-            LaunchedEffect(page, scroll.maxValue) { if (scroll.maxValue in 1 until Int.MAX_VALUE) scroll.animateScrollTo(scroll.maxValue * page / settingsCards.lastIndex) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = sidePad()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (LocalController.current) FireHintKey("L1", p.fire, dim = true, size = FireSpec.HINT_KEY_COMPACT)
-                // an end where more tabs lie fades out, as the platform tabs do
-                val soft = with(LocalDensity.current) { 12.dp.toPx() }
-                Box(
-                    Modifier.weight(1f, fill = false)
-                        .fireSideFade({ (scroll.value / soft).coerceIn(0f, 1f) }, { ((scroll.maxValue - scroll.value) / soft).coerceIn(0f, 1f) })
-                        .clip(RoundedCornerShape(50)).horizontalScroll(scroll),
-                ) {
-                    val tabs = fireSettingsTabs(settingsCards.take(SettingsPages.OWN), settingsCards.drop(SettingsPages.OWN))
-                    FireTabs(tabs, fireSettingsTabIndex(page, SettingsPages.OWN), p.fire, focused = false, keys = false, animate = LocalAnim.current, tabModifier = { tab ->
-                        // the line counts as a tab
-                        val i = if (tab < SettingsPages.OWN) tab else tab - 1
-                        Modifier.pointerInput(i) { detectTapGestures { if (i != vm.settingsPage) Sounds.play(FireSound.Tab); vm.parkFocus(); vm.settingsPage = i } }
-                    })
-                }
-                if (LocalController.current) FireHintKey("R1", p.fire, dim = true, size = FireSpec.HINT_KEY_COMPACT)
-            }
+            // the pages as tabs: L1 and R1 switch them, a finger taps them or the keys. The D-pad stays in the rows. The kit keeps the row's place
+            val tabs = remember { fireSettingsTabs(settingsCards.take(SettingsPages.OWN), settingsCards.drop(SettingsPages.OWN)) }
+            fun key(pad: Pad) { Sounds.hintTapped(); InputBus.events.tryEmit(pad) }
+            FireTabs(
+                tabs, fireSettingsTabIndex(page, SettingsPages.OWN), p.fire, Modifier.fillMaxWidth().padding(horizontal = sidePad()), focused = false,
+                keys = LocalShowsHints.current, animate = LocalAnim.current, onL1 = { key(Pad.L1) }, onR1 = { key(Pad.R1) }, scrolls = true,
+                tabModifier = { tab ->
+                    // the line counts as a tab
+                    val i = if (tab < SettingsPages.OWN) tab else tab - 1
+                    Modifier.pointerInput(i) { detectTapGestures { if (i != vm.settingsPage) Sounds.play(FireSound.Tab); vm.parkFocus(); vm.settingsPage = i } }
+                },
+            )
             Row(Modifier.weight(1f).fillMaxWidth().padding(start = sidePad(), end = sidePad(), top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 val shape = RoundedCornerShape(FireSpec.TILE_RADIUS)
                 Box(
@@ -608,8 +597,8 @@ private fun ControlsPage(vm: AppViewModel) {
         item { SectionTitle("Buttons") }
         item {
             DropRow(
-                vm, "Controller", "Auto shows the button hints and says Press A when a controller is found. Switch it on or off if Hearth guesses wrong. It changes hints and wording, not the layout",
-                listOf("Auto", "On", "Off"), s.controllerMode.coerceIn(0, 2),
+                vm, "Controller", "Shows button hints or touch buttons", listOf("Auto", "On", "Off"), s.controllerMode.coerceIn(0, 2),
+                more = "Shows button hints or touch buttons on a narrow screen. On a wide screen the hints always stay.",
             ) { i -> vm.set { x -> x.copy(controllerMode = i) } }
         }
         item {
@@ -621,7 +610,7 @@ private fun ControlsPage(vm: AppViewModel) {
         }
         item { SettingRow("Learn the confirm button", "Press the button that should confirm and Hearth sets the layout", "Start") { vm.askConfirmButton() } }
         if (BuildConfig.QAM) item { ToggleRow("Quick Access Menu", "Opens with Select or with the round button at the top right. Works inside Hearth", s.qam) { v -> vm.set { x -> x.copy(qam = v) } } }
-        if (BuildConfig.QAM && s.qam) item { SettingRow("Replay the menu tour", "Five cards about the Quick Access Menu") { vm.startQamTour() } }
+        if (BuildConfig.QAM && s.qam) item { SettingRow("Show the menu tour", "Five cards about the Quick Access Menu") { vm.startQamTour() } }
         item {
             SettingRow("Button help", "What every button does") {
                 vm.dialog = Dlg.Info(
@@ -668,11 +657,11 @@ private fun SystemPage(vm: AppViewModel) {
         item { Note("Screen scaling is experimental. If something looks wrong on your device, check \"Simulate screen\" and report the screen size shown below.") }
         item {
             val sz = LocalScreenSize.current
-            val dev = vm.controllerDevice
+            val dev = FireController.device
             val ctl = when (s.controllerMode) {
                 1 -> "controller set to On"
                 2 -> "controller set to Off"
-                else -> if (vm.controller) "controller in use" + (if (dev != null) " ($dev)" else "") else "controller not detected"
+                else -> if (FireController.inUse) "controller in use" + (if (dev != null) " ($dev)" else "") else "controller not detected"
             }
             val screenInfo = sz.width.value.roundToInt().toString() + " x " + sz.height.value.roundToInt() + " units, " + (if (LocalCompact.current) "compact" else "wide") +
                 " layout" + (if (upright()) ", upright" else "") + " · " + ctl + " · spec " + ScaleSpec.VERSION

@@ -504,7 +504,6 @@ abstract class FirelightShotsTest {
         context.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra("level", 82).putExtra("scale", 100))
         val clock = java.util.Calendar.getInstance().apply { set(2026, 0, 15, 16, 48, 0) }.timeInMillis
         val vm = AppViewModel(context)
-        vm.controller = true
         rule.setContent {
             val input = androidx.compose.ui.platform.LocalInputModeManager.current
             androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }

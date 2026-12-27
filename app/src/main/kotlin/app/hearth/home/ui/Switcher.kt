@@ -99,7 +99,7 @@ fun SwitcherScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (compact) 16.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 if (some) HButton({ vm.confirmCloseAll() }, Modifier.onFocusChanged { onCloseAll = it.hasFocus }, label = "Close all", size = 42.dp, onFocus = { kind = 2 })
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { if (!compact || LocalController.current) HintItems(hints) }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { if (LocalShowsHints.current) HintItems(hints) }
             }
         },
     ) {

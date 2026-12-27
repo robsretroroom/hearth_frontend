@@ -207,7 +207,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val showKeys = !compact || LocalController.current
+        val showKeys = LocalShowsHints.current
         if (showKeys) { HintKey("L1", false, dim = true); Spacer(Modifier.width(2.dp)) }
         // the kit's tab row as a list of its own, so any number of platforms scrolls; the active tab is quiet unless it has focus
         // held sideways it never grows past five entries; what does not fit fades out at the end it continues

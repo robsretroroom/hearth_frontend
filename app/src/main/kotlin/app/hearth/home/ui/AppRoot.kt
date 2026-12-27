@@ -16,6 +16,9 @@ import app.hearth.home.ui.firelight.FireDownloading
 import app.hearth.home.ui.firelight.FireEmberDot
 import app.hearth.home.ui.firelight.FireBackdrop
 import app.hearth.home.ui.firelight.FireApp
+import app.hearth.home.ui.firelight.FireControllerMode
+import app.hearth.home.ui.firelight.fireControllerInUse
+import app.hearth.home.ui.firelight.fireShowsHints
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -166,7 +169,7 @@ fun AppRoot(vm: AppViewModel) {
             val scaled = Density(pxPerUnit, 1f)
             val compact = unitsW < ScaleSpec.COMPACT_BELOW
             val upright = unitsH > unitsW * ScaleSpec.UPRIGHT_RATIO
-            val controller = when (d.settings.controllerMode) { 1 -> true; 2 -> false; else -> vm.controller }
+            val controller = fireControllerInUse(FireControllerMode.entries[d.settings.controllerMode.coerceIn(0, 2)])
             // Every scrolling list leaves a little air around the focused item, so its ring is never cut off by an edge or a bar.
             val margin = 12f * pxPerUnit
             val airSpec = androidx.compose.runtime.remember(margin) {
@@ -188,7 +191,7 @@ fun AppRoot(vm: AppViewModel) {
                 LocalHeaderShut provides androidx.compose.runtime.remember(vm) { { vm.headerShut } },
                 LocalDarkenIcons provides d.settings.darkenIcons,
                 LocalTourMark provides androidx.compose.runtime.remember(vm) { { key: String -> Modifier.tourTarget(vm, key) } },
-                LocalController provides controller,
+                LocalController provides controller, LocalShowsHints provides fireShowsHints(unitsW.dp, controller),
                 androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides airSpec,
             ) {
                 // Clear of the camera. Held upright everything starts below the strip beside it; held sideways the header, the content and the

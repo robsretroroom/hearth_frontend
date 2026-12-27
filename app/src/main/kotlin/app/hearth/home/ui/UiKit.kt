@@ -193,6 +193,8 @@ val LocalDarkenIcons = staticCompositionLocalOf { true }
 val LocalTourMark = staticCompositionLocalOf<(String) -> Modifier> { { Modifier } }
 /** True when a controller is in use (a gamepad is connected, or a gamepad key was pressed). Decides hints and wording, not the layout. */
 val LocalController = staticCompositionLocalOf { false }
+/** Whether the button hints show, and the L1 and R1 keys beside tabs: always on a wide screen, on a narrow one only with a controller (the kit's fireShowsHints). */
+val LocalShowsHints = staticCompositionLocalOf { true }
 /** The window size in layout units. */
 val LocalScreenSize = staticCompositionLocalOf { androidx.compose.ui.unit.DpSize(640.dp, 467.dp) }
 /** A list height in a dialog: the wanted one, but never more than fits above and below the title and buttons. */
@@ -417,12 +419,14 @@ fun SettingRow(
     lit: Boolean = false,
     /** Nothing to change here now: see [FocusBox]. */
     readOnly: Boolean = false,
+    /** What the panel beside the page says, when that is more than [sub]. */
+    more: String? = null,
     onClick: () -> Unit,
 ) {
     val about = LocalAbout.current
     val ember = when (value) { "✓", "Selected", "☑" -> true; "☐" -> false; else -> null }
     val shown = if (ember == null) value?.takeIf { it.isNotBlank() } else null
-    FocusBox(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, sub); onFocus?.invoke() }, readOnly = readOnly, contentAlignment = Alignment.CenterStart) {
+    FocusBox(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub); onFocus?.invoke() }, readOnly = readOnly, contentAlignment = Alignment.CenterStart) {
         val f = LocalPal.current.fire
         val on = LocalItemFocused.current
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -472,9 +476,9 @@ fun ChoiceRow(title: String, sub: String? = null, options: List<String>, index: 
 @Composable
 fun DropRow(
     vm: app.hearth.home.AppViewModel, title: String, sub: String? = null, options: List<String>, index: Int,
-    modifier: Modifier = Modifier, onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier, /** See [SettingRow]. */ more: String? = null, onChange: (Int) -> Unit,
 ) {
-    SettingRow(title, sub, options.getOrElse(index) { "" }, modifier) {
+    SettingRow(title, sub, options.getOrElse(index) { "" }, modifier, more = more) {
         vm.dialog = app.hearth.home.Dlg.Pick(title, options, index, null, onPick = onChange)
     }
 }
@@ -555,7 +559,7 @@ internal fun Modifier.fingerOnly(act: (() -> Unit)?): Modifier = if (act == null
 @Composable
 fun HintBar(hints: List<Pair<String, String>>, inert: Set<String> = emptySet()) {
     val compact = LocalCompact.current
-    if (compact && !LocalController.current) return  // a phone held upright is used by touch: the hint keys would only take space
+    if (!LocalShowsHints.current) return  // a phone held upright is used by touch: the hint keys would only take space
     val side = if (compact) 16.dp else 28.dp
     Row(Modifier.fillMaxWidth().height(FireSpec.BAR).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
         HintItems(hints, inert)
