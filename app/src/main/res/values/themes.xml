@@ -5,7 +5,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowSplashScreenBackground">@color/bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_start_dark</item>
     </style>
 
     <!-- Android's start screen for the other themes. Hearth picks one for its next start (startTheme in AppRoot.kt); Dark is Theme.Hearth itself. -->
