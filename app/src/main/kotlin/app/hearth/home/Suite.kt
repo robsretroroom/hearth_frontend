@@ -7,7 +7,7 @@ import java.security.MessageDigest
 
 /**
  * The one Hearth folder of the suite, as Hearth uses it: real paths. The names and suite.json are in [HearthFolder], the rules in
- * docs/FIRELIGHT.md. Nothing here deletes a folder or touches another app's files. Everything works on files, so call it off the main thread.
+ * FIRELIGHT.md. Nothing here deletes a folder or touches another app's files. Everything works on files, so call it off the main thread.
  */
 object Suite {
     class Storage(val volume: String, val label: String, val root: File)

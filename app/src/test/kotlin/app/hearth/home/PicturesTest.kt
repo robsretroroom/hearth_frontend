@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 
-/** Pictures are never lost (docs/FIRELIGHT.md): stopped while writing, broken files, lost entries, no internet, two searches at once, removed ones. */
+/** Pictures are never lost (FIRELIGHT.md): stopped while writing, broken files, lost entries, no internet, two searches at once, removed ones. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class PicturesTest {

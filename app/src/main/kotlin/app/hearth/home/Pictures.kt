@@ -7,7 +7,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The picture files of the games. The rules are in docs/FIRELIGHT.md, "Pictures are never lost". */
+/** The picture files of the games. The rules are in FIRELIGHT.md, "Pictures are never lost". */
 object Pictures {
     val KINDS = listOf("cover", "hero", "logo", "wide")
     /** The name says game, kind and time. The game is a code of its path, so it never changes and never belongs to another one. */

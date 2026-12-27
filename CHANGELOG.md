@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc17
+**Firelight:** updates in one row, and safer taps. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Updates: one row and a window with what is new.
+- By touch, the first tap only selects a game.
+- A new app icon in Hearth's own orange.
+- Updates: Hearth looks for a new version at most once a day, also when it runs for days, and tells you once for each version. "What changed" shows the text of a version. The download is shown in its row.
+- Two taps: in the grid and the list, also in Favorites, Recent and hidden games. The second tap starts the game. A on a controller still starts it at once, and holding still opens the menu. Showcase, card view, Search and Apps stay at one tap.
+- New in Settings, System: "Run the setup again". Games, artwork, keys and settings stay.
+- The setup has a Back button.
+- Settings: the row of tabs moves on from where it was, and L1 and R1 beside it can be tapped.
+- The tour says what a tap does in the view you use, and by touch every card has "Skip tour".
+
+For developers: the Firelight kit has its own repository. GitHub's ZIP of the source does not contain it. This version uses https://github.com/robsretroroom/firelight_kit/tree/1d50e37
+
 ## 0.3.0-rc16
 **Firelight:** the new accent Flare, and Skewer's games start in Skewer. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

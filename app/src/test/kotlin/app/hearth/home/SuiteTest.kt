@@ -538,6 +538,47 @@ class SuiteTest {
         assertEquals(listOf("skewer", "peanuts", "peanuts", "peanuts", "peanuts"), listOf(skewer, peanuts, unknown, plain, picked).map { vm.emulatorFor(it)?.id })
     }
 
+    /** By itself Hearth looks for a new version at most once a day. */
+    @Test fun updateOnceADay() {
+        val h = 3600_000L
+        assertTrue("never looked", Updater.due(0, 1000 * h)); assertFalse(Updater.due(1000 * h, 1023 * h)); assertTrue(Updater.due(1000 * h, 1024 * h))
+        assertTrue("the clock was set back", Updater.due(1000 * h, 900 * h))
+    }
+
+    /** The update dialog shows the first three points of the newest version, one line each, and the warning before them. */
+    @Test fun changelogFitsTheDialog() {
+        val log = File("../CHANGELOG.md").readText()
+        val text = log.split(Regex("(?m)^## "))[1]
+        val notes = app.hearth.home.ui.firelight.fireUpdateNotes(text.substringAfter('\n'))
+        assertEquals(3, notes.lines.size)
+        notes.lines.forEach { assertTrue("too long for one line: $it", it.length <= 54) }
+        assertTrue(notes.warning.orEmpty().startsWith("Make a backup first"))
+        val (name, read) = Updater.changes(log, "0.3.0-rc15")!!
+        assertEquals("0.3.0-rc15", name); assertTrue(read.contains("\u2022 Switch: Hearth finds the .nutshell files")); assertFalse(read.contains("**"))
+        assertEquals("the newest when a version has no part", text.lineSequence().first().trim(), Updater.changes(log, "0.0.1")!!.first)
+        assertEquals("One\n\u2022 two", Updater.readable("**One**\n- `two`\n\n---\nfiles"))
+    }
+
+    @Test fun tourSaysWhatATapDoes() {
+        val select = "Tap a game to select it, tap it again to play"; val play = "Tap a game to play it"; val open = "Tap a game to open it"
+        fun says(s: Settings, upright: Boolean = false) = app.hearth.home.ui.tapSays(s, upright)
+        assertEquals(select, says(Settings())); assertEquals(select, says(Settings(gameGrid = true))); assertEquals(play, says(Settings(gameCards = true)))
+        assertEquals(open, says(Settings(gameStyle = 1, gamePageFirst = true))); assertEquals(play, says(Settings(gameStyle = 1, gamePageFirst = false)))
+        assertEquals(play, says(Settings(gameStyle = 1, gamePageFirst = true), upright = true))
+    }
+
+    /** The setup opened again from Settings: nothing changes by opening it, and B on its first step goes back. */
+    @Test fun setupAgain() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms)); val before = vm.data.value
+        vm.open(Screen.Settings); vm.runSetupAgain()
+        assertEquals(Screen.FirstRun, vm.current); vm.firstRunStep = 1
+        vm.back(); assertEquals(Screen.FirstRun, vm.current); assertEquals(0, vm.firstRunStep)
+        vm.back(); assertEquals(Screen.Settings, vm.current)
+        assertEquals(before.games, vm.data.value.games); assertEquals(before.meta, vm.data.value.meta); assertEquals(before.settings, vm.data.value.settings)
+        assertTrue(vm.data.value.settings.firstRunDone)
+    }
+
     /** Back at once from Cauldron says nothing; from another emulator it says what to do, also when Cauldron was used in between. */
     @Test fun backSoonFromCauldronIsQuiet() {
         val vm = hearth(AppData()); fun emu(id: String) = vm.allEmulators().first { it.id == id }

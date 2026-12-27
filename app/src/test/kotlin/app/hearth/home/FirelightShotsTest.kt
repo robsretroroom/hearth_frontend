@@ -1250,6 +1250,43 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTourQam() = real("real_phone_tour_qam", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realTourQamCamera() = real("real_tour_qam_camera", artLibrary(), camera = 0 to 50) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
 
+    // ---- Hearth's own update
+    private val newer = UpdateInfo("0.3.1", null, null, "", prerelease = false, newer = true,
+        notes = "This is a test version. **Make a backup first** (Settings, Backup).\n\n- Skewer's games start in Skewer.\n- A new accent colour.\n- Quieter menus.\n- One more")
+    @Test fun realSetUpdate() = real("real_set_update", library()) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM) }
+    @Test fun realSetUpdateDownload() = real("real_set_update_download", library()) { vm ->
+        vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.download = AppViewModel.Download("Version 0.3.1 is available", "Downloading from GitHub", 0.52f, own = true)
+    }
+    @Test fun realUpdateDialog() = real("real_update_dialog", library(), then = { vm, settle ->
+        press(enter); settle(600)
+        org.junit.Assert.assertEquals(Dlg.Update, vm.dialog)
+    }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneUpdateDialog() = real("real_phone_update_dialog", library { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
+
+    // ---- by touch: the first tap selects, the second starts
+    private fun twoTaps(name: String, x: Float, y: Float, change: (Settings) -> Settings) = real(name, artLibrary { change(it).copy(controllerMode = 2) }, then = { vm, settle ->
+        val log = vm.data.value.log.size
+        fun tap() { rule.onRoot().performTouchInput { click(Offset(width * x, height * y)) }; settle(700) }
+        rule.runOnUiThread { vm.byTouch = true }; settle(200)
+        tap(); org.junit.Assert.assertTrue("the first tap starts nothing", vm.launching == null && vm.dialog == null && vm.data.value.log.size == log)
+        rule.runOnUiThread { vm.toast = null }
+    }, after = { vm ->
+        // the same game once more, after the picture's waits
+        org.junit.Assert.assertTrue(vm.current is Screen.Games)
+    }) { vm -> snes(vm) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneGridTapped() = twoTaps("real_phone_grid_tapped", 0.75f, 0.35f) { it.copy(gameGrid = true) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneListTapped() = twoTaps("real_phone_list_tapped", 0.5f, 0.35f) { it }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun secondTapStarts() = real("real_phone_list_started", artLibrary { it.copy(controllerMode = 2) }, then = { vm, settle ->
+        val log = vm.data.value.log.size
+        rule.runOnUiThread { vm.byTouch = true }; settle(200)
+        repeat(2) { rule.onRoot().performTouchInput { click(Offset(width * 0.5f, height * 0.35f)) }; settle(700) }
+        for (i in 1..40) { if (vm.dialog != null || vm.data.value.log.size > log) break; Thread.sleep(25); settle(100) }
+        org.junit.Assert.assertTrue("the second tap starts it", vm.dialog != null || vm.data.value.log.size > log)
+        rule.runOnUiThread { vm.dialog = null; vm.toast = null }; settle(500)
+    }) { vm -> snes(vm) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTourGame() = real("real_phone_tour_game", artLibrary { it.copy(controllerMode = 2) }) { vm -> vm.startTour(); vm.tourGo(3) }
+    @Test fun realSetupAgain() = real("real_setup_again", library()) { vm -> vm.openSettingsPage(SettingsPages.SYSTEM); vm.runSetupAgain() }
+
     // ---- the accent Flare, with grey surfaces
     private fun flare(draw: ((Settings) -> Settings) -> Unit) = draw { it.copy(accent = app.hearth.home.ui.accentNames.indexOf("Flare")) }
     private fun flareHome(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) }

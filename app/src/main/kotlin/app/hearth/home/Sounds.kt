@@ -8,7 +8,7 @@ import app.hearth.home.ui.firelight.FireSounds
 import java.io.File
 
 /**
- * When Hearth plays which of the Firelight sounds; the kit's FireSounds makes and plays them (docs/FIRELIGHT.md, "Sounds"). One press gives one
+ * When Hearth plays which of the Firelight sounds; the kit's FireSounds makes and plays them (FIRELIGHT.md, "Sounds"). One press gives one
  * sound: while it is dealt with ([tap]) everything asked for is collected, and only what says most is played. A menu entry that starts a game sounds like
  * a start, not like a menu closing. The focus that jumps along when a dialog, a menu or another page appears stays silent.
  */
