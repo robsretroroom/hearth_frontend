@@ -1,6 +1,9 @@
 package app.hearth.home
 
 import app.hearth.home.ui.firelight.FireSound
+import app.hearth.home.ui.firelight.FireDownload
+import app.hearth.home.ui.firelight.FireUpdate
+import app.hearth.home.ui.firelight.FireUpdateAnswer
 import app.hearth.home.ui.firelight.HearthFolder
 import app.hearth.home.ui.firelight.FireQuickSlide
 import android.app.Application
@@ -80,6 +83,8 @@ sealed class Dlg {
     data class Info(val title: String, val body: String, /** Says that something did not work. */ val bad: Boolean = false) : Dlg()
     /** The copyright, the third-party notices and the full licence text. */
     object Licences : Dlg()
+    /** A new version of Hearth: what changed, Later and Update. */
+    object Update : Dlg()
     /** An emulator in Settings: what it is, where it comes from, and the launch command on request. */
     data class EmuDetail(val emulatorId: String) : Dlg()
     object AddPcGame : Dlg()
@@ -141,7 +146,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (v == null && old != null) noteFinished(old)
         }
     /** An app that is being downloaded: Hearth's own update or an emulator. [progress] is 0 to 1, or null while its size is not known. */
-    data class Download(val name: String, val sub: String, val progress: Float? = null)
+    data class Download(val name: String, val sub: String, val progress: Float? = null, /** Hearth's own update: the row in Settings, System shows it. */ val own: Boolean = false)
     /** Set together with [busy], and drawn in place of its line. */
     var download by mutableStateOf<Download?>(null)
     /** The last few finished jobs: title and the time they ended. */
@@ -172,7 +177,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun moving() = data.value.settings.animations && !androidStill
     /** The last thing used was a finger, not a button of the controller. Not a state: read when something opens. */
     var byTouch = false
+    /** The newer version, null without one. */
     var update by mutableStateOf<UpdateInfo?>(null)
+    /** What the last look on GitHub said. */
+    var updateAnswer by mutableStateOf<FireUpdateAnswer?>(null)
+    /** Not part of the settings, so a backup never brings an old answer back. */
+    private val updateNotes get() = ctx.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+    private var updateJob: kotlinx.coroutines.Job? = null
+    private var updateAsked = false
     var apps by mutableStateOf<List<AppInfo>>(emptyList())
     var settingsPage by mutableStateOf(0)
     /** Settings shows its cards first, then one page. True while a page is open. */
@@ -313,6 +325,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) { ThemeShare.follow(ctx, data) }
         viewModelScope.launch(Dispatchers.IO) { Updater.cleanUp(ctx) }
+        update = knownUpdate()
         if (!s.firstRunDone) stack = listOf(Screen.FirstRun) else stack = homeStack()
         viewModelScope.launch {
             delay(if (moving()) 900 else 0)
@@ -338,9 +351,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (hasStorageAccess() && (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank())) scanAll(silent = true)
             // an artwork search that was cut off by closing the app carries on; without one, only the pictures that are gone are fetched
             withContext(Dispatchers.Main) { data.value.settings.let { if (it.autoCover && it.firstRunDone) { if (it.artPending) startMissingArt(null) else if (lost.isNotEmpty()) startMissingArt(null, lost) } } }
-            if (s.autoUpdate) {
-                runCatching { Updater.check(data.value.settings) }.getOrNull()?.let { if (it.newer) update = it }
-            }
         }
     }
 
@@ -2075,20 +2085,82 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The version found earlier, so the row and the badge are there again after a new start without asking GitHub. */
+    private fun knownUpdate(): UpdateInfo? = updateNotes.getString("found", null)
+        ?.let { runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(UpdateInfo.serializer(), it) }.getOrNull() }
+        ?.takeIf { !BuildConfig.FIRELIGHT && Updater.isNewer(it.version, BuildConfig.VERSION_NAME) && (!it.prerelease || data.value.settings.prerelease) }
+
+    /** At the start and whenever Hearth comes back to the front: looks for a new version, at most once a day. No answer does not count. */
+    fun checkUpdateIfDue() {
+        val s = data.value.settings
+        if (s.autoUpdate && s.firstRunDone && Updater.due(updateNotes.getLong("last", 0), System.currentTimeMillis())) checkUpdate(false)
+    }
+
+    /** Looks on GitHub. The row in Settings, System says what came of it. */
     fun checkUpdate(manual: Boolean = true) {
-        viewModelScope.launch {
-            if (manual) busy = "Checking for updates"
-            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(data.value.settings) } }
-            busy = null
-            r.onSuccess { update = it; if (manual) say(if (it.newer) "Version " + it.version + " is available" else "You are up to date") }
-                .onFailure { if (manual) fail(it.message ?: "Could not check") }
+        if (manual) { updateAsked = true; updateAnswer = FireUpdateAnswer.Looking }
+        if (updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
+            val s = data.value.settings
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(s) } }
+            val asked = updateAsked
+            updateAsked = false
+            // another repository or other releases were chosen meanwhile: this answer is not about them
+            val now = data.value.settings
+            if (now.repo != s.repo || now.prerelease != s.prerelease) { updateAnswer = null; return@launch }
+            r.onSuccess { u ->
+                update = u.takeIf { it.newer }
+                updateAnswer = if (u.newer) null else FireUpdateAnswer.UpToDate
+                updateNotes.edit().putLong("last", System.currentTimeMillis()).apply {
+                    if (u.newer) putString("found", Json.encodeToString(UpdateInfo.serializer(), u)) else remove("found")
+                    // whoever looked for it sees it in the row: no message on top
+                    if (u.newer && asked) putString("told", u.version)
+                }.apply()
+            }.onFailure {
+                if (asked) {
+                    updateAnswer = FireUpdateAnswer.Unreachable
+                    if (!Updater.repo(s).contains('/')) fail(it.message ?: "Could not check")
+                }
+            }
         }
+    }
+
+    /** Other releases count from now on (another repository, with or without test versions): what is known is not about them. */
+    fun forgetUpdate() {
+        update = null
+        updateAnswer = null
+        updateNotes.edit().remove("found").remove("last").apply()
+    }
+
+    /** The message that there is a new version comes once for each version. */
+    fun updateUntold(): Boolean = update?.let { it.newer && updateNotes.getString("told", null) != it.version } == true
+    fun tellUpdate() {
+        val u = update ?: return
+        updateNotes.edit().putString("told", u.version).apply()
+        say("Version " + u.version + " is available. See Settings, System", 5000)
+    }
+
+    /** The one row under Updates, for the kit to draw. */
+    fun updateRow() = FireUpdate(
+        "Hearth", BuildConfig.VERSION_NAME, BuildConfig.UPDATE_NAME, updateAnswer, update?.takeIf { it.newer }?.version,
+        download?.takeIf { it.own }?.let { FireDownload(it.progress) },
+    )
+    fun pressUpdate() {
+        if (download?.own == true) say("The update is downloading") else if (update?.newer == true) dialog = Dlg.Update else checkUpdate()
+    }
+
+    /** Which version "What changed" is about, and its text: the new one when there is one, else the installed one. */
+    fun whatChanged(): Pair<String, String> {
+        update?.takeIf { it.newer }?.let { return it.version to Updater.readable(it.notes).ifBlank { "The text is on GitHub: " + it.pageUrl } }
+        val log = runCatching { ctx.assets.open("licences/CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
+        return Updater.changes(log, BuildConfig.VERSION_NAME) ?: (BuildConfig.VERSION_NAME to "The text could not be read. It is on GitHub.")
     }
 
     fun installUpdate() {
         val u = update ?: return
+        if (download != null) { say("Another download is running"); return }
         viewModelScope.launch {
-            download = Download("Version " + u.version + " is available", "Downloading from GitHub")
+            download = Download("Version " + u.version + " is available", "Downloading from GitHub", own = true)
             busy = "Downloading and verifying"
             val r = withContext(Dispatchers.IO) { runCatching { Updater.download(ctx, u) { download = download?.copy(progress = it) } } }
             busy = null

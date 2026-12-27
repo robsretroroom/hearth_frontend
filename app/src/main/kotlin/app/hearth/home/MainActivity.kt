@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         vm.resumeScan()
         vm.syncShared()
         vm.syncSticks()
+        vm.checkUpdateIfDue()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -295,8 +295,10 @@ private fun Overlays(vm: AppViewModel) {
     val toast = vm.toast
     val update = vm.update
 
-    LaunchedEffect(update?.version) {
-        if (update != null && update.newer) vm.say("Version " + update.version + " is available. See Settings, System.")
+    // once for each version, and never over the setup, a tour, a dialog or a game that is starting
+    val free = vm.hostFront && !vm.splash && !vm.setupSplash && !vm.tourPending && vm.dialog == null && !vm.qamUp && launching == null && toast == null && vm.current !is Screen.FirstRun
+    LaunchedEffect(update?.version, free) {
+        if (free && vm.updateUntold()) { kotlinx.coroutines.delay(600); vm.tellUpdate() }
     }
 
     // The Starting screen is laid out exactly like the first picture of Cauldron's own Starting screen (solid background, same sizes,
@@ -310,7 +312,9 @@ private fun Overlays(vm: AppViewModel) {
     if (download != null) lastDownload[0] = download
     // the Activity tab of the quick menu has its own card for it, and the panel would cover the tab's title
     val onCard = vm.qam && vm.qamTab == "activity"
-    AnimatedVisibility(download != null && !onCard && launching == null, enter = fadeIn(), exit = fadeOut()) {
+    // and Hearth's own update runs in its row while the System page is open
+    val onRow = download?.own == true && vm.current is Screen.Settings && vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM
+    AnimatedVisibility(download != null && !onCard && !onRow && launching == null, enter = fadeIn(), exit = fadeOut()) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Row(

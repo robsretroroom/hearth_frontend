@@ -1,5 +1,7 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.FireUpdateDialog
+import app.hearth.home.ui.firelight.fireUpdateNotes
 import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.FireEmberDot
 import java.io.File
@@ -170,6 +172,7 @@ fun DialogHost(vm: AppViewModel) {
             ) { PickDialog(vm, dlg) }
             return@CompositionLocalProvider
         }
+        if (dlg is Dlg.Update) { UpdateDialog(vm, inside); return@CompositionLocalProvider }
         val shape = RoundedCornerShape(if (popup) 18.dp else FireSpec.CARD_RADIUS)
         val w = 320.dp
         val place: Modifier = if (item == null) Modifier else {
@@ -209,7 +212,7 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.Text -> TextDialog(vm, dlg.title, dlg.initial, dlg.secret, false) { dlg.onOk(it) }
                 is Dlg.Info -> InfoDialog(vm, dlg)
                 is Dlg.Licences -> LicencesDialog(vm)
-                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip -> {}
+                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update -> {}
                 is Dlg.EmuDetail -> EmuDetailDialog(vm, dlg.emulatorId)
                 is Dlg.LaunchMethod -> LaunchMethodDialog(vm, dlg)
                 is Dlg.LaunchHelp -> LaunchHelpDialog(vm, dlg)
@@ -365,6 +368,23 @@ private fun ConfirmDialog(vm: AppViewModel, c: Dlg.Confirm) {
         CButton("Cancel", { vm.dialog = null }, if (main) Modifier else Modifier.focusRequester(fr))
         HButton({ vm.dialog = null; c.action() }, if (main) Modifier.focusRequester(fr) else Modifier, label = "Confirm", size = 44.dp, kind = if (c.red) BtnKind.Red else if (c.danger) BtnKind.Danger else BtnKind.Primary)
     }
+}
+
+/** The kit's dialog for a new version. It draws its own card, so it stands beside the others. The focus starts on Update. */
+@Composable
+private fun UpdateDialog(vm: AppViewModel, inside: Modifier) {
+    val u = vm.update
+    if (u == null) { LaunchedEffect(Unit) { vm.dialog = null }; return }
+    val fr = rememberAutoFocus()
+    val notes = remember(u) { fireUpdateNotes(u.notes) }
+    var later by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf(false) }
+    FireUpdateDialog(
+        vm.updateRow(), notes, LocalPal.current.fire, inside, laterFocused = later, updateFocused = update,
+        laterModifier = Modifier.kitItem({ later = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
+        updateModifier = Modifier.focusRequester(fr).kitItem({ update = it }) { vm.dialog = null; vm.installUpdate() },
+        animate = LocalAnim.current,
+    )
 }
 
 @Composable

@@ -22,6 +22,7 @@ import androidx.compose.foundation.focusGroup
 import app.hearth.home.ui.firelight.hearth.LocalItemFocused
 import app.hearth.home.ui.firelight.fireGlass
 import app.hearth.home.ui.firelight.FireTabs
+import app.hearth.home.ui.firelight.FireUpdateRow
 import app.hearth.home.ui.firelight.fireSettingsTabIndex
 import app.hearth.home.ui.firelight.fireSettingsTabs
 import androidx.compose.ui.platform.LocalDensity
@@ -245,6 +246,20 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
                 }
             }
         }
+    }
+}
+
+/** The one row for Hearth's own update: it checks, says that there is a new version, and shows its download. */
+@Composable
+private fun UpdateRow(vm: AppViewModel) {
+    val f = LocalPal.current.fire
+    val about = LocalAbout.current
+    val u = vm.updateRow()
+    FocusBox({ vm.pressUpdate() }, Modifier.fillMaxWidth(), plain = true, onFocus = { about?.invoke(u.title, u.about) }) {
+        val on = LocalItemFocused.current
+        // what the row says can change while the focus is on it
+        LaunchedEffect(u.title, u.about) { if (on) about?.invoke(u.title, u.about) }
+        FireUpdateRow(u, f, on, animate = LocalAnim.current)
     }
 }
 
@@ -627,13 +642,13 @@ private fun SystemPage(vm: AppViewModel) {
     val u = vm.update
     Page {
         item { SectionTitle("Updates") }
-        item { SettingRow("Hearth " + BuildConfig.VERSION_NAME + " \"" + BuildConfig.UPDATE_NAME + "\"", "Updates come only from GitHub releases") { vm.checkUpdate() } }
-        if (u != null && u.newer) item { SettingRow("Version " + u.version + " is available", "Downloaded and checked against its SHA-256 first", "Install") { vm.installUpdate() } }
-        item { ToggleRow("Check automatically", null, s.autoUpdate) { v -> vm.set { x -> x.copy(autoUpdate = v) } } }
-        item { ToggleRow("Include pre-releases", null, s.prerelease) { v -> vm.set { x -> x.copy(prerelease = v) } } }
+        item { UpdateRow(vm) }
+        item { ToggleRow("Check automatically", "At most once a day", s.autoUpdate) { v -> vm.set { x -> x.copy(autoUpdate = v) } } }
+        item { ToggleRow("Include pre-releases", "Test versions count too", s.prerelease) { v -> vm.set { x -> x.copy(prerelease = v) }; vm.forgetUpdate() } }
+        item { SettingRow("What changed", "In version " + (u?.takeIf { it.newer }?.version ?: BuildConfig.VERSION_NAME)) { val (v, text) = vm.whatChanged(); vm.dialog = Dlg.Info("What changed in " + v, text) } }
         item {
             SettingRow("GitHub repository", "owner/name that publishes releases", Updater.repo(s)) {
-                vm.dialog = Dlg.Text("GitHub repository", Updater.repo(s)) { v -> vm.set { x -> x.copy(repo = v.trim()) } }
+                vm.dialog = Dlg.Text("GitHub repository", Updater.repo(s)) { v -> vm.set { x -> x.copy(repo = v.trim()) }; vm.forgetUpdate() }
             }
         }
         item { SectionTitle("Access") }

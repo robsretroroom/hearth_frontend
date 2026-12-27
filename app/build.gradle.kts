@@ -13,7 +13,7 @@ apply(from = rootProject.file("firelight_kit/firelight.gradle"))
 // The build workflow reads it from this line for the release title.
 val updateName = "Firelight"
 
-/** Puts NOTICE.md and LICENSE into the app, so the Licences pop-up always shows the texts of this repository. */
+/** Puts NOTICE.md, LICENSE and CHANGELOG.md into the app: Licences and "What changed" always show the texts of this repository. */
 abstract class CopyLicenceTexts : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
@@ -35,7 +35,7 @@ abstract class CopyLicenceTexts : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<CopyLicenceTexts>("copyLicenceTexts" + variant.name.replaceFirstChar { it.uppercase() }) {
-            texts.from(rootProject.file("NOTICE.md"), rootProject.file("LICENSE"))
+            texts.from(rootProject.file("NOTICE.md"), rootProject.file("LICENSE"), rootProject.file("CHANGELOG.md"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, CopyLicenceTexts::outDir)
     }

@@ -318,6 +318,16 @@ fun FocusBox(
     }
 }
 
+/** Focus, clicks and sounds of [FocusBox] for a part inside one of the kit's own layouts, which draws its focus itself: [focused] tells it. */
+@Composable
+internal fun Modifier.kitItem(focused: (Boolean) -> Unit, onClick: () -> Unit): Modifier {
+    val own = remember { androidx.compose.ui.focus.FocusRequester() }
+    return this.focusRequester(own).onFocusChanged {
+        focused(it.isFocused)
+        if (it.isFocused) { LastFocus.current = own; LastFocus.readOnly = false; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
+    }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.tap(FireSound.Select) { onClick() } }
+}
+
 /** Page is the main action of a page (Play, Next), Primary that of a dialog: both in the accent. Focused, all but Red turn cream. */
 enum class BtnKind {
     Normal, Page, Primary, Danger,
