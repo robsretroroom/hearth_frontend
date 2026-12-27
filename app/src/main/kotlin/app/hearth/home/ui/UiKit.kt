@@ -137,10 +137,11 @@ fun Pal.onFocus(t: Float = 1f): Pal {
 /** The palette for what lies right on a sharp picture, see the kit's onArt. */
 fun Pal.onArt(): Pal { val f = fire.onArt(); return Pal(bg, f.glass, surface2, text, f.sub, line, accent, onAccent, dark, f.glass, btnEdge, solid, f) }
 
-val accentNames = listOf("Amber", "Mint", "Blue", "Violet", "Pink", "Red", "Orange", "Yellow", "Lime", "Cyan", "Grey")
+// saved by position: a new one goes to the end. Flare is the kit's FireFlare, which makes everything around it grey
+val accentNames = listOf("Amber", "Mint", "Blue", "Violet", "Pink", "Red", "Orange", "Yellow", "Lime", "Cyan", "Grey", "Flare")
 val accentColors = listOf(
     Color(0xFFFFB454), Color(0xFF7CE0C3), Color(0xFF6AA9FF), Color(0xFFA58BFF), Color(0xFFFF7EB6), Color(0xFFFF6B6B),
-    Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6),
+    Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6), Color(0xFFFF4D1C),
 )
 
 fun palette(mode: ThemeMode, accent: Int, systemDark: Boolean): Pal {

@@ -1250,6 +1250,49 @@ abstract class FirelightShotsTest {
     @Test fun realTourQam() = real("real_tour_qam", artLibrary()) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTourQam() = real("real_phone_tour_qam", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realTourQamCamera() = real("real_tour_qam_camera", artLibrary(), camera = 0 to 50) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
+
+    // ---- the accent Flare, with grey surfaces
+    private fun flare(draw: ((Settings) -> Settings) -> Unit) = draw { it.copy(accent = app.hearth.home.ui.accentNames.indexOf("Flare")) }
+    private fun flareHome(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) }
+    private fun flareMenu(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Change view", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} } }
+    private fun flareQam(name: String, theme: ThemeMode) = flare { f -> menu(name, "quick", { f(it).copy(theme = theme) }) }
+    private fun flareShowcase(name: String, theme: ThemeMode) = flare { f -> real(name, artLibrary { f(show(it)).copy(theme = theme) }, open = snes) }
+    private fun flareGame(name: String, theme: ThemeMode) = flare { f -> real(name, artLibrary { f(show(it)).copy(theme = theme) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) } }
+    private fun flareNoArt(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(show(it)).copy(theme = theme) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) } }
+    private fun flareGrid(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme, gameGrid = true) }, open = snes) }
+    private fun flareDialog(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} } }
+    private fun flarePower(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) {} } }
+    private fun flareLook(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) } }
+    @Test fun flareHomeDark() = flareHome("flare_home_dark", ThemeMode.DARK)
+    @Test fun flareHomeLight() = flareHome("flare_home_light", ThemeMode.LIGHT)
+    @Test fun flareHomeAmoled() = flareHome("flare_home_amoled", ThemeMode.AMOLED)
+    @Test fun flareMenuDark() = flareMenu("flare_menu_dark", ThemeMode.DARK)
+    @Test fun flareMenuLight() = flareMenu("flare_menu_light", ThemeMode.LIGHT)
+    @Test fun flareMenuAmoled() = flareMenu("flare_menu_amoled", ThemeMode.AMOLED)
+    @Test fun flareQamDark() = flareQam("flare_qam_dark", ThemeMode.DARK)
+    @Test fun flareQamLight() = flareQam("flare_qam_light", ThemeMode.LIGHT)
+    @Test fun flareQamAmoled() = flareQam("flare_qam_amoled", ThemeMode.AMOLED)
+    @Test fun flareShowcaseDark() = flareShowcase("flare_showcase_dark", ThemeMode.DARK)
+    @Test fun flareShowcaseLight() = flareShowcase("flare_showcase_light", ThemeMode.LIGHT)
+    @Test fun flareShowcaseAmoled() = flareShowcase("flare_showcase_amoled", ThemeMode.AMOLED)
+    @Test fun flareGameDark() = flareGame("flare_game_page_dark", ThemeMode.DARK)
+    @Test fun flareGameLight() = flareGame("flare_game_page_light", ThemeMode.LIGHT)
+    @Test fun flareGameAmoled() = flareGame("flare_game_page_amoled", ThemeMode.AMOLED)
+    @Test fun flareNoArtDark() = flareNoArt("flare_game_page_no_art_dark", ThemeMode.DARK)
+    @Test fun flareNoArtLight() = flareNoArt("flare_game_page_no_art_light", ThemeMode.LIGHT)
+    @Test fun flareNoArtAmoled() = flareNoArt("flare_game_page_no_art_amoled", ThemeMode.AMOLED)
+    @Test fun flareGridDark() = flareGrid("flare_grid_no_covers_dark", ThemeMode.DARK)
+    @Test fun flareGridLight() = flareGrid("flare_grid_no_covers_light", ThemeMode.LIGHT)
+    @Test fun flareGridAmoled() = flareGrid("flare_grid_no_covers_amoled", ThemeMode.AMOLED)
+    @Test fun flareDialogDark() = flareDialog("flare_dialog_dark", ThemeMode.DARK)
+    @Test fun flareDialogLight() = flareDialog("flare_dialog_light", ThemeMode.LIGHT)
+    @Test fun flareDialogAmoled() = flareDialog("flare_dialog_amoled", ThemeMode.AMOLED)
+    @Test fun flarePowerDark() = flarePower("flare_power_off_dark", ThemeMode.DARK)
+    @Test fun flarePowerLight() = flarePower("flare_power_off_light", ThemeMode.LIGHT)
+    @Test fun flarePowerAmoled() = flarePower("flare_power_off_amoled", ThemeMode.AMOLED)
+    @Test fun flareLookDark() = flareLook("flare_settings_dark", ThemeMode.DARK)
+    @Test fun flareLookLight() = flareLook("flare_settings_light", ThemeMode.LIGHT)
+    @Test fun flareLookAmoled() = flareLook("flare_settings_amoled", ThemeMode.AMOLED)
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */

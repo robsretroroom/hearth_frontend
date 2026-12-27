@@ -324,7 +324,7 @@ private fun ViewsPage(vm: AppViewModel) {
 private fun LookPage(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val s = d.settings
-    val names = listOf("Light" to "Warm light background", "Dark" to "The default", "AMOLED" to "True black", "Follow system" to "Switches with Android")
+    val names = listOf("Light" to "Light background", "Dark" to "The default", "AMOLED" to "True black", "Follow system" to "Switches with Android")
     val p = LocalPal.current
     val classic = s.gameStyle == 0
     val ctxIcons = androidx.compose.ui.platform.LocalContext.current
