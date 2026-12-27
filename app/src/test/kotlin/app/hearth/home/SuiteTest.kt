@@ -538,6 +538,14 @@ class SuiteTest {
         assertEquals(listOf("skewer", "peanuts", "peanuts", "peanuts", "peanuts"), listOf(skewer, peanuts, unknown, plain, picked).map { vm.emulatorFor(it)?.id })
     }
 
+    /** Back at once from Cauldron says nothing; from another emulator it says what to do, also when Cauldron was used in between. */
+    @Test fun backSoonFromCauldronIsQuiet() {
+        val vm = hearth(AppData()); fun emu(id: String) = vm.allEmulators().first { it.id == id }
+        vm.gameStarted(emu("cauldron")); vm.cameBack(); assertNull(vm.toast)
+        vm.gameStarted(emu("peanuts")); vm.gameStarted(emu("cauldron")); vm.cameBack(); assertNull(vm.toast)
+        vm.gameStarted(emu("peanuts")); vm.cameBack(); assertTrue(vm.toast.orEmpty().startsWith("Didn't it work?"))
+    }
+
     /** A download tells how far it is, and says nothing about it when the server names no size. */
     @Test fun downloadsTellHowFarTheyAre() {
         val body = ByteArray(300_000) { it.toByte() }

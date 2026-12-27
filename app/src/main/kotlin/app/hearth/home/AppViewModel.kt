@@ -471,6 +471,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** When the last game was started, 0 once that is dealt with. */
     private var startedAt = 0L
 
+    /** A game was handed to [emu]. Back soon from Cauldron means the player closed the game: there is nothing to say then. */
+    internal fun gameStarted(emu: EmulatorDef?) { startedAt = if (emu?.id == "cauldron") 0 else System.currentTimeMillis() }
+
     /** Hearth is in front again. Back this soon after starting a game, it probably did not work: only then, and not while the game takes over, say what to do. */
     fun cameBack() {
         val since = System.currentTimeMillis() - startedAt
@@ -987,7 +990,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Keep the Starting screen up until the game has taken over, so Hearth's own screen does not flash in between (Cauldron opens on
             // the same picture, so the two read as one). See [untilTakenOver].
             if (res.ok) {
-                startedAt = System.currentTimeMillis()
+                gameStarted(emu)
                 untilTakenOver(snapshotFlow { hostStopped to hostFront })
             }
             launching = null
