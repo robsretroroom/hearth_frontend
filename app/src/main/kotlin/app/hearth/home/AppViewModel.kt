@@ -176,8 +176,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun readAnimations() { androidStill = androidIsStill() }
     /** Whether anything moves: Hearth's own setting, and Android's. */
     fun moving() = data.value.settings.animations && !androidStill
-    /** The last thing used was a finger, not a button of the controller. Not a state: read when something opens. */
-    var byTouch = false
+    /** The last thing used was a finger, not a button of the controller. */
+    var byTouch by mutableStateOf(false)
     /** The newer version, null without one. */
     var update by mutableStateOf<UpdateInfo?>(null)
     /** What the last look on GitHub said. */
@@ -458,6 +458,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (qamUp) return true // still sliding out
         if (settingsDetail && current is Screen.Settings) { parkFocus(); settingsDetail = false; return true }
         // in the first-run setup B goes one step back (the controller calls this directly, not Android's back handler)
+        // and from its first step back to Settings, when it was opened there
         if (current is Screen.FirstRun && firstRunStep > 0) { firstRunStep -= 1; return true }
         if (stack.size > 1) { stack = onlyShown(stack.dropLast(1)); return true }
         // on the platform chooser B opens the game launcher
@@ -2042,10 +2043,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun restore(f: File) {
-        val setup = !data.value.settings.firstRunDone
+        val setup = !data.value.settings.firstRunDone || current is Screen.FirstRun
         val step = firstRunStep
         viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Backup.restore(store, f) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Backup.restore(store, f, setup) } }
             r.onFailure { fail("Restore failed: " + (it.message ?: "")); return@launch }
             if (setup) {
                 // the setup goes on with its next step; its end fetches the artwork
@@ -2346,6 +2347,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         return null
     }
+
+    /** "Run the setup again" in Settings: every step from the first one, with everything as it is now. B on the first step goes back to Settings. */
+    fun runSetupAgain() {
+        importedInSetup = false
+        firstRunStep = 0
+        open(Screen.FirstRun)
+    }
+    /** The setup's Back button: one step back, as B. Unlike B it never stops an artwork search first. */
+    fun setupBack() { if (firstRunStep > 0) firstRunStep -= 1 else if (stack.size > 1) stack = onlyShown(stack.dropLast(1)) }
 
     fun finishFirstRun() {
         setupSplash = moving()

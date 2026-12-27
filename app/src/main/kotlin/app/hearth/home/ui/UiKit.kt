@@ -274,6 +274,8 @@ fun FocusBox(
     kind: FireFocusKind = FireFocusKind.Dense,
     /** Takes focus and clicks but draws nothing: the content shows its own focus (LocalItemFocused). */
     plain: Boolean = false,
+    /** Shown as if it had the focus: the item a finger selected, because by touch nothing has the focus. */
+    shown: Boolean = false,
     /** Only there to be read: the controller stops here so it can be scrolled to, but a press does nothing and makes no sound. */
     readOnly: Boolean = false,
     /** Where content shorter than the box sits. Rows with a minimum height pass CenterStart, so their text is centred vertically. */
@@ -282,11 +284,12 @@ fun FocusBox(
 ) {
     val p = LocalPal.current
     var focused by remember { mutableStateOf(false) }
+    val lit = focused || shown
     val own = remember { androidx.compose.ui.focus.FocusRequester() }
     // only the red button that switches the device off keeps its fill when focused; the cream ring shows the focus
     val red = background != null && background == p.fire.danger
     val keep = if (red) (if (focused) p.fire.dangerFocus else p.fire.danger) else null
-    val share = fireFocusShare(focused && !plain && keep == null, LocalAnim.current)
+    val share = fireFocusShare(lit && !plain && keep == null, LocalAnim.current)
     val surface = if (background != null && (background == p.surface || background == p.btn)) (if (LocalOnSolid.current) FireSurface.Quiet else FireSurface.Glass) else if (background == p.solid) FireSurface.Solid else FireSurface.None
     val rest = when {
         surface != FireSurface.None || keep != null -> null
@@ -304,7 +307,7 @@ fun FocusBox(
     androidx.compose.runtime.SideEffect { if (focused) LongPress.current = held }
     Box(
         modifier
-            .then(if (plain) Modifier else Modifier.fireItem(focused, kind, cornerOf(shape), surface, LocalAnim.current, rest, keep))
+            .then(if (plain) Modifier else Modifier.fireItem(lit, kind, cornerOf(shape), surface, LocalAnim.current, rest, keep))
             .onGloballyPositioned { place.at = it; if (focused) LastFocus.bounds = it.boundsInRoot() }
             .focusRequester(own)
             .onFocusChanged {
@@ -316,7 +319,7 @@ fun FocusBox(
         contentAlignment = contentAlignment,
     ) {
         // on the cream fill the content reads a dark palette
-        CompositionLocalProvider(LocalItemFocused provides focused, LocalPal provides p.onFocus(share)) { content() }
+        CompositionLocalProvider(LocalItemFocused provides lit, LocalPal provides p.onFocus(share)) { content() }
     }
 }
 

@@ -179,6 +179,13 @@ internal fun tourRings(rects: List<Rect>, pad: Float, stroke: Float, width: Floa
     return rects.map { r -> Rect(maxOf(r.left - p, stroke), maxOf(r.top - p, stroke), minOf(r.right + p, width - stroke), minOf(r.bottom + p, height - stroke)) }
 }
 
+/** What a tap on a game does in the view that is open. */
+internal fun tapSays(s: app.hearth.home.Settings, upright: Boolean): String = when {
+    s.gameStyle == 1 && !upright && s.gamePageFirst -> "Tap a game to open it"
+    s.gameStyle == 1 || s.gameCards -> "Tap a game to play it"
+    else -> "Tap a game to select it, tap it again to play"
+}
+
 @Composable
 fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
     val d by vm.data.collectAsState()
@@ -283,7 +290,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                 3 -> {
                     DTitle("A game")
                     SubLabel(
-                        if (compact) "Tap a game to play it. Hold it for its menu: artwork, rename and emulator."
+                        if (compact) tapSays(d.settings, upright()) + ". Hold it for its menu: artwork, rename and emulator."
                         else "A plays it. X opens its menu: artwork, rename and emulator. Y marks a favorite. L1 and R1 jump to the next platform.",
                         size = 15, maxLines = 7,
                     )
@@ -308,7 +315,11 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 val later = last && empty && (made.isEmpty() || d.settings.romRoot.isBlank())
                 // two buttons that stay on every card and only change their words: one that goes away would lose the focus, and what the card marks would flash
-                CButton(if (step == 0) "Skip" else if (later) "Later" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0 || later) vm.endTour() else vm.tourGo(step - 1) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CButton(if (step == 0) "Skip tour" else if (later) "Later" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0 || later) vm.endTour() else vm.tourGo(step - 1) })
+                    // by touch there is no Start button, so every card can end the tour; the last one does it anyway
+                    if (compact && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endTour() })
+                }
                 val (word, go) = when {
                     step == 0 -> "Start the tour" to { vm.tourGo(1) }
                     // the folder is there already: use it when none was chosen, else there is nothing left to do
@@ -410,7 +421,10 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                CButton(if (step == 0) "Skip" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CButton(if (step == 0) "Skip tour" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
+                    if (touch && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endQamTour() })
+                }
                 CButton(if (last) "Done" else "Next", { if (last) vm.endQamTour() else vm.qamTourGo(step + 1) }, Modifier.focusRequester(fr), page = true)
             }
         }

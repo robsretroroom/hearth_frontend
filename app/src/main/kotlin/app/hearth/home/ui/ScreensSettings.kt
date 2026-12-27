@@ -345,7 +345,7 @@ private fun LookPage(vm: AppViewModel) {
                     row.forEachIndexed { c, color ->
                         val i = r * 6 + c
                         val about = LocalAbout.current
-                        FocusBox({ vm.set { x -> x.copy(accent = i) }; vm.syncSticks() }, Modifier, CircleShape, onFocus = { about?.invoke("Accent colour", "Tints the glow of focus, the embers and the main buttons. The warm room stays the same in every colour.") }) {
+                        FocusBox({ vm.set { x -> x.copy(accent = i) }; vm.syncSticks() }, Modifier, CircleShape, onFocus = { about?.invoke("Accent colour", "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it.") }) {
                             Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
                                 if (s.accent == i) SvgIcon(FireIcons.check, size = 20.dp, color = p.onAccent, stroke = 3f)
                             }
@@ -364,7 +364,7 @@ private fun LookPage(vm: AppViewModel) {
         item { SectionTitle("Background") }
         if (classic) {
             item {
-                SettingRow("Choose an image", if (s.bgImage == null) "Using the warm room of the theme" else "Custom image in use") {
+                SettingRow("Choose an image", if (s.bgImage == null) "Using the background of the theme" else "Custom image in use") {
                     vm.pickImage?.invoke { uri -> vm.setBackground(uri) }
                 }
             }
@@ -653,7 +653,8 @@ private fun SystemPage(vm: AppViewModel) {
             }
         }
         item { SectionTitle("Help") }
-        item { SettingRow("Replay the tour", "The five-card introduction from the first start") { vm.startTour() } }
+        item { SettingRow("Show the tour", "The five-card introduction from the first start") { vm.startTour() } }
+        item { SettingRow("Run the setup again", "Your games, artwork, keys and settings stay") { vm.runSetupAgain() } }
         item { Note("Screen scaling is experimental. If something looks wrong on your device, check \"Simulate screen\" and report the screen size shown below.") }
         item {
             val sz = LocalScreenSize.current

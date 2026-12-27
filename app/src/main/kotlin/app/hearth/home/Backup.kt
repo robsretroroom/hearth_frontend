@@ -46,7 +46,8 @@ object Backup {
      * pictures themselves, so the search for missing ones is noted (artPending). During the setup the setup goes on, and the folder of the games chosen
      * in it stays: what the backup knows about the games moves over to it. Reads files, so call it off the main thread.
      */
-    fun restore(store: Store, file: File) {
+    /** [setup]: the setup is open, for the first time or again. It goes on afterwards and keeps the folder chosen in it. */
+    fun restore(store: Store, file: File, setup: Boolean = !store.state.value.settings.firstRunDone) {
         val incoming = store.parse(file.readText())
         val cur = store.state.value.settings
         val s = incoming.settings
@@ -65,9 +66,9 @@ object Backup {
             firstRunDone = cur.firstRunDone, firstRunStep = cur.firstRunStep,
             artPending = s.autoCover,
             steamGridBad = if (s.steamGridKey.isBlank() || s.steamGridKey == cur.steamGridKey) cur.steamGridBad else false,
-            keysFromBackup = if (cur.firstRunDone) emptyList() else keysIn(s),
+            keysFromBackup = if (!setup) emptyList() else keysIn(s),
         )
-        val chosen = cur.romRoot.takeIf { !cur.firstRunDone && it.isNotBlank() }
+        val chosen = cur.romRoot.takeIf { setup && it.isNotBlank() }
         if (chosen == null) { store.replace(incoming.copy(settings = merged)); return }
         val moved = if (s.romRoot.isBlank() || File(s.romRoot).path == File(chosen).path) incoming.copy(settings = merged)
         else Suite.follow(incoming.copy(settings = merged), listOf(File(s.romRoot)), File(chosen))

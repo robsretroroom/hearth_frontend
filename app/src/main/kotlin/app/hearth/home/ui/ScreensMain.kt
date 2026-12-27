@@ -456,6 +456,15 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
     val rowState = rememberLazyListState()
     var fi by remember { mutableStateOf(0) }
     val fr = rememberAutoFocus()
+    // Grid and list by touch: the first tap selects a game, the second starts it, so a wrong tap never starts one. A game that had the
+    // focus is selected already. By touch nothing has the focus, so the selected game is shown as if it had it
+    var picked by remember(s.systemId, s.hidden) { mutableStateOf<String?>(null) }
+    fun press(i: Int, g: GameEntry) {
+        if (!vm.byTouch || picked == g.id) { vm.openGame(g); return }
+        picked = g.id
+        fi = i
+        runCatching { reqs[i]?.requestFocus() }
+    }
 
     suspend fun focusIdx(i: Int) {
         if (i !in games.indices) return
@@ -563,8 +572,8 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                     val m = d.meta[g.id]
                     val req = reqs.getOrPut(i) { FocusRequester() }
                     FocusBox(
-                        { vm.openGame(g) }, Modifier.fillMaxWidth().focusRequester(req).then(if (i == 0) Modifier.tourTarget(vm, "game") else Modifier),
-                        plain = true, onFocus = { fi = i }, onLongClick = { vm.dialog = Dlg.GameMenu(g) },
+                        { press(i, g) }, Modifier.fillMaxWidth().focusRequester(req).then(if (i == 0) Modifier.tourTarget(vm, "game") else Modifier),
+                        plain = true, shown = vm.byTouch && picked == g.id, onFocus = { fi = i; picked = g.id }, onLongClick = { vm.dialog = Dlg.GameMenu(g) },
                     ) {
                         // the title only shows on the selected cover, so the grid stays calm
                         FireCover(g.title, p.fire, LocalItemFocused.current, Modifier.fillMaxWidth().aspectRatio(ratioValue(ratio)), showTitle = fi == i, animate = LocalAnim.current) {
@@ -585,8 +594,8 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                         val m = d.meta[g.id]
                         val req = reqs.getOrPut(i) { FocusRequester() }
                         FocusBox(
-                            { vm.openGame(g) }, Modifier.fillMaxWidth().focusRequester(req).then(if (i == 0) Modifier.tourTarget(vm, "game") else Modifier).heightIn(min = 46.dp),
-                            onFocus = { fi = i }, onLongClick = { vm.dialog = Dlg.GameMenu(g) }, contentAlignment = Alignment.CenterStart,
+                            { press(i, g) }, Modifier.fillMaxWidth().focusRequester(req).then(if (i == 0) Modifier.tourTarget(vm, "game") else Modifier).heightIn(min = 46.dp),
+                            shown = vm.byTouch && picked == g.id, onFocus = { fi = i; picked = g.id }, onLongClick = { vm.dialog = Dlg.GameMenu(g) }, contentAlignment = Alignment.CenterStart,
                         ) {
                             val q = LocalPal.current
                             val details = listOfNotNull(m?.released, m?.genre, m?.developer, m?.publisher)
@@ -1245,6 +1254,15 @@ fun FirstRunScreen(vm: AppViewModel) {
     }
     val compactScreen = LocalCompact.current
     val pal = LocalPal.current
+    // opened from Settings, the first step leads back there
+    val goesBack = step > 0 || vm.stack.size > 1
+    // the buttons under a step: Back first, then the step's own. The focus stays where each step puts it
+    val buttons = @Composable { own: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (goesBack) CButton("Back", { vm.setupBack() })
+            own()
+        }
+    }
     val stepLabels = steps.map { when (it) { "welcome" -> "Welcome"; "files" -> "Files"; "games" -> "Games"; "import" -> "Import"; "art" -> "Artwork"; "root" -> "Root"; "display" -> "Display"; "look" -> "Look"; else -> "Done" } }
     Column(Modifier.fillMaxSize().padding(LocalCameraSides.current)) {
       CameraStrip()
@@ -1262,14 +1280,15 @@ fun FirstRunScreen(vm: AppViewModel) {
                     if (compactScreen) Mark(64.dp)
                     Label("Hearth", size = 40, weight = FontWeight.SemiBold)
                     SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and fetches artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), 16, 4)
-                    CButton("Next", { next() }, Modifier.focusRequester(fr), page = true)
+                    buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
                 }
                 "files" -> {
                     Label("Allow access to your files", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Hearth needs the \"All files\" permission to read your ROM folders. Nothing is uploaded.", Modifier.padding(vertical = 10.dp), 16, 3)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (access) { Pill("Allowed", true); Spacer(Modifier.height(10.dp)) }
+                    buttons {
                         if (!access) CButton("Open the permission screen", { vm.requestStorageAccess() }, Modifier.focusRequester(fr), page = true)
-                        else { Pill("Allowed", true); CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
+                        else { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
                         if (!access) CButton("Skip for now", { next() })
                     }
                 }
@@ -1316,7 +1335,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    CButton("Next", { next() }, Modifier.focusRequester(nextFr), page = d.settings.romRoot.isNotBlank())
+                    buttons { CButton("Next", { next() }, Modifier.focusRequester(nextFr), page = d.settings.romRoot.isNotBlank()) }
                 }
                 "import" -> {
                     Label("Bring something over? (optional)", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
@@ -1333,7 +1352,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    CButton("Next", { next() }, page = true)
+                    buttons { CButton("Next", { next() }, page = true) }
                 }
                 "art" -> {
                     val names = app.hearth.home.Scrapers.all.map { it.name }
@@ -1344,13 +1363,13 @@ fun FirstRunScreen(vm: AppViewModel) {
                         app.hearth.home.ui.keyRows(vm, d.settings, setup = true).forEach { r -> SettingRow(r.title, r.sub, r.state, lit = r.lit) { r.edit() } }
                     }
                     Spacer(Modifier.height(8.dp))
-                    CButton("Next", { next() }, Modifier.focusRequester(fr), page = true)
+                    buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
                 }
                 "root" -> {
                     Label("Root access (optional)", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Hearth can list your running apps and close them from a Switch button, which helps with a controller. This needs root. Hearth asks only when you press the button below, and uses root for nothing else.", Modifier.padding(vertical = 10.dp), 16, 5)
                     if (d.settings.rootGranted) Pill("Granted. The Switch button is on.", true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    buttons {
                         if (!d.settings.rootGranted) CButton("Grant root", { vm.requestRoot { next() } }, Modifier.focusRequester(fr), page = true)
                         CButton(if (d.settings.rootGranted) "Next" else "Skip", { next() }, if (d.settings.rootGranted) Modifier.focusRequester(fr) else Modifier, page = d.settings.rootGranted)
                     }
@@ -1366,7 +1385,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                         runCatching { ctxD.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctxD.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    buttons {
                         if (canWrite) CButton("Next", { next() }, Modifier.focusRequester(fr), page = true)
                         else {
                             CButton("Open the permission screen", { runCatching { ctxD.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctxD.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }, Modifier.focusRequester(fr), page = true)
@@ -1379,7 +1398,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     SubLabel("Pick a look. Everything else is in Settings, whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
                     Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    buttons {
                         CButton("Next", { next() }, page = true)
                         CButton("Skip", { next() })
                     }
@@ -1397,7 +1416,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                         SettingRow("Artwork", if (keyed) "Libretro and your own keys" else "Libretro only. Add SteamGridDB in Settings", if (keyed) "Done" else "Later") { setStep(steps.indexOf("art")) }
                     }
                     Spacer(Modifier.height(10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    buttons {
                         CButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), page = true)
                         CButton("Use Hearth as home app", { vm.openHomeSettings() })
                     }
@@ -1405,7 +1424,7 @@ fun FirstRunScreen(vm: AppViewModel) {
             }
         }
       }
-      HintBar(if (step > 0) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"))
+      HintBar(if (goesBack) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"))
     }
 }
 
