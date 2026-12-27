@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-rc16
+**Firelight:** the new accent Flare, and Skewer's games start in Skewer. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- New accent colour Flare: a strong red-orange, with everything around it in grey. It is the last one in the list. Amber stays the default.
+- Switch: a `.nutshell` file starts in the app that made it, Skewer or Peanuts Native. An emulator you picked for that one game comes first. **Scan your games once** after this update, so games that Hearth already knows start there too.
+- Coming back quickly from a game in Cauldron no longer shows "Didn't it work?". It stays for the other emulators.
+- The download panel is hidden while the Activity tab of the quick menu is open, because the tab shows the same download.
+- A download without a known size shows an empty bar while animations are off, not a full one.
+
+For developers: the Firelight kit now has its own repository. GitHub's ZIP of the source does not contain it. This version uses https://github.com/robsretroroom/firelight_kit/tree/58b6d5c
+
 ## 0.3.0-rc15
 **Firelight:** Skewer's games, and downloads in the quick menu. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
