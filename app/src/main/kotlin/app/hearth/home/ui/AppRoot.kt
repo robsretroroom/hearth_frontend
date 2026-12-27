@@ -298,8 +298,9 @@ private fun Overlays(vm: AppViewModel) {
     val toast = vm.toast
     val update = vm.update
 
-    // once for each version, and never over the setup, a tour, a dialog or a game that is starting
-    val free = vm.hostFront && !vm.splash && !vm.setupSplash && !vm.tourPending && vm.dialog == null && !vm.qamUp && launching == null && toast == null && vm.current !is Screen.FirstRun
+    // once for each version, and never over the setup, a tour, a dialog or a game that is starting. The System page says it in its own row
+    val onSystem = vm.current is Screen.Settings && vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM
+    val free = vm.hostFront && !vm.splash && !vm.setupSplash && !vm.tourPending && vm.dialog == null && !vm.qamUp && launching == null && toast == null && !onSystem && vm.current !is Screen.FirstRun
     LaunchedEffect(update?.version, free) {
         if (free && vm.updateUntold()) { kotlinx.coroutines.delay(600); vm.tellUpdate() }
     }
@@ -316,7 +317,7 @@ private fun Overlays(vm: AppViewModel) {
     // the Activity tab of the quick menu has its own card for it, and the panel would cover the tab's title
     val onCard = vm.qam && vm.qamTab == "activity"
     // and Hearth's own update runs in its row while the System page is open
-    val onRow = download?.own == true && vm.current is Screen.Settings && vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM
+    val onRow = download?.own == true && onSystem
     AnimatedVisibility(download != null && !onCard && !onRow && launching == null, enter = fadeIn(), exit = fadeOut()) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
