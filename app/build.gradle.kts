@@ -5,6 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// The Firelight kit, shared with Cauldron, Ember, Wildfire and Skewer: the submodule firelight_kit, at a fixed version
+extra["firelightPackage"] = "app.hearth.home.ui.firelight"
+apply(from = rootProject.file("firelight_kit/firelight.gradle"))
+
 // The name of the update, shared by Hearth, Cauldron and Ember. It stays the same for 0.2.1, 0.2.2 and so on; 0.3 gets a new one.
 // The build workflow reads it from this line for the release title.
 val updateName = "Firelight"

@@ -78,10 +78,10 @@ app/src/main/kotlin/app/hearth/home/
 
 ## Firelight
 
-This app uses Firelight, the design shared by Hearth, Cauldron, Ember and Wildfire. How every screen should look and
-behave is written down in [docs/FIRELIGHT.md](docs/FIRELIGHT.md); the shared building blocks (sizes, colours, focus,
-surfaces, hints and logos) are the Firelight kit in `app/src/main/kotlin/app/hearth/home/ui/firelight`. Both are the same in all four apps. Change them in
-Hearth first, then copy them unchanged to the others: the build checks this and fails when a copy differs.
+This app uses Firelight, the design shared by Hearth, Cauldron, Ember, Wildfire and Skewer. The design guide and the shared
+building blocks (sizes, colours, focus, surfaces, hints, logos and sounds) live in their own repository,
+[firelight_kit](https://github.com/robsretroroom/firelight_kit). Here they are the submodule `firelight_kit`, at the version
+this app uses. After cloning: `git submodule update --init firelight_kit`. GitHub's ZIP download does not contain it.
 
 ## Contributing
 

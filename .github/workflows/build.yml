@@ -15,9 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The Firelight kit is shared by Hearth, Cauldron, Ember and Wildfire: this app's copy must match Hearth's.
-      - name: Check the Firelight kit
-        run: bash tools/check-firelight.sh app/src/main/kotlin/app/hearth/home/ui/firelight
+      # The kit shared by Hearth, Cauldron, Ember, Wildfire and Skewer, at the version this commit names.
+      - name: Fetch the Firelight kit
+        run: git submodule update --init firelight_kit
 
       - uses: actions/setup-java@v5
         with:
@@ -135,6 +135,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The kit shared by Hearth, Cauldron, Ember, Wildfire and Skewer, at the version this commit names.
+      - name: Fetch the Firelight kit
+        run: git submodule update --init firelight_kit
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -183,7 +187,7 @@ jobs:
           grep -h -A14 "Suppressed: \|Caused by: " app/build/test-results/*/*.xml 2>/dev/null | cut -c1-300 | head -160 || true
 
       # Every picture compared with its saved reference in docs/firelight-pictures: what changed, what is new, what is gone.
-      # A changed picture that was not meant to change means something else moved along. See docs/FIRELIGHT.md.
+      # A changed picture that was not meant to change means something else moved along. See firelight_kit/FIRELIGHT.md.
       - name: Compare the Firelight pictures
         continue-on-error: true
         run: python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures
