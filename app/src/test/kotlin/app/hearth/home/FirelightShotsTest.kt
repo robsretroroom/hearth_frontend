@@ -489,9 +489,9 @@ abstract class FirelightShotsTest {
         then: ((AppViewModel, (Long) -> Unit) -> Unit)? = null,
         /** Checked when the picture is taken. */
         after: ((AppViewModel) -> Unit)? = null,
-        open: ((AppViewModel) -> Unit)? = null,
         /** As in the edition with the Quick Access Menu. */
         qam: Boolean = true,
+        open: ((AppViewModel) -> Unit)? = null,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         java.io.File(context.filesDir, "appdata.json").let { f ->
