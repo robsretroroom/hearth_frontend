@@ -97,7 +97,7 @@ val HearthSettingsCards = listOf(
 )
 
 /** The steps of Hearth's setup, for FireSetupFrame. */
-val HearthSetupSteps = listOf("Welcome", "Files", "Games", "Import", "Artwork", "Look", "Done")
+val HearthSetupSteps = listOf("Welcome", "Games", "Artwork", "Extras", "Look", "Done")
 
 /** The icons and names of the tabs of Hearth's quick menu. */
 val HearthQuickTabs = listOf(FireIcons.bolt, FireIcons.pad, FireIcons.appsWindow, FireIcons.activity, FireIcons.bell, FireIcons.grid)

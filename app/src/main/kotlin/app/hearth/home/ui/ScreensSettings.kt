@@ -263,6 +263,25 @@ private fun Note(text: String) {
     }
 }
 
+/** The accent colours as round buttons, [columns] beside each other: one row of them from [from] on, or with [from] left out all of them. */
+@Composable
+internal fun AccentRow(vm: AppViewModel, columns: Int, from: Int? = null, modifier: Modifier = Modifier) {
+    val d by vm.data.collectAsState()
+    val p = LocalPal.current
+    val about = LocalAbout.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        accentColors.indices.chunked(columns).filter { from == null || it.first() == from }.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in row) FocusBox({ vm.set { x -> x.copy(accent = i) }; vm.syncSticks() }, Modifier, CircleShape, onFocus = { about?.invoke("Accent colour", "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it.") }) {
+                    Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(accentColors[i]), contentAlignment = Alignment.Center) {
+                        if (d.settings.accent == i) SvgIcon(FireIcons.check, size = 20.dp, color = p.onAccent, stroke = 3f)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** How many pixels of the list lie beyond its top edge; past the first row it is enough to know that there are many. */
 private fun androidx.compose.foundation.lazy.LazyListState.above(): Int = if (firstVisibleItemIndex > 0) 10_000 else firstVisibleItemScrollOffset
 private fun androidx.compose.foundation.lazy.LazyListState.below(): Int = layoutInfo.let { i ->
@@ -350,21 +369,7 @@ private fun LookPage(vm: AppViewModel) {
             item { SettingRow(t, sub, if (s.theme.ordinal == i) "Selected" else "☐") { vm.set { x -> x.copy(theme = ThemeMode.values()[i]) } } }
         }
         item { SectionTitle("Accent colour  ·  " + accentNames[s.accent.coerceIn(0, accentNames.size - 1)]) }
-        accentColors.chunked(6).forEachIndexed { r, row ->
-            item {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEachIndexed { c, color ->
-                        val i = r * 6 + c
-                        val about = LocalAbout.current
-                        FocusBox({ vm.set { x -> x.copy(accent = i) }; vm.syncSticks() }, Modifier, CircleShape, onFocus = { about?.invoke("Accent colour", "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it.") }) {
-                            Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                                if (s.accent == i) SvgIcon(FireIcons.check, size = 20.dp, color = p.onAccent, stroke = 3f)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        accentColors.indices.chunked(6).forEach { row -> item { AccentRow(vm, 6, row.first(), Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) } }
         if (vm.stickLightsFound) item {
             ToggleRow("Stick lights", if (s.rootGranted) "They follow the accent colour. Off brings your own back" else "They can follow the accent colour. Needs root, see System", s.stickLights && s.rootGranted) { v -> vm.setStickLights(v) }
         }

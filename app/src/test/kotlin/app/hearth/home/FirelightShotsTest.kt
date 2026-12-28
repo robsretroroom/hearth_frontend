@@ -147,7 +147,7 @@ abstract class FirelightShotsTest {
 
     @Test fun setup() = board("setup") { pal ->
         FireSetupFrame(
-            FireApp.Hearth, pal, HearthSetupSteps, 2, "Where are your games?",
+            FireApp.Hearth, pal, HearthSetupSteps, 1, "Where are your games?",
             text = "Pick the folder that holds one folder per platform, for example Roms/snes. Hearth adds a platform when its folder holds games. You can change everything later.",
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
@@ -169,7 +169,7 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w412dp-h916dp-port-hdpi") fun setupNarrow() = board("setup_narrow") { pal ->
         FireSetupFrame(
             FireApp.Hearth, pal, HearthSetupSteps, 0, "Hearth", compact = true,
-            text = "Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and fetches artwork. Everything stays on your device.",
+            text = "Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.",
             hints = listOf(FireHint("A", "Select"), FireHint("Start", "Next")),
             content = { },
             buttons = { FireButton("Next", pal, true, style = FireButtonStyle.Primary, height = 48.dp) },
@@ -787,6 +787,16 @@ abstract class FirelightShotsTest {
     @Test fun realQamQuick() = menu("real_qam", "quick")
     @Test fun realQamLight() = menu("real_qam_light", "quick", { it.copy(theme = ThemeMode.LIGHT) })
     @Test fun realQamGame() = menu("real_qam_game", "game")
+    /** L1 and R1 switch the tabs, and the focus goes to the first row of the new one. */
+    @Test fun quickMenuShoulders() = real("real_qam_r1", artLibrary(), open = { vm -> snes(vm); vm.qamTab = "quick"; vm.qam = true }, then = { vm, settle ->
+        fun pad(p: Pad) { rule.runOnUiThread { InputBus.events.tryEmit(p) }; settle(500) }
+        settle(700); pad(Pad.R1)
+        org.junit.Assert.assertEquals("game", vm.qamTab)
+        pad(Pad.L1); pad(Pad.L1); org.junit.Assert.assertEquals("shortcuts", vm.qamTab)
+        pad(Pad.R1); pad(Pad.R1); org.junit.Assert.assertEquals("game", vm.qamTab)
+        press(enter); settle(400)
+        org.junit.Assert.assertTrue("the first row is Favorite", vm.data.value.meta["snes-2"]?.favorite != artLibrary().meta["snes-2"]?.favorite)
+    })
     @Test fun realQamActivity() = menu("real_qam_activity", "activity")
     @Test fun realQamShortcuts() = menu("real_qam_shortcuts", "shortcuts")
     @Test fun realQamActivityList() = menu("real_qam_activity_list", "activity", more = { vm ->
@@ -1079,12 +1089,19 @@ abstract class FirelightShotsTest {
         // no network here: the list of the source is a set of drawn pictures
         vm.testCandidates = { kind -> hues.take(7).mapIndexed { i, c -> CoverCandidate("file://$kind$i", if (kind == "cover") picture("k$i", 200, 300, hues[(i + 3) % 9]) else picture("w$i", 640, 360, hues[(i + 3) % 9]), "Test") } }
         rule.runOnUiThread { vm.dialog = Dlg.Cover(vm.gameById("snes-2")!!) }; settle(900)
+        // the window opens on "In use"; A on the cover opens the covers
+        if (!name.contains("in_use")) { press(down); settle(300); press(enter); settle(900) }
         then(vm, settle)
     })
     /** A picture from before: it stands first, with the check mark. */
     @Test fun realPictures() = pictures("real_pictures")
     @Test fun realPicturesLight() = pictures("real_pictures_light", artLibrary { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) })
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhonePictures() = pictures("real_phone_pictures")
+    @Test fun realPicturesInUse() = pictures("real_pictures_in_use")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhonePicturesInUse() = pictures("real_phone_pictures_in_use")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realPicturesInUse43() = pictures("real_pictures_in_use_43")
+    @Test fun realAgain() = real("real_again", artLibrary()) { vm -> vm.askAgain("EarthBound") {} }
+    @Test fun realAgainMine() = real("real_again_mine", artLibrary()) { vm -> vm.askAgain("EarthBound", mine = true) {} }
     /** Choosing keeps the window open, moves the check mark, and the old file is there until the window closes. */
     @Test fun choosingKeepsWindowOpen() = pictures("real_pictures_chosen") { vm, settle ->
         val g = vm.gameById("snes-2")!!
@@ -1194,6 +1211,10 @@ abstract class FirelightShotsTest {
         rule.runOnUiThread { vm.set { x -> x.copy(uiVolume = 60) } }; settle(400)
         open()
     }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+    /** The print is not what Android reports: every hint shows the letters on the buttons. */
+    @Test fun realLetters() = real("real_letters", artLibrary { it.copy(nintendoLayout = true, confirmLetter = "A") }, open = snes)
+    @Test fun realLettersB() = real("real_letters_b", artLibrary { it.copy(nintendoLayout = true, confirmLetter = "B") }, open = snes)
+    @Test fun realWhichLetter() = real("real_which_letter", library()) { vm -> vm.openSettingsPage(SettingsPages.CONTROLS); vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_B) }
     @Test fun realSetViews() = page("real_set_views", SettingsPages.VIEWS)
     @Test fun realSetControls() = page("real_set_controls", SettingsPages.CONTROLS)
     @Test fun realSetBackup() = page("real_set_backup", SettingsPages.BACKUP)
@@ -1212,8 +1233,10 @@ abstract class FirelightShotsTest {
         val old = Suite.storages
         Suite.storages = { listOf(Suite.Storage("primary", "Internal storage", a), Suite.Storage("1234-5678", "SD card", b)) }
         try {
-            val d = setupData(2) { it.copy(romRoot = a.path + "/Hearth/Roms", suiteFolder = a.path + "/Hearth", suiteAsked = true) }
+            val d = setupData(1) { it.copy(romRoot = a.path + "/Hearth/Roms", suiteFolder = a.path + "/Hearth", suiteAsked = true) }
             real("real_setup_chosen", d.copy(systems = library().systems.take(1)), then = { vm, settle ->
+                // the focus starts on the task that is open, File access; the folders stand below it
+                press(down); settle(300)
                 val card = app.hearth.home.ui.LastFocus.bounds
                 press(enter); settle(500)
                 org.junit.Assert.assertEquals(Dlg.TwoFolders, vm.dialog)
@@ -1232,15 +1255,27 @@ abstract class FirelightShotsTest {
             })
         } finally { Suite.storages = old }
     }
-    @Test fun realSetupArtBackup() = setupStep("real_setup_art_backup", 4) { it.copy(autoCover = true, steamGridKey = "k", gamesDbKey = "k", keysFromBackup = listOf("steamGridKey", "gamesDbKey")) }
-    @Test fun realSetupArtTyped() = setupStep("real_setup_art_typed", 4) { it.copy(autoCover = true, steamGridKey = "k") }
-    @Test fun realSetupArtRejected() = setupStep("real_setup_art_rejected", 4) { it.copy(autoCover = true, steamGridKey = "k", steamGridBad = true) }
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupArt() = setupStep("real_phone_setup_art", 4) { it.copy(autoCover = true, steamGridKey = "k", keysFromBackup = listOf("steamGridKey"), controllerMode = 2) }
+    @Test fun realSetupArtBackup() = setupStep("real_setup_art_backup", 2) { it.copy(autoCover = true, steamGridKey = "k", gamesDbKey = "k", keysFromBackup = listOf("steamGridKey", "gamesDbKey")) }
+    @Test fun realSetupArtTyped() = setupStep("real_setup_art_typed", 2) { it.copy(autoCover = true, steamGridKey = "k") }
+    @Test fun realSetupArtRejected() = setupStep("real_setup_art_rejected", 2) { it.copy(autoCover = true, steamGridKey = "k", steamGridBad = true) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupArt() = setupStep("real_phone_setup_art", 2) { it.copy(autoCover = true, steamGridKey = "k", keysFromBackup = listOf("steamGridKey"), controllerMode = 2) }
     @Test fun realSettingsKeys() = real("real_set_keys", library { it.copy(steamGridKey = "k") }) { vm -> vm.openSettingsPage(SettingsPages.ARTWORK) }
-    @Test fun realSetupGames() = setupStep("real_setup_games", 2)
-    @Test fun realSetupArt() = setupStep("real_setup_art", 4)
-    @Test fun realSetupLook() = setupStep("real_setup_look", 6)
-    @Test fun realSetupDone() = setupStep("real_setup_done", 7)
+    @Test fun realSetupGames() = setupStep("real_setup_games", 1)
+    @Test fun realSetupArt() = setupStep("real_setup_art", 2)
+    @Test fun realSetupLook() = setupStep("real_setup_look", 4)
+    @Test fun realSetupDone() = setupStep("real_setup_done", 5)
+    @Test fun realSetupWelcomePad() = setupStep("real_setup_welcome_pad", 0) { it.copy(controllerMode = 1) }
+    @Test fun realSetupExtras() = setupStep("real_setup_extras", 3)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupGames() = setupStep("real_phone_setup_games", 1) { it.copy(controllerMode = 2) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupLook() = setupStep("real_phone_setup_look", 4) { it.copy(controllerMode = 2) }
+    /** "More sources" opens the others in the same place, with the focus on the first of them. */
+    @Test fun realSetupMoreSources() = real("real_setup_more_sources", setupData(2), then = { _, settle ->
+        val before = app.hearth.home.ui.LastFocus.bounds!!
+        press(down); settle(300); val row = app.hearth.home.ui.LastFocus.bounds!!
+        org.junit.Assert.assertTrue(row.top > before.top)
+        press(enter); settle(500)
+        org.junit.Assert.assertEquals("on the first of the other sources", row.top, app.hearth.home.ui.LastFocus.bounds!!.top, 2f)
+    })
     @Test fun realTourHome() = real("real_tour_home", library()) { vm -> vm.startTour(); vm.tourGo(1) }
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realTourHome43() = real("real_tour_home_43", artLibrary()) { vm -> vm.startTour(); vm.tourGo(1) }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTour() = real("real_phone_tour", artLibrary { it.copy(controllerMode = 2) }) { vm -> vm.startTour(); vm.tourGo(1) }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0-rc18
+**Firelight:** one way for artwork and details, and a shorter setup. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Artwork and details: the same words everywhere.
+- The setup has six steps instead of nine.
+- The hints show the letters printed on your buttons.
+- Settings, Artwork has a new order: artwork, details, getting them again, then the keys. Artwork and details no longer depend on each other.
+- New games get a cover, a wide capsule, a background and a logo by themselves. For the games you have already there is "Get missing artwork".
+- "Get again" for one game or a platform asks for artwork, details or both. For a platform, the artwork you chose yourself stays.
+- The window for choosing artwork opens on "In use", which shows all four at once. The one in use always comes first, with a check mark.
+- Setup: file access and games are one step, a backup that is found is offered there, and extras are together. You learn the confirm button by pressing it and say which letter is on it.
+- Settings, Controls: "Letter on the button". Until you answer it, the hints stay as they were.
+- Quick menu: L1 and R1 switch the tabs, the line under a title says something useful, and "This game" has the game's name as its title.
+- "What changed" shows the version you have, also without internet.
+- Flare is a fire orange now, and the app icon is flat.
+- With the animations off everything stands still, lists too. Hearth makes no sound while another app is on the screen.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/2ec6caa
+
 ## 0.3.0-rc17
 **Firelight:** updates in one row, and safer taps. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

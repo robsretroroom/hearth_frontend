@@ -8,7 +8,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import app.hearth.home.ui.firelight.fireBarFade
-import app.hearth.home.ui.firelight.fireSetupFlame
+import app.hearth.home.ui.firelight.fireSetupCount
+import app.hearth.home.ui.firelight.fireSetupNext
+import app.hearth.home.ui.firelight.FireSetupLogo
+import app.hearth.home.ui.firelight.FireSetupTask
 import app.hearth.home.ui.firelight.FireOptionCard
 import app.hearth.home.ui.firelight.fireCaps
 import app.hearth.home.ui.firelight.FireKey
@@ -1239,17 +1242,15 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
 @Composable
 fun FirstRunScreen(vm: AppViewModel) {
     val d by vm.data.collectAsState()
-    // the steps in order: the root step only exists when the device can offer it
-    val steps = remember(vm.rootAvailable) { buildList { add("welcome"); add("files"); add("games"); add("import"); add("art"); if (vm.rootAvailable) add("root"); if (app.hearth.home.BuildConfig.QAM) add("display"); add("look"); add("done") } }
+    // the steps in order. Hearth always has something to bring over, so "Extras" is never empty
+    val steps = SETUP_STEPS
     val step = d.settings.firstRunStep.coerceIn(0, steps.lastIndex)
     val setStep = { n: Int -> vm.firstRunStep = n.coerceIn(0, steps.lastIndex) }
     val next = { setStep(step + 1) }
     // B (controller or system back) goes one step back through AppViewModel.back()
     var access by remember { mutableStateOf(vm.hasStorageAccess()) }
     val fr = rememberAutoFocus(step)
-    LaunchedEffect(step) {
-        while (steps[step] == "files") { access = vm.hasStorageAccess(); delay(800) }
-    }
+    LaunchedEffect(step) { while (steps[step] == "Games") { access = vm.hasStorageAccess(); delay(800) } }
     val compactScreen = LocalCompact.current
     val pal = LocalPal.current
     // opened from Settings, the first step leads back there
@@ -1261,157 +1262,132 @@ fun FirstRunScreen(vm: AppViewModel) {
             own()
         }
     }
-    val stepLabels = steps.map { when (it) { "welcome" -> "Welcome"; "files" -> "Files"; "games" -> "Games"; "import" -> "Import"; "art" -> "Artwork"; "root" -> "Root"; "display" -> "Display"; "look" -> "Look"; else -> "Done" } }
     Column(Modifier.fillMaxSize().padding(LocalCameraSides.current)) {
       CameraStrip()
       Row(Modifier.weight(1f).fillMaxWidth()) {
         // the arch on the left: its flame grows with every step that is done
-        if (!compactScreen) SetupSide(stepLabels, step)
+        if (!compactScreen) SetupSide(steps, step)
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = if (compactScreen) 24.dp else 40.dp, end = if (compactScreen) 24.dp else 40.dp, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.Center) {
-            BasicText(
-                if (step == 0) "WELCOME" else if (steps[step] == "done") "ALL SET" else (if (steps[step] == "display") "OPTIONAL STEP " else "STEP ") + (step + 1) + " OF " + steps.size,
-                style = fireCaps(pal.accent), maxLines = 1,
-            )
+            BasicText(fireSetupCount(step, steps.size), style = fireCaps(pal.accent), maxLines = 1)
             Spacer(Modifier.height(8.dp))
             when (steps[step]) {
-                "welcome" -> {
+                "Welcome" -> {
                     if (compactScreen) Mark(64.dp)
                     Label("Hearth", size = 40, weight = FontWeight.SemiBold)
-                    SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and fetches artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    // without a controller there is no button to learn
+                    if (LocalController.current) {
+                        val known = d.settings.confirmLetter.isNotBlank()
+                        SetupCards(listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }))
+                    }
                     buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
                 }
-                "files" -> {
-                    Label("Allow access to your files", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Hearth needs the \"All files\" permission to read your ROM folders. Nothing is uploaded.", Modifier.padding(vertical = 10.dp), 16, 3)
-                    if (access) { Pill("Allowed", true); Spacer(Modifier.height(10.dp)) }
-                    buttons {
-                        if (!access) CButton("Open the permission screen", { vm.requestStorageAccess() }, Modifier.focusRequester(fr), page = true)
-                        else { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
-                        if (!access) CButton("Skip for now", { next() })
-                    }
-                }
-                "games" -> {
+                "Games" -> {
                     Label("Where are your games?", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Pick the folder that holds one folder per platform, for example Roms/snes. Hearth adds a platform when its folder holds games.", Modifier.padding(vertical = 10.dp), 16, 4)
-                    if (d.settings.romRoot.isNotBlank()) {
-                        SubLabel(
-                            d.settings.romRoot + "  ·  " + if (d.systems.isEmpty()) "folders ready, no games yet" else app.hearth.home.counted(d.systems.size, "platform"),
-                            Modifier.padding(bottom = 8.dp), 15, 2,
-                        )
-                    }
+                    SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    val root = d.settings.romRoot
+                    val rootDone = root.isNotBlank() && root != vm.missingRoms
                     // a Hearth folder from an earlier install or an earlier try is offered, so it is not created twice
-                    val there = remember(d.settings.romRoot, d.settings.suiteFolder, access) { app.hearth.home.Suite.find() }
+                    val there = remember(root, d.settings.suiteFolder, access) { app.hearth.home.Suite.find() }
                     val found = there.filter { it.dir.path != d.settings.suiteFolder }
-                    // the choices as cards, two to a row, in the same order as before; Next stands under them
-                    class Choice(val title: String, val sub: String, val act: () -> Unit)
                     // chosen between two: the card says which, and the focus goes on to Next. After "Not now" it keeps asking
                     val kept = there.find { d.settings.suiteChosen && it.dir.path == d.settings.suiteFolder }
                     val nextFr = remember { FocusRequester() }
                     androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { vm.focusOnceChosen = null } }
-                    val choices = buildList {
+                    val backups = remember(access, d.settings.suiteFolder) { if (access) (there.map { it.dir } + null).flatMap { app.hearth.home.Backup.list(it) }.distinctBy { it.name }.sortedByDescending { it.name }.take(3) else emptyList() }
+                    val cards = buildList {
+                        add(SetupCard("File access", if (access) "Allowed. Nothing is uploaded" else "Hearth reads your games. Nothing is uploaded", FireSetupTask(access, next = !access)) { vm.requestStorageAccess() })
+                        add(
+                            SetupCard(
+                                "Games folder",
+                                if (rootDone) root + "  ·  " + (if (d.systems.isEmpty()) "no games yet" else app.hearth.home.counted(d.systems.size, "platform")) else if (root.isNotBlank()) "The one from your backup is not on this device. Choose it" else "Choose the folder with your games",
+                                FireSetupTask(rootDone, next = access && !rootDone),
+                            ) { vm.pickFolder?.invoke { path -> vm.useRoms(path) } },
+                        )
                         // two of them: Hearth asks which one to keep, it never chooses by itself
-                        if (there.size > 1 && kept != null) add(Choice("Hearth folder chosen", "On " + kept.at + ". Press to change") { vm.dialog = Dlg.TwoFolders })
-                        else if (there.size > 1) add(Choice("Two Hearth folders found", "Choose which one to keep") { vm.dialog = Dlg.TwoFolders })
-                        else found.forEach { pl -> add(Choice("Use the Hearth folder", "The one on " + pl.at + ". Only what is missing is added") { vm.useSuite(pl.dir) }) }
-                        add(Choice(if (d.settings.romRoot.isBlank()) "Choose a folder" else "Choose another", "Open the folder picker") {
-                            vm.pickFolder?.invoke { path ->
-                                vm.useRoms(path)
-                            }
-                        })
-                        if (there.isEmpty()) add(Choice("Create a Hearth folder", "One empty folder for every platform") { vm.dialog = Dlg.CreateFolder })
-                    }
-                    Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
-                        choices.chunked(2).forEachIndexed { r, row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
-                                row.forEachIndexed { c, choice ->
-                                    FocusBox(choice.act, Modifier.weight(1f).then(if (r == 0 && c == 0) Modifier.focusRequester(fr) else Modifier), plain = true) {
-                                        FireOptionCard(choice.title, choice.sub, pal.fire, LocalItemFocused.current, Modifier.fillMaxWidth(), LocalAnim.current)
-                                    }
-                                }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    buttons { CButton("Next", { next() }, Modifier.focusRequester(nextFr), page = d.settings.romRoot.isNotBlank()) }
-                }
-                "import" -> {
-                    Label("Bring something over? (optional)", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Favorites, covers and launch commands can come from another frontend, or you can restore a Hearth backup. Platforms are scanned first, so Hearth knows your games. You can do this later under Settings, Backup.", Modifier.padding(vertical = 10.dp), 16, 4)
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        SettingRow("ES-DE", "Pick the ES-DE folder. Favorites and covers come over", null, Modifier.focusRequester(fr)) { vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom("esde", it) } }
-                        SettingRow("Pegasus", "Pick the folder with metadata.pegasus.txt. Launch commands come over") { vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom("pegasus", it) } }
-                        SettingRow("Folder of images", "Pictures named like the games become covers") { vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom("media", it) } }
-                        val backups = remember { app.hearth.home.Backup.list(vm.suiteDir()) }
-                        backups.take(3).forEach { f ->
-                            SettingRow("Restore " + f.name.removePrefix("hearth-backup-").removeSuffix(".json"), "Your current platforms, favorites and settings are replaced", "Restore") {
+                        if (there.size > 1 && kept != null) add(SetupCard("Hearth folder chosen", "On " + kept.at + ". Press to change") { vm.dialog = Dlg.TwoFolders })
+                        else if (there.size > 1) add(SetupCard("Two Hearth folders found", "Choose which one to keep") { vm.dialog = Dlg.TwoFolders })
+                        else found.forEach { pl -> add(SetupCard("Use the Hearth folder", "The one on " + pl.at + ". Only what is missing is added") { vm.useSuite(pl.dir) }) }
+                        if (there.isEmpty()) add(SetupCard("Create a Hearth folder", "No games yet? One empty folder for every platform", quiet = true) { vm.dialog = Dlg.CreateFolder })
+                        if (backups.isNotEmpty()) add(SetupCard("Restore a backup", "Found: " + app.hearth.home.Backup.day(backups.first()), quiet = true) {
+                            fun ask(f: java.io.File) {
                                 vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced. The folder of your games stays, and the setup goes on.", danger = true) { vm.restore(f) }
                             }
-                        }
+                            if (backups.size == 1) ask(backups[0])
+                            else vm.dialog = Dlg.Pick("Restore a backup", backups.map { app.hearth.home.Backup.day(it) }, 0, subs = backups.map { it.name.removeSuffix(".json").takeLast(6).let { t -> "Saved at " + t.take(2) + ":" + t.drop(2).take(2) } }) { ask(backups[it]) }
+                        })
                     }
-                    Spacer(Modifier.height(8.dp))
-                    buttons { CButton("Next", { next() }, page = true) }
+                    val done = access && rootDone
+                    // the focus is on what comes next, also when that changes while the step is open
+                    val first = remember { cards.indexOfFirst { it.task?.next == true } }
+                    LaunchedEffect(access, rootDone) { if (step == d.settings.firstRunStep && vm.dialog == null) { delay(80); runCatching { (if (done) nextFr else fr).requestFocus() } } }
+                    SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
+                    buttons { CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }
                 }
-                "art" -> {
-                    val names = app.hearth.home.Scrapers.all.map { it.name }
-                    Label("Where should artwork come from?", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Libretro works without an account. The others need a free key. If the preferred source finds nothing, Hearth tries the next one. You can change this later under Settings, Artwork.", Modifier.padding(vertical = 10.dp), 16, 4)
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        DropRow(vm, "Preferred scraper", null, names, d.settings.scraper.coerceIn(0, names.size - 1)) { i -> vm.set { x -> x.copy(scraper = i) } }
-                        app.hearth.home.ui.keyRows(vm, d.settings, setup = true).forEach { r -> SettingRow(r.title, r.sub, r.state, lit = r.lit) { r.edit() } }
+                "Artwork" -> {
+                    Label("Artwork and details", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    val keys = app.hearth.home.ui.keyRows(vm, d.settings, setup = true)
+                    val done = keys.any { it.lit }
+                    // the other sources stand behind one row until it is pressed
+                    var more by remember { mutableStateOf(false) }
+                    val moreFr = remember { FocusRequester() }
+                    LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
+                    Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).verticalScroll(rememberScrollState()).padding(6.dp)) {
+                        keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
+                        if (!more) SettingRow("More sources", "TheGamesDB, IGDB and ScreenScraper", "\u203A") { more = true }
+                        else keys.drop(1).forEachIndexed { i, r -> SettingRow(r.title, r.sub, r.state, if (i == 0) Modifier.focusRequester(moreFr) else Modifier, lit = r.lit) { r.edit() } }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
+                    Spacer(Modifier.height(14.dp))
+                    buttons { CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }
                 }
-                "root" -> {
-                    Label("Root access (optional)", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Hearth can list your running apps and close them from a Switch button, which helps with a controller. This needs root. Hearth asks only when you press the button below, and uses root for nothing else.", Modifier.padding(vertical = 10.dp), 16, 5)
-                    if (d.settings.rootGranted) Pill("Granted. The Switch button is on.", true)
-                    buttons {
-                        if (!d.settings.rootGranted) CButton("Grant root", { vm.requestRoot { next() } }, Modifier.focusRequester(fr), page = true)
-                        CButton(if (d.settings.rootGranted) "Next" else "Skip", { next() }, if (d.settings.rootGranted) Modifier.focusRequester(fr) else Modifier, page = d.settings.rootGranted)
+                "Extras" -> {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    var canWrite by remember { mutableStateOf(android.provider.Settings.System.canWrite(ctx)) }
+                    LaunchedEffect(step) { while (true) { canWrite = android.provider.Settings.System.canWrite(ctx); delay(800) } }
+                    Label("A few extras", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    val cards = buildList {
+                        add(SetupCard("Bring something over", "From ES-DE, Pegasus or a folder of images", FireSetupTask(vm.importedInSetup)) {
+                            vm.dialog = Dlg.Pick(
+                                "Bring something over", listOf("ES-DE", "Pegasus", "Folder of images"), -1,
+                                subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"),
+                            ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
+                        })
+                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted. The Switch button is on" else "Lists your running apps and closes them", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
+                        if (app.hearth.home.BuildConfig.QAM) add(SetupCard("Brightness control", if (canWrite) "Allowed" else "For the slider in the quick menu. Android asks once", FireSetupTask(canWrite)) {
+                            runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        })
+                    }.let { l -> val at = l.indexOfFirst { it.task?.done == false }; l.mapIndexed { i, c -> if (i == at) c.copy(task = FireSetupTask(false, next = true)) else c } }
+                    val done = cards.all { it.task?.done == true }
+                    SetupCards(cards, fr, 0)
+                    if (app.hearth.home.BuildConfig.QAM) {
+                        ToggleRow("Quick Access Menu", "Select opens it. You can change this in Settings, Controls", d.settings.qam) { v -> vm.set { x -> x.copy(qam = v) } }
+                        Spacer(Modifier.height(12.dp))
                     }
+                    buttons { CButton(fireSetupNext(true, done), { next() }, page = done) }
                 }
-                "display" -> {
-                    val ctxD = androidx.compose.ui.platform.LocalContext.current
-                    var canWrite by remember { mutableStateOf(android.provider.Settings.System.canWrite(ctxD)) }
-                    LaunchedEffect(step) { while (true) { canWrite = android.provider.Settings.System.canWrite(ctxD); delay(800) } }
-                    Label("Allow brightness control", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("The Quick Access Menu has a brightness slider. Android asks once for the \"Modify system settings\" permission. You can skip this and add it later in Settings.", Modifier.padding(vertical = 10.dp), 16, 4)
-                    ToggleRow("Quick Access Menu", "Select opens it. You can change this in Settings, Controls", d.settings.qam) { v -> vm.set { x -> x.copy(qam = v) } }
-                    SettingRow("Modify system settings", "Needed for the brightness slider", if (canWrite) "Allowed" else "Not allowed") {
-                        runCatching { ctxD.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctxD.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    buttons {
-                        if (canWrite) CButton("Next", { next() }, Modifier.focusRequester(fr), page = true)
-                        else {
-                            CButton("Open the permission screen", { runCatching { ctxD.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctxD.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }, Modifier.focusRequester(fr), page = true)
-                            CButton("Skip for now", { next() })
-                        }
-                    }
-                }
-                "look" -> {
+                "Look" -> {
                     Label("Make it yours", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Pick a look. Everything else is in Settings, whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    SubLabel("Pick a theme and an accent. Everything else is in Settings, whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
                     Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
                     Spacer(Modifier.height(14.dp))
-                    buttons {
-                        CButton("Next", { next() }, page = true)
-                        CButton("Skip", { next() })
-                    }
+                    AccentRow(vm, if (compactScreen) 6 else accentColors.size)
+                    Spacer(Modifier.height(16.dp))
+                    buttons { CButton("Next", { next() }, page = true) }
                 }
                 else -> {
                     // the closing summary: what is done, and what is left for Settings. A row jumps back to its step.
                     val keyed = app.hearth.home.ui.keyRows(vm, d.settings).any { it.state == "Set" }
-                    val gamesDone = d.settings.romRoot.isNotBlank() && d.systems.isNotEmpty()
+                    val gamesDone = d.settings.romRoot.isNotBlank() && d.settings.romRoot != vm.missingRoms && d.systems.isNotEmpty()
                     Label("The fire is lit.", size = 28, weight = FontWeight.SemiBold)
                     SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        SettingRow("Files", if (vm.hasStorageAccess()) "All files access is allowed" else "Not allowed yet. Settings, System", if (vm.hasStorageAccess()) "Done" else "Later") { setStep(steps.indexOf("files")) }
-                        SettingRow("Games", if (gamesDone) "Roms folder found, " + app.hearth.home.counted(d.systems.size, "platform") else "No games found yet. Settings, Library", if (gamesDone) "Done" else "Later") { setStep(steps.indexOf("games")) }
-                        SettingRow("Import", if (vm.importedInSetup) "Brought over from another frontend or a backup" else "Skipped. Settings, Backup", if (vm.importedInSetup) "Done" else "Later") { setStep(steps.indexOf("import")) }
-                        SettingRow("Artwork", if (keyed) "Libretro and your own keys" else "Libretro only. Add SteamGridDB in Settings", if (keyed) "Done" else "Later") { setStep(steps.indexOf("art")) }
+                        val files = vm.hasStorageAccess()
+                        SettingRow("Games", if (!files) "File access is missing. Settings, System" else if (gamesDone) "Games folder found, " + app.hearth.home.counted(d.systems.size, "platform") else "No games found yet. Settings, Library", if (gamesDone && files) "Done" else "Later") { setStep(steps.indexOf("Games")) }
+                        SettingRow("Artwork", if (keyed) "Libretro and your own keys" else "Libretro only. Add SteamGridDB in Settings, Artwork", if (keyed) "Done" else "Later") { setStep(steps.indexOf("Artwork")) }
+                        val brought = vm.importedInSetup || vm.restoredInSetup
+                        SettingRow("Extras", if (vm.importedInSetup) "Brought over from another frontend" else if (brought) "Your backup is restored" else "Nothing brought over. Settings, Backup", if (brought) "Done" else "Later") { setStep(steps.indexOf("Extras")) }
                     }
                     Spacer(Modifier.height(10.dp))
                     buttons {
@@ -1426,18 +1402,40 @@ fun FirstRunScreen(vm: AppViewModel) {
     }
 }
 
+/** The setup's steps, also their names in the panel. */
+internal val SETUP_STEPS = listOf("Welcome", "Games", "Artwork", "Extras", "Look", "Done")
+
+/** A card of a setup step: with [task] a task with its ember, [quiet] an alternative beside the tasks. */
+private data class SetupCard(val title: String, val sub: String, val task: FireSetupTask? = null, val quiet: Boolean = false, val act: () -> Unit)
+
+/** The cards of a step, two to a row. [fr] goes to the one at [at]. */
+@Composable
+private fun SetupCards(cards: List<SetupCard>, fr: FocusRequester? = null, at: Int = -1) {
+    val f = LocalPal.current.fire
+    Column(Modifier.padding(top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+        cards.chunked(2).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+                row.forEachIndexed { c, card ->
+                    FocusBox(card.act, Modifier.weight(1f).then(if (fr != null && r * 2 + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
+                        FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxWidth(), LocalAnim.current, task = card.task, quiet = card.quiet)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 /** The left side of the setup: the tiled arch with a flame that grows with each step, and the list of steps. */
 @Composable
 private fun SetupSide(labels: List<String>, step: Int) {
     val f = LocalPal.current.fire
-    val anim = LocalAnim.current
-    val flame by androidx.compose.animation.core.animateFloatAsState(fireSetupFlame(step, labels.size), androidx.compose.animation.core.tween(if (anim) 500 else 0), label = "setupFlame")
     // the kit's panel at Hearth's own size: the logo, whose flame grows with each step, and the steps as embers
     Column(
         Modifier.padding(start = FireSpec.EDGE, top = FireSpec.EDGE, bottom = FireSpec.EDGE).width(236.dp).fillMaxHeight().fireGlass(f, RoundedCornerShape(24.dp)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-        Mark(124.dp, flame)
+        FireSetupLogo(FireApp.Hearth, f, step, labels.size, animate = LocalAnim.current)
         Column {
             labels.forEachIndexed { j, name ->
                 Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -2109,8 +2109,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             r.onFailure { fail("Restore failed: " + (it.message ?: "")); return@launch }
             if (setup) {
                 // the setup goes on with its next step; its end fetches the artwork
-                importedInSetup = true
-                if (firstRunStep == step) firstRunStep = step + 1
+                restoredInSetup = true
+                val roms = data.value.settings.romRoot
+                missingRoms = if (roms.isNotBlank() && !withContext(Dispatchers.IO) { File(roms).isDirectory }) roms else null
+                // without the folder of the games the step is not done: they may be somewhere else on this device
+                if (firstRunStep == step && roms.isNotBlank() && missingRoms == null) firstRunStep = step + 1
                 say("Restored")
                 ensureSuite()
                 scanAll(silent = true)
@@ -2308,6 +2311,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun endSetupSplash() { if (setupSplash) { app.hearth.home.ui.firelight.FireSounds.stop(FireSound.SplashHearth); setupSplash = false; splashEndedAt = System.currentTimeMillis() } }
     /** True when the person imported or restored something during the setup, for its closing summary. */
     var importedInSetup by mutableStateOf(false)
+    var restoredInSetup by mutableStateOf(false)
+    /** The folder of the games a restored backup names, when it is not on this device. */
+    var missingRoms by mutableStateOf<String?>(null)
 
     // ---------- first-start tour and one-time tips ----------
 
@@ -2408,7 +2414,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Run the setup again" in Settings: every step from the first one, with everything as it is now. B on the first step goes back to Settings. */
     fun runSetupAgain() {
-        importedInSetup = false
+        importedInSetup = false; restoredInSetup = false; missingRoms = null
         firstRunStep = 0
         open(Screen.FirstRun)
     }
@@ -2416,13 +2422,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setupBack() { if (firstRunStep > 0) firstRunStep -= 1 else if (stack.size > 1) stack = onlyShown(stack.dropLast(1)) }
 
     fun finishFirstRun() {
+        val first = !data.value.settings.firstRunDone
         setupSplash = moving()
         tourPending = !data.value.settings.tourDone
         set { it.copy(firstRunDone = true, firstRunStep = 0, keysFromBackup = emptyList()) }
         stack = homeStack()
         viewModelScope.launch {
             scanAll()
-            data.value.systems.forEach { queueScrape(it.id) }
+            // run again later, the setup starts no search through the library that is there; the scan has queued what is new
+            if (first) data.value.systems.forEach { queueScrape(it.id) }
             if (data.value.settings.artPending) startMissingArt(null)
         }
     }

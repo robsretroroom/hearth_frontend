@@ -311,9 +311,9 @@ class SuiteTest {
         val (a, b) = two()
         file(b, "snes/one.sfc")
         // in the setup the SD card was chosen; the backup is from when the games were on internal storage
-        val vm = hearth(AppData(settings = library(b).settings.copy(firstRunDone = false, firstRunStep = 3, suiteFolder = File(card, "Hearth").path, suiteAsked = true, suiteChosen = true)))
+        val vm = hearth(AppData(settings = library(b).settings.copy(firstRunDone = false, firstRunStep = 1, suiteFolder = File(card, "Hearth").path, suiteAsked = true, suiteChosen = true)))
         vm.restore(backupOf(a))
-        wait("the restore") { vm.firstRunStep == 4 }
+        wait("the restore") { vm.firstRunStep == 2 }
         wait("the scan") { vm.busy == null && vm.data.value.games["snes"].orEmpty().isNotEmpty() }
         val s = vm.data.value.settings
         assertFalse("the setup is not over", s.firstRunDone)
@@ -335,12 +335,59 @@ class SuiteTest {
 
     @Test fun backupsFolderCountsWhenNoneWasChosen() {
         val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
-        val vm = hearth(AppData(settings = library(roms).settings.copy(firstRunDone = false, firstRunStep = 3, romRoot = "")))
+        val vm = hearth(AppData(settings = library(roms).settings.copy(firstRunDone = false, firstRunStep = 1, romRoot = "")))
         vm.restore(backupOf(roms, keys = false))
-        wait("the restore") { vm.firstRunStep == 4 }
+        wait("the restore") { vm.firstRunStep == 2 }
         assertEquals(roms.path, vm.data.value.settings.romRoot)
         assertTrue("no key in the backup", vm.data.value.settings.keysFromBackup.isEmpty())
         wait("the folder") { vm.data.value.settings.suiteFolder == File(inner, "Hearth").path }
+    }
+
+    /** The folder in the backup is not on this device: the step stays open, so it can be chosen. */
+    @Test fun restoredWithoutItsFolder() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(AppData(settings = library(roms).settings.copy(firstRunDone = false, firstRunStep = 1, romRoot = "")))
+        vm.restore(backupOf(File(tmp.root, "elsewhere/Roms")))
+        wait("the restore") { vm.restoredInSetup && vm.missingRoms != null }
+        assertEquals(1, vm.firstRunStep)
+    }
+
+    /** New games are looked for, and only they: neither the scan nor an update starts a search through the library. */
+    @Test fun onlyNewGamesAreLookedFor() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val lib = library(roms)
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        Net.testAnswer = { asked += it; throw java.io.IOException("no answer") }; Net.testOnline = false
+        try {
+            val vm = hearth(lib.copy(settings = lib.settings.copy(autoCover = true, steamGridKey = "k")))
+            wait("the first scan") { vm.busy == null && vm.data.value.games["snes"].orEmpty().size == 1 }
+            repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }
+            assertTrue("nothing for the old one: $asked", asked.isEmpty())
+            file(roms, "snes/two.sfc")
+            vm.rescanSystem("snes")
+            wait("the search for the new one") { vm.data.value.settings.artWaiting.isNotEmpty() }
+            assertEquals(listOf(Scanner.gameId(File(roms, "snes/two.sfc").path)), vm.data.value.settings.artWaiting)
+            assertTrue("$asked", asked.none { "one" in it })
+            assertFalse(vm.data.value.settings.artPending)
+            vm.stopFetch()
+        } finally { Net.testAnswer = null; Net.testOnline = null }
+    }
+
+    /** The letter on the confirm button: empty until it was asked for, then handed over beside confirm. */
+    @Test fun lettersOnTheButtons() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        fun l(b: Boolean, print: String) = Letters.of(Settings(nintendoLayout = b, confirmLetter = print)).let { x -> listOf("A", "B", "X", "Y").joinToString("") { x.of(it) } }
+        assertEquals("never asked: as before", "ABXY", l(false, "")); assertEquals("ABXY", l(true, "")); assertEquals("B", Letters.of(Settings(nintendoLayout = true)).confirms)
+        assertEquals("ABXY", l(false, "A")); assertEquals("BAYX", l(true, "B")); assertEquals("print and report differ", "ABXY", l(true, "A")); assertEquals("BAYX", l(false, "B"))
+        val vm = hearth(AppData(settings = Settings(firstRunDone = true, tourDone = true, animations = false, uiSounds = false, autoUpdate = false, autoCover = false, weeklyBackup = false)))
+        vm.confirmWith("B"); assertTrue(vm.data.value.settings.nintendoLayout); assertEquals("", vm.data.value.settings.confirmLetter)
+        vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_B); (vm.dialog as Dlg.Pick).onPick(0)
+        assertEquals("A", vm.data.value.settings.confirmLetter); assertEquals("Confirm button set", vm.toast)
+        vm.confirmWith("B"); assertFalse(vm.data.value.settings.nintendoLayout); assertEquals("B", vm.data.value.settings.confirmLetter)
+        wait("the answer") { ThemeShare.read(context).letter == "B" }
+        org.robolectric.Robolectric.setupContentProvider(ThemeProvider::class.java).query(ThemeShare.uri(context), null, null, null, null)!!.use { c ->
+            c.moveToFirst(); assertEquals("B", c.getString(c.getColumnIndexOrThrow("confirmLetter"))); assertEquals("bottom", c.getString(c.getColumnIndexOrThrow("confirm"))); assertEquals(1, c.getInt(c.getColumnIndexOrThrow("format")))
+        }
     }
 
     @Test fun restoringLaterKeepsTheSetupDone() {

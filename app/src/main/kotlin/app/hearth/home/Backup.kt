@@ -38,6 +38,11 @@ object Backup {
         return first ?: throw (why ?: java.io.IOException("No place to save it"))
     }
 
+    /** "12 December 2026", from the file's name. */
+    fun day(f: File): String = f.name.removePrefix(PREFIX).take(8).let { d ->
+        runCatching { SimpleDateFormat("d MMMM yyyy", Locale.US).format(SimpleDateFormat("yyyyMMdd", Locale.US).apply { isLenient = false }.parse(d)!!) }.getOrDefault(f.name)
+    }
+
     fun list(suite: File?): List<File> =
         (suite?.let { inDir(Suite.backups(it)) }.orEmpty() + inDir(oldDir())).distinctBy { it.name }.sortedByDescending { it.name }
 
@@ -64,7 +69,10 @@ object Backup {
             suiteFolder = cur.suiteFolder, suiteAsked = cur.suiteAsked, suiteChosen = cur.suiteChosen,
             // the same goes for the setup: a backup says it is done, but here it may still be running
             firstRunDone = cur.firstRunDone, firstRunStep = cur.firstRunStep,
-            artPending = s.autoCover,
+            artPending = s.autoCover, artWaiting = emptyList(),
+            // the confirm button was asked for in this setup, for the controller that is here now
+            nintendoLayout = if (setup && cur.confirmLetter.isNotBlank()) cur.nintendoLayout else s.nintendoLayout,
+            confirmLetter = if (setup && cur.confirmLetter.isNotBlank()) cur.confirmLetter else s.confirmLetter,
             steamGridBad = if (s.steamGridKey.isBlank() || s.steamGridKey == cur.steamGridKey) cur.steamGridBad else false,
             keysFromBackup = if (!setup) emptyList() else keysIn(s),
         )
