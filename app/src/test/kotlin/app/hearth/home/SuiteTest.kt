@@ -375,6 +375,10 @@ class SuiteTest {
 
     /** The real activity starts and draws, with the switch for the animations built into it. */
     @Test fun theAppStarts() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("storage")
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), app.packageName, android.app.AppOpsManager.MODE_IGNORED)
         val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
         repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(5) }
         val compose = a.get().findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as androidx.compose.ui.platform.ComposeView
