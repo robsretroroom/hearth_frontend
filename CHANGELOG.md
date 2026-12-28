@@ -4,7 +4,7 @@
 **Firelight:** one way for artwork and details, and a shorter setup. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
 - Artwork and details: the same words everywhere.
-- The setup has six steps instead of nine.
+- The setup is shorter: six steps.
 - The hints show the letters printed on your buttons.
 - Settings, Artwork has a new order: artwork, details, getting them again, then the keys. Artwork and details no longer depend on each other.
 - New games get a cover, a wide capsule, a background and a logo by themselves. For the games you have already there is "Get missing artwork".

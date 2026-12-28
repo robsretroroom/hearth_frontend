@@ -795,7 +795,8 @@ abstract class FirelightShotsTest {
         pad(Pad.L1); pad(Pad.L1); org.junit.Assert.assertEquals("shortcuts", vm.qamTab)
         pad(Pad.R1); pad(Pad.R1); org.junit.Assert.assertEquals("game", vm.qamTab)
         press(enter); settle(400)
-        org.junit.Assert.assertTrue("the first row is Favorite: " + app.hearth.home.ui.LastFocus.bounds + " " + vm.dialog + " " + vm.qamTab + " " + vm.focusMemory + " " + vm.data.value.meta["snes-2"], vm.data.value.meta["snes-2"]?.favorite != artLibrary().meta["snes-2"]?.favorite)
+        val g = vm.focusMemory["snes"]!!
+        org.junit.Assert.assertTrue("the first row is Favorite", (vm.data.value.meta[g]?.favorite == true) != (artLibrary().meta[g]?.favorite == true))
     })
     @Test fun realQamActivity() = menu("real_qam_activity", "activity")
     @Test fun realQamShortcuts() = menu("real_qam_shortcuts", "shortcuts")

@@ -373,6 +373,15 @@ class SuiteTest {
         } finally { Net.testAnswer = null; Net.testOnline = null }
     }
 
+    /** The real activity starts and draws, with the switch for the animations built into it. */
+    @Test fun theAppStarts() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(5) }
+        val compose = a.get().findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as androidx.compose.ui.platform.ComposeView
+        assertTrue("something is drawn", compose.hasComposition && compose.childCount > 0)
+        a.pause().stop().destroy()
+    }
+
     /** The letter on the confirm button: empty until it was asked for, then handed over beside confirm. */
     @Test fun lettersOnTheButtons() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
