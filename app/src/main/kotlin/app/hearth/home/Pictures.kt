@@ -14,9 +14,10 @@ object Pictures {
     private val name = Regex("(.+)-(cover|hero|logo|wide)-(\\d+)\\.img")
 
     fun of(m: GameMeta?, kind: String): String? = when (kind) { "cover" -> m?.cover; "wide" -> m?.wide; "logo" -> m?.logo; else -> m?.hero }
-    /** Only the path. A picture that is there is no longer a removed one. */
+    /** Only the path. A picture that is there is no longer a removed one, and a new one is not the player's unless the caller says so. */
     fun put(m: GameMeta, kind: String, path: String?): GameMeta {
         val n = when (kind) { "cover" -> m.copy(cover = path); "wide" -> m.copy(wide = path); "logo" -> m.copy(logo = path); else -> m.copy(hero = path) }
+            .let { if (path != of(m, kind) && kind in it.own) it.copy(own = it.own - kind) else it }
         return if (path != null && kind in n.artRemoved) n.copy(artRemoved = n.artRemoved - kind) else n
     }
     /** The file is there and not empty. */

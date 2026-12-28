@@ -21,7 +21,7 @@ Hearth starts your emulators and keeps your collection tidy. It contains no game
 - **Everything together.** Cauldron and Ember, the companion keyboard, can follow Hearth's theme, accent colour and confirm button with their "Match Hearth" switch (from version 0.2.0 on).
 - **PC and Android games.** GameNative, Winlator, DroidDeck, Peanuts Native and installed apps can sit beside your ROMs.
 - **Two editions.** *Standard*, and *QAM* with the Quick Access Menu for handhelds that need it (extra permissions: write settings, notification policy, Wi-Fi state).
-- **Backups.** One JSON file in `Hearth/Backups`; API keys are left out unless you turn that on.
+- **Backups.** One JSON file in `Hearth/Backups`, and the pictures you chose yourself beside it in `Artwork/hearth`; API keys are left out unless you turn that on.
 
 ## Install
 

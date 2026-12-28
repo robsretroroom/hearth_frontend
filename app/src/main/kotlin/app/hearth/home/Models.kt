@@ -108,6 +108,8 @@ data class GameMeta(
     val artFrom: Map<String, String> = emptyMap(),
     /** A picture the player chose or uploaded. Replacing artwork leaves these alone unless asked. */
     val userPicked: Boolean = false,
+    /** Which of the pictures the player chose or uploaded: the kind, to the name of its copy beside the backups ("" until there is one). See [OwnPictures]. */
+    val own: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -126,6 +128,8 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.DARK,
     val accent: Int = 0,
     val bgImage: String? = null,
+    /** The name of its copy beside the backups, "" until there is one. See [OwnPictures]. */
+    val bgSaved: String = "",
     val bgBlur: Int = 12,
     val platformGrid: Boolean = false,
     val gameGrid: Boolean = false,

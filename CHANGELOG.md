@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0-rc20
+**Firelight:** your own pictures are in the backup. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Backups keep the pictures you chose yourself.
+- Restoring brings your pictures back first.
+- The list of artwork ends softly.
+- A backup copies the covers, wide capsules, backgrounds and logos you chose or uploaded to `Backups/Artwork/hearth` in the Hearth folder, each only once. Pictures Hearth found by itself are searched for again.
+- Your own background image is in the backup too.
+- When one of your pictures can't be copied, the backup is still saved and says so.
+- Restoring first and choosing the folder of your games afterwards: your pictures and favorites move over to it.
+- Whether root is allowed is no longer taken from a backup.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/d288ad8
+
 ## 0.3.0-rc19
 **Firelight:** the setup fits on every screen. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

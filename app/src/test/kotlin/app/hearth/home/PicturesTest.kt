@@ -251,4 +251,183 @@ class PicturesTest {
     }
 
     private fun kotlinx.coroutines.CoroutineScope.launchIt(f: suspend () -> Unit) { launch { f() } }
+
+    // ---- the player's own pictures in the backup
+
+    private val suite get() = File(roms.parentFile!!.path)
+    private val kept get() = File(suite, "Backups/Artwork/hearth")
+    private fun keptPictures() = kept.listFiles().orEmpty().filter { !it.name.startsWith(".") }
+    private fun own(n: Int) = png + byteArrayOf(n.toByte())
+    /** As after a new installation: what Hearth had in its own storage is gone. */
+    private fun reinstall() { covers.deleteRecursively(); listOf("", ".last", ".tmp").forEach { File(dataFile.path + it).delete() } }
+    /** Moves the newest backup back in time, so the next one does not get the same name. */
+    private fun older(day: Int) = listOf(File(suite, "Backups"), Backup.oldDir()).forEach { d -> Backup.inDir(d).firstOrNull { !it.name.contains("-2020") }?.let { it.renameTo(File(d, "hearth-backup-202001$day-120000.json")) } }
+    private fun fresh() = AppData(settings = library(null).settings.copy(firstRunDone = false, firstRunStep = 1, romRoot = "", suiteFolder = suite.path, steamGridKey = ""))
+
+    @Test fun ownPicturesComeBack() {
+        Backup.oldDir().deleteRecursively()
+        val found = picture("hero", 1); val cover = picture("cover", 2, own(1)); val logo = picture("logo", 2, own(1)); val wide = picture("wide", 2, own(2))
+        val vm = hearth(library(GameMeta(hero = found.path)))
+        vm.useArt(game, "cover", cover.path, "https://x.test/a.png"); vm.useArt(game, "logo", logo.path); vm.useArt(game, "wide", wide.path)
+        vm.backupNow()
+        wait("the backup") { Backup.inDir(File(suite, "Backups")).isNotEmpty() && vm.meta()!!.own.values.none { it.isBlank() } }
+        assertEquals("each only once, and not the one Hearth found", 2, keptPictures().size)
+        assertEquals("the old place names them, but has no second copy", false, File(Backup.oldDir(), "Backups/Artwork").exists())
+        assertTrue(File(kept, ".nomedia").exists())
+        assertTrue("only a name, never an address", "x.test" !in Backup.inDir(File(suite, "Backups")).first().readText())
+        val times = keptPictures().associate { it.name to it.lastModified() }
+        older(1); vm.backupNow()
+        wait("the second backup") { Backup.inDir(File(suite, "Backups")).size == 2 }
+        assertEquals("nothing is copied again", times, keptPictures().associate { it.name to it.lastModified() })
+
+        reinstall()
+        Net.testAnswer = ::source
+        dataFile.writeText(text(fresh()))
+        val s = Store(context)
+        val file = Backup.list(suite).first()
+        assertEquals("all are there", 0, Backup.restore(s, file, covers, emptyList(), setup = false))
+        val m = s.state.value.meta[id]!!
+        assertTrue(File(m.cover!!).readBytes().contentEquals(own(1)) && File(m.logo!!).readBytes().contentEquals(own(1)) && File(m.wide!!).readBytes().contentEquals(own(2)))
+        assertFalse("the one Hearth found is searched for", Pictures.there(m.hero)); assertTrue(asked.isEmpty())
+        assertTrue(m.userPicked); assertEquals(setOf("cover", "logo", "wide"), m.own.keys)
+        assertEquals("the window still knows where it came from", m.artFrom.keys, setOf(File(m.cover!!).name))
+        s.update { it.copy(settings = it.settings.copy(firstRunDone = true, autoCover = true, steamGridKey = "key")) }
+        val vm2 = hearth(s.state.value)
+        wait("the search for the missing one", 2) { Pictures.there(vm2.meta()?.hero) }
+        assertEquals("the player's own stay", listOf(m.cover, m.logo, m.wide), vm2.meta()!!.let { listOf(it.cover, it.logo, it.wide) })
+        vm2.stopFetch()
+    }
+
+    @Test fun pictureGoesWithTheLastBackupThatNamesIt() {
+        Backup.oldDir().deleteRecursively()
+        val vm = hearth(library(GameMeta()))
+        fun backup(day: Int, bytes: Int) {
+            val f = picture("cover", day, own(bytes)); vm.useArt(game, "cover", f.path)
+            Backup.write(vm.store, false, suite); older(day)
+        }
+        backup(10, 1); backup(11, 2)
+        assertEquals("an older backup still names the first", 2, keptPictures().size)
+        listOf(File(suite, "Backups"), Backup.oldDir()).forEach { File(it, "hearth-backup-20200110-120000.json").delete() }
+        backup(12, 3)
+        assertEquals(2, keptPictures().size)
+        assertTrue(keptPictures().none { it.readBytes().contentEquals(own(1)) })
+        File(suite, "Backups/hearth-backup-20200111-120000.json").let { it.delete(); it.mkdirs() }
+        vm.clearArt(game, "cover")
+        Backup.write(vm.store, false, suite)
+        assertTrue("those the backups name stay", keptPictures().any { it.readBytes().contentEquals(own(3)) })
+    }
+
+    @Test fun backupSaysWhatItCouldNotCopy() {
+        Backup.oldDir().deleteRecursively()
+        val cover = picture("cover", 1, own(1))
+        val vm = hearth(library(GameMeta()))
+        vm.useArt(game, "cover", cover.path)
+        cover.delete()
+        vm.backupNow()
+        wait("the backup") { vm.toast?.contains("could not be copied") == true }
+        assertTrue(vm.toast!!, vm.toast!!.startsWith("Saved hearth-backup-") && "1 picture of yours" in vm.toast!!)
+        assertEquals(1, Backup.inDir(File(suite, "Backups")).size)
+        val s = Store(context)
+        assertEquals("and so does the restore", 1, Backup.restore(s, Backup.list(suite).first(), covers, emptyList(), setup = false))
+    }
+
+    @Test fun withoutAHearthFolder() {
+        Backup.oldDir().deleteRecursively()
+        val vm = hearth(library(GameMeta()))
+        vm.useArt(game, "cover", picture("cover", 1, own(1)).path)
+        val w = Backup.write(vm.store, false, null)
+        assertEquals(Backup.oldDir(), w.file.parentFile); assertEquals(0, w.missing)
+        val dir = File(Backup.oldDir(), "Backups/Artwork/hearth")
+        assertEquals(1, dir.listFiles()!!.count { !it.name.startsWith(".") })
+        // a Hearth folder that comes later gets them with the backups
+        val new = File(tmp.root, "later/Hearth"); Suite.ensure(new, "")
+        Suite.bringOwn(new, Backup.oldDir(), Backup.oldDir())
+        assertEquals(1, File(new, "Backups/Artwork/hearth").listFiles()!!.count { !it.name.startsWith(".") })
+    }
+
+    @Test fun oldBackupWithoutPictures() {
+        val all = json.encodeToJsonElement(AppData.serializer(), library(GameMeta(plays = 5, userPicked = true, cover = "/gone.img"))) as kotlinx.serialization.json.JsonObject
+        val meta = (all["meta"] as kotlinx.serialization.json.JsonObject).mapValues { (_, m) -> kotlinx.serialization.json.JsonObject((m as kotlinx.serialization.json.JsonObject).filterKeys { it != "own" }) }
+        val settings = kotlinx.serialization.json.JsonObject((all["settings"] as kotlinx.serialization.json.JsonObject).filterKeys { it != "bgSaved" })
+        val f = File(tmp.root, "old.json").apply { writeText(kotlinx.serialization.json.JsonObject(all + mapOf("meta" to kotlinx.serialization.json.JsonObject(meta), "settings" to settings)).toString()) }
+        dataFile.writeText(text(fresh()))
+        val s = Store(context)
+        assertEquals(0, Backup.restore(s, f, covers, emptyList(), setup = false))
+        assertEquals(5, s.state.value.meta[id]!!.plays)
+    }
+
+    @Test fun ownPictureComesBackAtTheStart() {
+        Backup.oldDir().deleteRecursively()
+        val cover = picture("cover", 1, own(1))
+        val vm = hearth(library(GameMeta()))
+        vm.useArt(game, "cover", cover.path)
+        Backup.write(vm.store, false, suite); vm.store.saveNow()
+        val d = vm.data.value
+        cover.delete()
+        val vm2 = hearth(d)
+        assertTrue(File(vm2.meta()!!.cover!!).readBytes().contentEquals(own(1)))
+    }
+
+    @Test fun ownBackgroundComesBack() {
+        Backup.oldDir().deleteRecursively()
+        val bg = File(context.filesDir, "background-1.img").apply { writeBytes(own(9)) }
+        val vm = hearth(library(null).let { it.copy(settings = it.settings.copy(bgImage = bg.path)) })
+        val w = Backup.write(vm.store, false, suite)
+        bg.delete(); reinstall()
+        dataFile.writeText(text(fresh()))
+        val s = Store(context)
+        assertEquals(0, Backup.restore(s, w.file, covers, emptyList(), setup = false))
+        assertTrue(File(s.state.value.settings.bgImage!!).readBytes().contentEquals(own(9)))
+    }
+
+    /** First the backup, then the folder of the games: what Hearth knows about them moves over, their own pictures too. */
+    @Test fun restoredThenTheFolderIsChosen() {
+        Backup.oldDir().deleteRecursively()
+        val vm = hearth(library(GameMeta()))
+        vm.useArt(game, "cover", picture("cover", 1, own(1)).path); vm.toggleFavorite(game)
+        val w = Backup.write(vm.store, false, suite)
+        val text = w.file.readText().replace(roms.path, "/storage/0000-0000/Hearth/Roms").replace(id, Scanner.gameId("/storage/0000-0000/Hearth/Roms/snes/one.sfc"))
+        w.file.writeText(text)
+        reinstall()
+        val vm2 = hearth(fresh())
+        vm2.restore(w.file)
+        wait("the restore") { vm2.restoredInSetup && vm2.missingRoms != null }
+        vm2.useRoms(roms.path)
+        wait("the scan") { vm2.data.value.games["snes"].orEmpty().any { it.id == id } && vm2.busy == null }
+        val m = vm2.meta()!!
+        assertTrue(m.favorite); assertTrue(File(m.cover!!).readBytes().contentEquals(own(1)))
+    }
+
+    /** Every setting is in the backup, or named as one that belongs to this device. A new one that is in neither fails here. */
+    @Test fun everySettingIsInTheBackup() {
+        Backup.oldDir().deleteRecursively()
+        val base = json.encodeToJsonElement(Settings.serializer(), Settings()) as kotlinx.serialization.json.JsonObject
+        val d = Settings.serializer().descriptor
+        val other = kotlinx.serialization.json.JsonObject(base.keys.associateWith { k ->
+            val e = d.getElementDescriptor(d.getElementIndex(k)); val was = base.getValue(k)
+            when (e.kind) {
+                kotlinx.serialization.descriptors.PrimitiveKind.BOOLEAN -> kotlinx.serialization.json.JsonPrimitive(was.toString() != "true")
+                kotlinx.serialization.descriptors.PrimitiveKind.INT, kotlinx.serialization.descriptors.PrimitiveKind.LONG -> kotlinx.serialization.json.JsonPrimitive(was.toString().toLong() + 1)
+                kotlinx.serialization.descriptors.SerialKind.ENUM -> kotlinx.serialization.json.JsonPrimitive((0 until e.elementsCount).map { e.getElementName(it) }.first { "\"$it\"" != was.toString() })
+                kotlinx.serialization.descriptors.StructureKind.LIST -> kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("x")))
+                else -> kotlinx.serialization.json.JsonPrimitive("x-$k")
+            }
+        })
+        val bg = File(context.filesDir, "background-5.img").apply { writeBytes(own(5)) }
+        val there = json.decodeFromJsonElement(Settings.serializer(), other).copy(bgImage = bg.path)
+        dataFile.writeText(text(AppData(settings = there)))
+        for (keys in listOf(true, false)) {
+            val w = Backup.write(Store(context), keys, null)
+            val here = Store(context).apply { replace(AppData()) }
+            Backup.restore(here, w.file, covers, emptyList(), setup = false)
+            val got = json.encodeToJsonElement(Settings.serializer(), here.state.value.settings) as kotlinx.serialization.json.JsonObject
+            val want = json.encodeToJsonElement(Settings.serializer(), there) as kotlinx.serialization.json.JsonObject
+            assertTrue("the lists name only what exists", base.keys.containsAll(Backup.DEVICE + Backup.KEYS))
+            val lost = base.keys.filter { got[it] != want[it] } - Backup.DEVICE - (if (keys) emptySet() else Backup.KEYS) - "bgSaved"
+            assertEquals("not in the backup, and not in Backup.DEVICE", emptyList<String>(), lost)
+            // a search is noted for afterwards, the rest of the device's own stays as it was here
+            for (k in Backup.DEVICE - "artPending") assertEquals(k, base[k], got[k])
+            File(w.file.path).delete()
+        }
+    }
 }

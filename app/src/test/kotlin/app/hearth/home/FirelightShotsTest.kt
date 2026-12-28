@@ -1110,6 +1110,13 @@ abstract class FirelightShotsTest {
         pad(Pad.R1, settle); pad(Pad.R1, settle)
         org.junit.Assert.assertEquals(seen[0], app.hearth.home.ui.LastFocus.bounds)
     }
+    /** In the middle of the list both ends are soft, and the picture with the focus is clear of them. */
+    @Test fun artworkListScrolled() = pictures("real_pictures_in_use_scrolled", artLibrary()) { vm, settle ->
+        val list = vm.testCandidates!!
+        vm.testCandidates = { k -> (0..2).flatMap { n -> list(k).map { it.copy(url = it.url + "-" + n) } } }
+        pad(Pad.R1, settle); repeat(1) { press(down); settle(400) }
+        onPicture("the second row")
+    }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun artworkShouldersPhone() = pictures("real_phone_pictures_in_use_r1", artLibrary()) { _, settle -> repeat(3) { pad(Pad.R1, settle) } }
     /** While the list loads the focus stays on the tab; it goes to the first picture then, unless the player has moved it. */
     @Test fun artworkWaitsForTheList() = pictures("real_pictures_in_use_loading", artLibrary()) { vm, settle ->
@@ -1402,8 +1409,8 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneUpdateDialog() = real("real_phone_update_dialog", library { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
 
     @Test fun realFlareUpdateDialog() = real("real_flare_update_dialog", library { it.copy(accent = 11) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
-    @Test fun realWhatChanged() = real("real_what_changed", library()) { vm -> vm.installed = "0.3.0-rc19"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneWhatChanged() = real("real_phone_what_changed", library { it.copy(controllerMode = 2) }) { vm -> vm.installed = "0.3.0-rc19"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
+    @Test fun realWhatChanged() = real("real_what_changed", library()) { vm -> vm.installed = "0.3.0-rc20"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneWhatChanged() = real("real_phone_what_changed", library { it.copy(controllerMode = 2) }) { vm -> vm.installed = "0.3.0-rc20"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
 
     // ---- by touch: the first tap selects, the second starts
     private fun twoTaps(name: String, x: Float, y: Float, change: (Settings) -> Settings) = real(name, artLibrary { change(it).copy(controllerMode = 2) }, then = { vm, settle ->

@@ -20,6 +20,7 @@ import app.hearth.home.ui.firelight.FireMenuPanel
 import app.hearth.home.ui.firelight.FireMenuScrim
 import app.hearth.home.ui.firelight.FireFocusKind
 import app.hearth.home.ui.firelight.FireBarTrack
+import app.hearth.home.ui.firelight.fireEdgeFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -1000,7 +1001,7 @@ private fun SetupSystemDialog(vm: AppViewModel, id: String) {
 }
 
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
     val d by vm.data.collectAsState()
@@ -1116,10 +1117,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
             }
         }
     }
+    // the list fades out softly where it goes on, and what has the focus stays clear of that
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(26.dp)) {
     LazyVerticalGrid(
         GridCells.Adaptive(coverColumn(ratio, 100.dp, 140.dp, 190.dp)),
         // as high as there is room; the buttons below always stay in view
-        Modifier.weight(1f, fill = false).heightIn(max = if (LocalCompact.current) 560.dp else 260.dp), state = gridState,
+        Modifier.weight(1f, fill = false).heightIn(max = if (LocalCompact.current) 560.dp else 260.dp).fireEdgeFade({ gridState.above() }, { gridState.below() }), state = gridState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(FireSpec.EDGE),
         horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP),
     ) {
@@ -1139,6 +1142,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
         if (message != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SubLabel(message, size = 16, maxLines = 3) }
         if (shown < all.size) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { CButton("Load more", { focusIdx = shown; shown += 10 }) }
     }
+    }
     Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         CButton("Upload my own", { vm.pickImage?.invoke { uri -> if (artKind == "cover") vm.setCoverFromUri(g, uri) else vm.setArtFromUri(g, uri, artKind) } })
@@ -1147,6 +1151,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
         Spacer(Modifier.weight(1f))
         CButton("Done", { vm.dialog = null }, primary = true)
     }
+}
+
+/** How many pixels of the grid lie beyond its top and its bottom edge; past the first row it is enough to know that there are many. */
+private fun androidx.compose.foundation.lazy.grid.LazyGridState.above(): Int = if (firstVisibleItemIndex > 0) 10_000 else firstVisibleItemScrollOffset
+private fun androidx.compose.foundation.lazy.grid.LazyGridState.below(): Int = layoutInfo.let { i ->
+    val last = i.visibleItemsInfo.lastOrNull() ?: return 0
+    if (last.index < i.totalItemsCount - 1) 10_000
+    else (i.visibleItemsInfo.maxOf { it.offset.y + it.size.height } + i.afterContentPadding - i.viewportEndOffset).coerceAtLeast(0)
 }
 
 /** What the game has now: cover, wide capsule, background and logo side by side, two by two held upright. A opens the tab of that kind. */

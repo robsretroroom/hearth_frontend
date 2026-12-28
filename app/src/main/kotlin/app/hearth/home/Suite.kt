@@ -117,6 +117,9 @@ object Suite {
         val to = backups(dir)
         val wanted = (Backup.inDir(backups) + Backup.inDir(to)).distinctBy { it.name }.sortedByDescending { it.name }.take(Backup.KEEP)
         for (f in wanted) if (f.parentFile != to) copyChecked(f, File(to, f.name))
+        // the pictures that belong to them
+        val pictures = OwnPictures.dir(dir)
+        OwnPictures.dir(OwnPictures.rootOf(File(backups, "x"))).listFiles { f -> f.isFile && f.extension != "part" }.orEmpty().forEach { f -> File(pictures, f.name).let { if (!it.exists()) copyChecked(f, it) } }
         val own = File(shared, HearthFolder.HEARTH_SHARED)
         val mine = File(shared(dir), HearthFolder.HEARTH_SHARED)
         if (own.isFile && !mine.exists()) copyChecked(own, mine)

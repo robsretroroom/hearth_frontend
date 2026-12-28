@@ -1424,16 +1424,14 @@ private data class SetupCard(val title: String, val sub: String, val task: FireS
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.SetupCards(cards: List<SetupCard>, fr: FocusRequester? = null, at: Int = -1) {
     val f = LocalPal.current.fire
-    val two = LocalCompact.current
     Spacer(Modifier.height(6.dp))
     SetupBody(FireSpec.GAP) {
         cards.chunked(2).forEachIndexed { r, row ->
             // two cards beside each other are equally high
-            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 row.forEachIndexed { c, card ->
                     FocusBox(card.act, Modifier.weight(1f).fillMaxHeight().then(if (fr != null && r * 2 + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
-                        if (two) NarrowOptionCard(card, f, LocalItemFocused.current, LocalAnim.current)
-                        else FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current, task = card.task, quiet = card.quiet)
+                        FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current, task = card.task, quiet = card.quiet)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -1466,24 +1464,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.SetupBody(gap: Dp = 0
                 .fireListFade(state).verticalScroll(state).padding(SETUP_BLEED),
             verticalArrangement = Arrangement.spacedBy(gap), content = content,
         )
-    }
-}
-
-/** The kit's option card for a narrow screen, where two beside each other leave little room: the same, but the title may take two lines. The kit's own cuts it off. */
-@Composable
-private fun NarrowOptionCard(card: SetupCard, pal: app.hearth.home.ui.firelight.FirePal, focused: Boolean, animate: Boolean) {
-    val dim = card.quiet || (card.task != null && !card.task.next)
-    val shape = RoundedCornerShape(FireSpec.CARD_RADIUS)
-    Column(
-        Modifier.fillMaxSize().fireFocus(focused, FireFocusKind.Grow, FireSpec.CARD_RADIUS, pal, animate).clip(shape)
-            .fireFocusFill(focused, pal, shape, animate, Modifier.fireGlass(pal, shape)).padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (card.task != null) FireEmberDot(card.task.done, pal)
-            BasicText(card.title, style = fireText(17.sp, fireInk(focused, pal.onFocus, if (dim) pal.sub else pal.text, animate), FontWeight.SemiBold), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        BasicText(card.sub, style = fireText(FireType.SMALL, fireInk(focused, pal.onFocusSub, if (dim) pal.sub.copy(alpha = 0.75f) else pal.sub, animate)), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

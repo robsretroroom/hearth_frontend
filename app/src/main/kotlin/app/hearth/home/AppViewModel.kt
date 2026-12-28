@@ -351,7 +351,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // before anything else: pictures whose entry got lost are linked again
             val lost = checkPictures()
             ensureSuite()
-            runCatching { Backup.maybeWeekly(store, suiteDir()) }
+            runCatching { Backup.maybeWeekly(store, suiteDir()) }.getOrNull()?.takeIf { it.missing > 0 }?.let { w -> withContext(Dispatchers.Main) { fail("Weekly backup saved. " + notCopied(w.missing)) } }
             refreshApps()
             if (hasStorageAccess() && (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank())) scanAll(silent = true)
             // an artwork search that was cut off by closing the app carries on; without one, only the pictures that are gone are fetched
@@ -668,11 +668,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } finally { suiteLock.unlock() }
     }
 
+    /** The games are in [path] now. When the folder they were in is not here (a backup from another device), what Hearth knows about them moves over. */
+    private suspend fun gamesAre(path: String) = withContext(Dispatchers.IO) {
+        val old = data.value.settings.romRoot
+        val follow = old.isNotBlank() && old != path && !File(old).isDirectory
+        store.update { d -> (if (follow) Suite.follow(d, listOf(File(old)), File(path)) else d).let { it.copy(settings = it.settings.copy(romRoot = path)) } }
+    }
+
     /** The folder of the games, chosen by the player. Choosing the Hearth folder itself means the games in it. */
     fun useRoms(path: String) {
         viewModelScope.launch {
             val p = withContext(Dispatchers.IO) { File(path).let { f -> if (HearthFolder.isHearthFolder(f.name) { File(f, it).exists() }) Suite.gamesOf(f).path else path } }
-            set { it.copy(romRoot = p) }
+            gamesAre(p)
             ensureSuite()
             scanAll()
         }
@@ -684,7 +691,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val roms = withContext(Dispatchers.IO) { Suite.gamesOf(dir) }
             val none = withContext(Dispatchers.IO) { Suite.storageThere(roms.path) && Catalog.systems.none { Scanner.findFolder(roms.path, it) != null } }
             set { it.copy(suiteFolder = dir.path) }
-            if (none) createHearthFolders(roms.path).onFailure { fail(it.message ?: "Could not create the folders") } else set { it.copy(romRoot = roms.path) }
+            if (none) createHearthFolders(roms.path).onFailure { fail(it.message ?: "Could not create the folders") } else gamesAre(roms.path)
             ensureSuite()
             scanAll()
         }
@@ -1355,7 +1362,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val old = Pictures.of(data.value.meta[g.id], kind)
         editMeta(g.id) { m ->
             var n = Pictures.put(m, kind, path)
-            if (picked) n = n.copy(userPicked = true, artTried = n.artTried || kind != "cover")
+            if (picked) n = n.copy(userPicked = true, own = n.own + (kind to ""), artTried = n.artTried || kind != "cover")
             if (old != null && old != path && !artWindow) n = n.copy(artFrom = n.artFrom - File(old).name)
             n.from(path, url)
         }
@@ -1386,11 +1393,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Compares what is noted with the files: links pictures again whose entry got lost. Returns the games that miss one whose file is really gone. */
     private suspend fun checkPictures(): Set<String> {
+        // the player's own that have a copy beside the backups come from there
+        if (hasStorageAccess()) {
+            val back = withContext(Dispatchers.IO) { OwnPictures.bring(data.value, listOfNotNull(suiteDir(), Backup.oldDir()).map { OwnPictures.dir(it) }, coversDir) }
+            back.links.forEach { l -> editMeta(l.game) { OwnPictures.put(it, l) }; pictureLog.add("brought back", l.kind, l.game, "from beside the backups") }
+            back.background?.let { p -> set { it.copy(bgImage = p) } }
+        }
         val d = data.value
         val r = withContext(Dispatchers.IO) { Pictures.check(d, coversDir) }
         val titles by lazy { d.games.values.flatten().associate { it.id to (d.meta[it.id]?.titleOverride ?: it.title) } }
         r.links.filter { l -> Pictures.of(data.value.meta[l.game], l.kind) == l.from }.forEach { l ->
-            editMeta(l.game) { m -> if (Pictures.of(m, l.kind) == l.from) Pictures.put(m, l.kind, l.to) else m }
+            editMeta(l.game) { m -> if (Pictures.of(m, l.kind) != l.from) m else Pictures.put(m, l.kind, l.to).let { n -> if (l.from != null && File(l.from).name == File(l.to).name) n.copy(own = m.own) else n } }
             pictureLog.add("linked again", l.kind, titles[l.game] ?: l.game, if (l.from == null) "the entry was lost, the file was there" else "the entry named a file that is gone")
         }
         val lost = LinkedHashSet<String>()
@@ -2091,13 +2104,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- backup, import, updates ----------
 
+    private fun notCopied(n: Int) = counted(n, "picture") + " of yours could not be copied"
+
     fun backupNow() {
         viewModelScope.launch(Dispatchers.IO) {
             val s = data.value.settings
             ensureSuite()
             val r = runCatching { Backup.write(store, s.backupKeys, suiteDir()) }
             withContext(Dispatchers.Main) {
-                r.onSuccess { set { x -> x.copy(lastBackup = System.currentTimeMillis()) }; say(if (suiteMissing) "Hearth folder not found. Saved in Documents/Hearth instead" else "Saved " + it.name) }
+                r.onSuccess {
+                    set { x -> x.copy(lastBackup = System.currentTimeMillis()) }
+                    val where = if (suiteMissing) "Hearth folder not found. Saved in Documents/Hearth instead" else "Saved " + it.file.name
+                    if (it.missing == 0) say(where) else say(where + ". " + notCopied(it.missing), 6000)
+                }
                     .onFailure { fail("Backup failed: " + (it.message ?: "")) }
             }
         }
@@ -2107,8 +2126,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val setup = !data.value.settings.firstRunDone || current is Screen.FirstRun
         val step = firstRunStep
         viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { Backup.restore(store, f, setup) } }
+            val r = withContext(Dispatchers.IO) { runCatching { Backup.restore(store, f, coversDir, Suite.find().map { it.dir }, setup) } }
             r.onFailure { fail("Restore failed: " + (it.message ?: "")); return@launch }
+            val done = "Restored" + (r.getOrNull() ?: 0).let { if (it == 0) "" else ". " + counted(it, "picture") + " of yours " + (if (it == 1) "is" else "are") + " not beside the backup" }
             if (setup) {
                 // the setup goes on with its next step; its end fetches the artwork
                 restoredInSetup = true
@@ -2116,12 +2136,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 missingRoms = if (roms.isNotBlank() && !withContext(Dispatchers.IO) { File(roms).isDirectory }) roms else null
                 // without the folder of the games the step is not done: they may be somewhere else on this device
                 if (firstRunStep == step && roms.isNotBlank() && missingRoms == null) firstRunStep = step + 1
-                say("Restored")
+                say(done)
                 ensureSuite()
                 scanAll(silent = true)
             } else {
                 goHome()
-                if (data.value.settings.autoCover) startMissingArt("Restored") else say("Restored")
+                if (data.value.settings.autoCover) startMissingArt(done) else say(done)
             }
         }
     }
@@ -2236,7 +2256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setBackground(uri: Uri?) {
         if (uri == null) {
             val old = data.value.settings.bgImage
-            set { it.copy(bgImage = null) }
+            set { it.copy(bgImage = null, bgSaved = "") }
             old?.let { deleteLater(it) }
             return
         }
@@ -2246,7 +2266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 if (ok) {
                     val old = data.value.settings.bgImage
-                    set { it.copy(bgImage = dest.path) }
+                    set { it.copy(bgImage = dest.path, bgSaved = "") }
                     old?.let { deleteLater(it) }
                 } else fail("Could not read that image")
             }
