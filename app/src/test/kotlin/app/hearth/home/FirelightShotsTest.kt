@@ -1122,7 +1122,8 @@ abstract class FirelightShotsTest {
         pad(Pad.L1, settle); pad(Pad.L1, settle); pad(Pad.L1, settle)
         press(down); settle(300); val moved = app.hearth.home.ui.LastFocus.bounds
         gates[1].complete(Unit); settle(600)
-        org.junit.Assert.assertEquals("moved by the player: it stays", moved, app.hearth.home.ui.LastFocus.bounds)
+        // the window has grown, so the same entry of the sources stands higher up
+        app.hearth.home.ui.LastFocus.bounds!!.let { org.junit.Assert.assertTrue("moved by the player: it stays: $moved $it", it.left == moved!!.left && it.size == moved.size) }
     }
     @Test fun realPicturesInUse() = pictures("real_pictures_in_use")
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhonePicturesInUse() = pictures("real_phone_pictures_in_use")

@@ -98,7 +98,7 @@ sealed class Dlg {
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
     data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** A line under each entry. */ val subs: List<String?>? = null, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, val onPick: (Int) -> Unit) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
     object Tour : Dlg()
     /** The tour of the Quick Access Menu. */
@@ -301,6 +301,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Set by the setup on Welcome and Games: Next. Once the confirm button is learned or a Hearth folder is chosen the focus goes there and not back to the card that asked. */
     var focusOnceChosen: androidx.compose.ui.focus.FocusRequester? = null
     private var screenBeforeDialog: Screen? = null
+    /** Call while a dialog is open: the focus goes to [fr] when it closes, and not back to what opened it. */
+    fun focusAfterDialog(fr: androidx.compose.ui.focus.FocusRequester) { if (dialog != null) focusBeforeDialog = fr }
 
     /** Set by MainActivity. They open the system pickers. */
     var pickFolder: (((String) -> Unit) -> Unit)? = null
@@ -2051,16 +2053,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         dialog = Dlg.Info(LEARN_CONFIRM_TITLE, "Press the button you use to confirm. Hearth then asks which letter is on it. Close this window to cancel.")
     }
 
-    /** The button is known by how the controller reports it, "A" or "B". What is printed on it only the player can see. */
+    /** In the setup the step is done with the answer, so the focus goes on to Next. The button is known by how the controller reports it, "A" or "B". What is printed on it only the player can see. */
     fun learnConfirm(keyCode: Int) {
         val isB = keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B
         // the print does not change with the layout, so the letter follows the button until the question is answered
         set { x -> x.copy(nintendoLayout = isB, confirmLetter = if (x.confirmLetter.isBlank() || x.nintendoLayout == isB) x.confirmLetter else if (x.confirmLetter == "A") "B" else "A") }
         val now = data.value.settings.confirmLetter.ifBlank { if (isB) "B" else "A" }
-        dialog = Dlg.Pick("Which letter is on that button?", listOf("A", "B"), if (now == "B") 1 else 0) { i ->
+        dialog = Dlg.Pick("Which letter is on that button?", listOf("A", "B"), if (now == "B") 1 else 0, next = if (current is Screen.FirstRun) focusOnceChosen else null) { i ->
             set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
-            // in the setup the step is done with that: on to Next
-            if (current is Screen.FirstRun) focusOnceChosen?.let { focusBeforeDialog = it }
             say("Confirm button set")
         }
     }

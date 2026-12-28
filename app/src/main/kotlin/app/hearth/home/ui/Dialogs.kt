@@ -333,6 +333,7 @@ private fun PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
     LazyColumn(Modifier.heightIn(max = dlgMax(360.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         itemsIndexed(pick.options) { i, name ->
             SettingRow(name, pick.subs?.getOrNull(i), if (i == pick.selected) "✓" else null, if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
+                pick.next?.let { vm.focusAfterDialog(it) }
                 vm.dialog = null
                 pick.onPick(i)
             }
