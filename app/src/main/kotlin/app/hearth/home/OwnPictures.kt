@@ -32,6 +32,17 @@ object OwnPictures {
         return d.digest().joinToString("") { "%02x".format(it) }.take(24) + "." + ext
     }
 
+    /**
+     * Before 0.3.0-rc20 Hearth only noted that a game has pictures of the player's, not which. All four of such a game count then, the ones that are really
+     * there; the icon of an app is Hearth's own drawing. Only once: what the search brings later is never the player's.
+     */
+    fun markOld(d: AppData): AppData = d.copy(
+        meta = d.meta.mapValues { (_, m) ->
+            if (!m.userPicked) m else m.copy(own = Pictures.KINDS.filter { k -> Pictures.of(m, k).let { Pictures.there(it) && !(k == "cover" && File(it!!).name.startsWith("app_")) } }.associateWith { "" } + m.own)
+        },
+        settings = d.settings.copy(ownMarked = true),
+    )
+
     /** [data] names the files. [missing]: so many of the player's pictures could not be copied. */
     class Saved(val data: AppData, val missing: Int)
 

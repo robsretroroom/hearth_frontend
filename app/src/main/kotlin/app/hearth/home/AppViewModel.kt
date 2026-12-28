@@ -350,6 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (store.trouble.isNotBlank()) pictureLog.add("note:", "library", "Hearth", store.trouble)
             // before anything else: pictures whose entry got lost are linked again
             val lost = checkPictures()
+            if (!data.value.settings.ownMarked) store.update { if (it.settings.ownMarked) it else OwnPictures.markOld(it) }
             ensureSuite()
             runCatching { Backup.maybeWeekly(store, suiteDir()) }.getOrNull()?.takeIf { it.missing > 0 }?.let { w -> withContext(Dispatchers.Main) { fail("Weekly backup saved. " + notCopied(w.missing)) } }
             refreshApps()
@@ -1456,6 +1457,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (dest == null) { fail("Could not download the picture"); return@launch }
             useArt(g, kind, dest.path, url)
         }
+    }
+
+    /** The player picked the picture that is in use already, wherever it came from: now it is theirs. */
+    fun keepArt(g: GameEntry, kind: String) {
+        val m = data.value.meta[g.id] ?: return
+        if (Pictures.of(m, kind) != null && kind !in m.own) editMeta(g.id) { it.copy(userPicked = true, own = it.own + (kind to "")) }
     }
 
     /** Makes the file at [path] the picture of [kind]. */

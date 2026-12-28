@@ -19,7 +19,7 @@ object Backup {
      * The settings that belong to this device and never come from a backup: where folders are and what is allowed here, how far the setup is, and what a
      * search has still to do. Every other setting is in the backup; a test fails when a new one is in neither.
      */
-    val DEVICE = setOf("suiteFolder", "suiteAsked", "suiteChosen", "rootGranted", "firstRunDone", "firstRunStep", "artPending", "artWaiting", "keysFromBackup", "steamGridBad", "lastBackup")
+    val DEVICE = setOf("suiteFolder", "suiteAsked", "suiteChosen", "rootGranted", "firstRunDone", "firstRunStep", "artPending", "artWaiting", "keysFromBackup", "steamGridBad", "lastBackup", "ownMarked")
     /** Only in the backup when the player allows it ("Include API keys"). */
     val KEYS = setOf("steamGridKey", "gamesDbKey", "igdbId", "igdbSecret", "ssUser", "ssPass", "ssDevId", "ssDevPass")
 
@@ -71,7 +71,8 @@ object Backup {
      * pictures are not there any more.
      */
     fun restore(store: Store, file: File, covers: File, suites: List<File>, setup: Boolean = !store.state.value.settings.firstRunDone): Int {
-        val read = store.parse(file.readText())
+        // a backup from before the pictures were marked: the ones it names that are still here count
+        val read = store.parse(file.readText()).let { if (it.settings.ownMarked) it else OwnPictures.markOld(it) }
         val back = OwnPictures.bring(read, (listOf(OwnPictures.rootOf(file)) + suites + oldDir()).distinct().map { OwnPictures.dir(it) }, covers)
         val incoming = read.copy(meta = read.meta + back.links.groupBy { it.game }.mapValues { (id, l) -> l.fold(read.meta.getValue(id), OwnPictures::put) })
         val cur = store.state.value.settings
@@ -89,7 +90,7 @@ object Backup {
             suiteFolder = cur.suiteFolder, suiteAsked = cur.suiteAsked, suiteChosen = cur.suiteChosen,
             // the same goes for the setup: a backup says it is done, but here it may still be running
             firstRunDone = cur.firstRunDone, firstRunStep = cur.firstRunStep,
-            rootGranted = cur.rootGranted, lastBackup = cur.lastBackup,
+            ownMarked = cur.ownMarked, rootGranted = cur.rootGranted, lastBackup = cur.lastBackup,
             // a background that is not here and did not come back is none
             bgImage = back.background ?: s.bgImage?.takeIf { Pictures.there(it) },
             artPending = s.autoCover, artWaiting = emptyList(),

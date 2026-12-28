@@ -130,6 +130,8 @@ data class Settings(
     val bgImage: String? = null,
     /** The name of its copy beside the backups, "" until there is one. See [OwnPictures]. */
     val bgSaved: String = "",
+    /** The pictures the player chose before 0.3.0-rc20 are marked as theirs. Done once, see [OwnPictures.markOld]. */
+    val ownMarked: Boolean = false,
     val bgBlur: Int = 12,
     val platformGrid: Boolean = false,
     val gameGrid: Boolean = false,

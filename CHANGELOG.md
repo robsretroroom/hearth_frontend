@@ -6,7 +6,8 @@
 - Backups keep the pictures you chose yourself.
 - Restoring brings your pictures back first.
 - The list of artwork ends softly.
-- A backup copies the covers, wide capsules, backgrounds and logos you chose or uploaded to `Backups/Artwork/hearth` in the Hearth folder, each only once. Pictures Hearth found by itself are searched for again.
+- A backup copies the covers, wide capsules, backgrounds and logos you chose or uploaded to `Backups/Artwork/hearth` in the Hearth folder, each only once. Pictures Hearth found by itself or imported from a folder or ES-DE are not in it.
+- For games with pictures you chose before this version, all four are in the backup.
 - Your own background image is in the backup too.
 - When one of your pictures can't be copied, the backup is still saved and says so.
 - Restoring first and choosing the folder of your games afterwards: your pictures and favorites move over to it.

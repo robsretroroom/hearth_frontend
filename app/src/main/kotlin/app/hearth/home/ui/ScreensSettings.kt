@@ -477,7 +477,7 @@ private fun BackupPage(vm: AppViewModel) {
     val files = remember(s.lastBackup, s.suiteFolder) { Backup.list(vm.suiteDir()) }
     Page {
         item { SectionTitle("Back up") }
-        item { SettingRow("Back up now", "Saved in $place", more = "Saved in $place: your settings, your library, and the pictures you chose or uploaded yourself. The pictures Hearth found by itself are not in it, they are searched for again.") { vm.backupNow() } }
+        item { SettingRow("Back up now", "Saved in $place", more = "Saved in $place: your settings, your library, and the pictures you chose or uploaded yourself. The pictures Hearth found by itself or imported from a folder or ES-DE are not in it.") { vm.backupNow() } }
         item { ToggleRow("Weekly backup", "Keeps the newest ten", s.weeklyBackup) { v -> vm.set { x -> x.copy(weeklyBackup = v) } } }
         item { ToggleRow("Include API keys", "Off by default. Anyone with the file could use them", s.backupKeys) { v -> vm.set { x -> x.copy(backupKeys = v) } } }
         item { SectionTitle("Restore") }

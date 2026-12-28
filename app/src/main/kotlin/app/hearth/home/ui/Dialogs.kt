@@ -1128,7 +1128,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     ) {
         items(own.size, key = { own[it] }) { i ->
             val f = own[i]
-            Tile(File(f), "Picture set before", f == current, false, if (i == 0) firstFr else null) { vm.savingArt = null; if (f != current) vm.useArt(g, artKind, f) }
+            Tile(File(f), "Picture set before", f == current, false, if (i == 0) firstFr else null) { vm.savingArt = null; if (f != current) vm.useArt(g, artKind, f) else vm.keepArt(g, artKind) }
         }
         itemsIndexed(visible, key = { i, c -> i.toString() + c.url }) { i, c ->
             val itemFr = remember { FocusRequester() }
@@ -1137,7 +1137,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
                 if (runCatching { itemFr.requestFocus() }.isSuccess) focusIdx = -1
             }
             val picked = code != null && codes.getOrNull(i) == code
-            Tile(c.thumb, "Picture " + (i + 1), picked, vm.savingArt == artKind to c.url, if (i == 0 && own.isEmpty()) firstFr else itemFr) { if (!picked) vm.chooseArt(g, artKind, c.url) else vm.savingArt = null }
+            Tile(c.thumb, "Picture " + (i + 1), picked, vm.savingArt == artKind to c.url, if (i == 0 && own.isEmpty()) firstFr else itemFr) { if (!picked) vm.chooseArt(g, artKind, c.url) else { vm.savingArt = null; vm.keepArt(g, artKind) } }
         }
         if (message != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SubLabel(message, size = 16, maxLines = 3) }
         if (shown < all.size) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { CButton("Load more", { focusIdx = shown; shown += 10 }) }

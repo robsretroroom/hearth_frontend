@@ -368,6 +368,39 @@ class PicturesTest {
         assertTrue(File(vm2.meta()!!.cover!!).readBytes().contentEquals(own(1)))
     }
 
+    /** From before rc20: all four of a game with pictures of the player's count, the ones that are there, and only once. */
+    @Test fun oldChoicesAreMarkedOnce() {
+        val cover = picture("cover", 1, own(1)); val hero = picture("hero", 1, own(2))
+        val d = library(GameMeta(userPicked = true, cover = cover.path, hero = hero.path, logo = File(covers, "$id-logo-1.img").path))
+        val another = picture("cover", 1, own(3), game = "another")
+        val vm = hearth(d.copy(meta = d.meta + ("another" to GameMeta(cover = another.path))))
+        wait("the mark") { vm.data.value.settings.ownMarked }
+        assertEquals("the ones that are there", setOf("cover", "hero"), vm.meta()!!.own.keys)
+        assertTrue("none of the player's in this game", vm.data.value.meta["another"]!!.own.isEmpty())
+        Net.testAnswer = ::source
+        var done = false
+        kotlinx.coroutines.MainScope().launchIt { vm.fetchArt(game, onlyMissing = true); done = true }
+        wait("the search") { done }
+        assertTrue(Pictures.there(vm.meta()!!.wide)); assertEquals("what the search brings is not theirs", setOf("cover", "hero"), vm.meta()!!.own.keys)
+        vm.store.saveNow()
+        val vm2 = hearth(vm.data.value)
+        assertEquals("nor at the next start", setOf("cover", "hero"), vm2.meta()!!.own.keys)
+    }
+
+    /** An imported cover is not the player's until they pick it in the window, also when it is in use already. */
+    @Test fun importedCoverCountsOncePicked() {
+        val from = File(tmp.root, "images/snes").apply { mkdirs() }
+        File(from, "one.png").writeBytes(own(4))
+        val vm = hearth(library(GameMeta()))
+        vm.importFrom("media", from.parentFile!!.path)
+        wait("the import") { Pictures.there(vm.meta()?.cover) }
+        assertTrue(vm.meta()!!.own.isEmpty())
+        assertEquals("not in the backup", 0, OwnPictures.save(vm.data.value, suite).let { keptPictures().size })
+        vm.keepArt(game, "cover")
+        assertEquals(setOf("cover"), vm.meta()!!.own.keys); assertTrue(vm.meta()!!.userPicked)
+        OwnPictures.save(vm.data.value, suite); assertEquals(1, keptPictures().size)
+    }
+
     @Test fun ownBackgroundComesBack() {
         Backup.oldDir().deleteRecursively()
         val bg = File(context.filesDir, "background-1.img").apply { writeBytes(own(9)) }
