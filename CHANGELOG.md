@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.3.0-rc20
-**Firelight:** your own pictures are in the backup. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+**Firelight:** the pictures you chose yourself are kept. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
 - Backups keep the pictures you chose yourself.
 - Restoring brings your pictures back first.
