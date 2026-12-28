@@ -579,6 +579,7 @@ private fun ShowcasePortrait(
     // the wrong game. Only a finger's swipe selects what comes to the middle.
     var jumping by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage, jumping) { if (!jumping && pager.currentPage != at) onAt(pager.currentPage) }
+    val anim = LocalAnim.current
     LaunchedEffect(at) {
         if (pager.currentPage != at) {
             jumping = true
