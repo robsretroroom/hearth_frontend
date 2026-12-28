@@ -457,7 +457,7 @@ fun FireHearthSwitcher(
     }
 }
 
-/** "This game" in Hearth's quick menu: the game, then Favorite, Emulator, Launch variant, Resync, Hide, Platform settings. */
+/** "This game" in Hearth's quick menu: the game, then Favorite, Emulator, Launch variant, Get again, Hide, Platform settings. */
 @Composable
 fun HearthQamGame(
     pal: FirePal,
@@ -476,7 +476,7 @@ fun HearthQamGame(
     FireQuickRow("Favorite", pal, focused == 0, rowModifier(0), animate = animate, trailing = { FireSwitch(favorite, pal, onFocusFill = focused == 0) })
     FireQuickRow("Emulator", pal, focused == 1, rowModifier(1), icon = FireIcons.pad, value = "$emulator \u203A", animate = animate)
     FireQuickRow("Launch variant", pal, focused == 2, rowModifier(2), value = "$variant \u203A", animate = animate)
-    FireQuickRow("Resync", pal, focused == 3, rowModifier(3), value = "Cover & details \u203A", animate = animate)
+    FireQuickRow("Get again", pal, focused == 3, rowModifier(3), value = "Artwork & details \u203A", animate = animate)
     FireQuickRow("Hide game", pal, focused == 4, rowModifier(4), icon = FireIcons.hide, value = "", animate = animate)
     FireQuickRow("Platform settings", pal, focused == 5, rowModifier(5), icon = FireIcons.grid, value = "$platform \u203A", animate = animate)
 }

@@ -103,7 +103,7 @@ object SettingsPages {
 
 private val settingsCards = listOf(
     FireCardSpec(FireIcons.folder, "Library", "Platforms, folders, sorting"),
-    FireCardSpec(FireIcons.image, "Artwork", "Covers, details, keys"),
+    FireCardSpec(FireIcons.image, "Artwork", "Artwork, details, keys"),
     FireCardSpec(FireIcons.chip, "Emulators", "What starts your games"),
     FireCardSpec(FireIcons.home, "Home and layout", "Start screen, Showcase, lists"),
     FireCardSpec(FireIcons.restart, "Backup", "Save, restore, import"),
@@ -309,7 +309,7 @@ private fun ViewsPage(vm: AppViewModel) {
     Page {
         item { SectionTitle("Home") }
         item {
-            DropRow(vm, "Start screen", "B switches between the two screens. The Library shows the last platform you started a game from, or the top platform after Hearth was closed", listOf("Systems", "Library"), s.startScreen.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(startScreen = i) } }
+            DropRow(vm, "Start screen", LocalLetters.current.of("B") + " switches between the two screens. The Library shows the last platform you started a game from, or the top platform after Hearth was closed", listOf("Systems", "Library"), s.startScreen.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(startScreen = i) } }
         }
         item { ToggleRow("Return to the last game", "Pressing Home takes you back to the game you played last. Everywhere else the list keeps the game you had selected", s.returnToGame) { v -> vm.set { x -> x.copy(returnToGame = v) } } }
         item { SettingRow("Home app", if (vm.isHome()) "Hearth is your home app" else "Make Hearth start when you press Home", "Open") { vm.openHomeSettings() } }
@@ -319,7 +319,7 @@ private fun ViewsPage(vm: AppViewModel) {
         item {
             DropRow(vm, "Game screen style", "Classic shows lists, grids and cards. Showcase shows a large background picture and a row of covers. Showcase looks best with a SteamGridDB key", listOf("Classic", "Showcase"), s.gameStyle.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(gameStyle = i) } }
         }
-        if (s.gameStyle == 1) item { ToggleRow("Open game page first", "Held sideways, A on a game opens its page. Turn off to start the game directly. Held upright everything is on one screen and A starts the game. Hold A for the game menu", s.gamePageFirst) { v -> vm.set { x -> x.copy(gamePageFirst = v) } } }
+        if (s.gameStyle == 1) item { ToggleRow("Open game page first", LocalLetters.current.of("A").let { a -> "Held sideways, $a on a game opens its page. Turn off to start the game directly. Held upright everything is on one screen and $a starts the game. Hold $a for the game menu" }, s.gamePageFirst) { v -> vm.set { x -> x.copy(gamePageFirst = v) } } }
         item { ChoiceRow("Platforms", null, view, if (s.platformGrid) 1 else 0) { i -> vm.set { x -> x.copy(platformGrid = i == 1) } } }
         item {
             DropRow(vm, "Games", "The button in the bottom bar switches between them", listOf("List", "Grid", "Cards"), if (s.gameCards) 2 else if (s.gameGrid) 1 else 0) { i ->
@@ -460,7 +460,7 @@ private fun LibraryPage(vm: AppViewModel) {
                 item { SettingRow(sys.name, "$n hidden", "Show") { vm.open(Screen.Games(sys.id, true)) } }
             }
         }
-        if (!any) item { Note("Nothing is hidden. Hide a game from its options menu (X).") }
+        if (!any) item { Note("Nothing is hidden. Hide a game from its options menu (" + LocalLetters.current.of("X") + ").") }
     }
 }
 
@@ -499,21 +499,25 @@ private fun ArtworkPage(vm: AppViewModel) {
     val names = app.hearth.home.Scrapers.all.map { it.name }
     val ready = vm.detailSources().size
     Page {
+        item { SectionTitle("Artwork") }
+        item { ToggleRow("Get artwork for new games", "Covers, wide capsules, backgrounds and logos", s.autoCover, more = "Pictures only: covers, wide capsules, backgrounds and logos. Details have a switch of their own.") { v -> vm.set { x -> x.copy(autoCover = v) } } }
+        item { SettingRow("Get missing artwork", "For every game, now", "Start") { vm.getMissingArt() } }
+        item { DropRow(vm, "Preferred source", "Asked first for covers", names, s.scraper.coerceIn(0, names.size - 1)) { i -> vm.set { x -> x.copy(scraper = i) } } }
+        item { ToggleRow("Try the other sources too", "When the first one finds nothing or fails", s.scraperFallback) { v -> vm.set { x -> x.copy(scraperFallback = v) } } }
+        item { SectionTitle("Details") }
+        item { ToggleRow("Get details for new games", "Release date, genre, developer, publisher and description", s.autoDetails) { v -> vm.set { x -> x.copy(autoDetails = v) } } }
+        item { SettingRow("Get missing details", "For every game, now", "Start") { vm.getMissingDetails() } }
+        item {
+            SettingRow(
+                "Sources for details", "TheGamesDB, then IGDB, then ScreenScraper", "$ready of 3 ready", readOnly = true,
+                more = "TheGamesDB, then IGDB, then ScreenScraper. Only the ones with a key below are asked.",
+            ) { }
+        }
+        item { SectionTitle("Again") }
+        item { SettingRow("Replace artwork and details", "You choose what, and for which platforms", "\u203A") { vm.dialog = Dlg.ReplaceOptions } }
         item { SectionTitle("Accounts and keys") }
         keyRows(vm, s).forEach { r -> item { SettingRow(r.title, r.sub, r.state, lit = r.lit) { r.edit() } } }
         item { Note("Used for both artwork and details. Libretro needs no key. Keys stay on this device and are left out of backups unless you allow it.") }
-        item { SectionTitle("Artwork") }
-        item { DropRow(vm, "Preferred source", "Tried first for covers", names, s.scraper.coerceIn(0, names.size - 1)) { i -> vm.set { x -> x.copy(scraper = i) } } }
-        item { ToggleRow("Try the other sources too", "If the preferred one finds nothing or fails, the next one is tried, and so on", s.scraperFallback) { v -> vm.set { x -> x.copy(scraperFallback = v) } } }
-        item { ToggleRow("Pick covers automatically", "Fill in missing covers without asking", s.autoCover) { v -> vm.set { x -> x.copy(autoCover = v) } } }
-        item { SettingRow("Fetch artwork for all platforms", "Finds the covers and wide pictures that are missing") { vm.fetchAllArtwork() } }
-        item { Note("Box art shape and \"Find missing covers\" are in each platform's settings.") }
-        item { SectionTitle("Details") }
-        item { Note("Details come from TheGamesDB first, then IGDB, then ScreenScraper. Only sources with a key are used.") }
-        item { ToggleRow("Fetch details for new games", "Release date, genre, developer, publisher and a short description", s.autoDetails) { v -> vm.set { x -> x.copy(autoDetails = v) } } }
-        item { SettingRow("Fetch game details", "$ready of 3 sources ready", "Start") { vm.fetchAllDetails() } }
-        item { SectionTitle("Maintenance") }
-        item { SettingRow("Replace artwork and details", "Fetch it again for the platforms you choose") { vm.dialog = Dlg.ReplaceOptions } }
     }
 }
 
@@ -529,26 +533,26 @@ internal fun keyRows(vm: AppViewModel, s: app.hearth.home.Settings, setup: Boole
         }
     }
     val grid = s.steamGridKey.isNotBlank()
-    // in the setup nothing is fetched yet: its last button does that, for a key from a backup and for one typed in
-    val later = if (s.autoCover) "Missing artwork is fetched after the setup" else null
+    // in the setup nothing is looked for yet: its last button does that, for a key from a backup and for one typed in
+    val later = if (s.autoCover) "Hearth gets missing artwork after the setup" else null
     val gridSub = when {
         grid && s.steamGridBad -> "SteamGridDB did not accept this key. Check it and enter it again"
-        !setup -> "Free from steamgriddb.com. Saving it fetches missing artwork"
-        !grid -> listOfNotNull("Free from steamgriddb.com", later).joinToString(". ")
+        !setup -> "Free from steamgriddb.com. Saving it gets missing artwork"
+        !grid -> "The most covers. Free at steamgriddb.com"
         "steamGridKey" in s.keysFromBackup -> listOfNotNull("From your backup", later).joinToString(". ")
-        else -> later ?: "Free from steamgriddb.com"
+        else -> later ?: "The most covers. Free at steamgriddb.com"
     }
     return listOf(
         KeyRow("SteamGridDB key", gridSub, if (!grid) "Not set" else if (s.steamGridBad) "Not accepted" else "Set", grid && !s.steamGridBad) {
             vm.dialog = Dlg.Text("SteamGridDB key", s.steamGridKey, true) { v -> vm.saveSteamGridKey(v) }
         },
-        row("gamesDbKey", "TheGamesDB key", "Free from thegamesdb.net. Also used for game details", s.gamesDbKey) { x, v -> x.copy(gamesDbKey = v) },
+        row("gamesDbKey", "TheGamesDB key", "Free from thegamesdb.net. Also used for details", s.gamesDbKey) { x, v -> x.copy(gamesDbKey = v) },
         row("igdbId", "IGDB client id", "Free Twitch developer application, dev.twitch.tv", s.igdbId, false) { x, v -> x.copy(igdbId = v) },
         row("igdbSecret", "IGDB client secret", "From the same Twitch application", s.igdbSecret) { x, v -> x.copy(igdbSecret = v) },
         row("ssDevId", "ScreenScraper developer id", "ScreenScraper asks apps for developer credentials, see screenscraper.fr", s.ssDevId, false) { x, v -> x.copy(ssDevId = v) },
         row("ssDevPass", "ScreenScraper developer password", "Goes with the developer id", s.ssDevPass) { x, v -> x.copy(ssDevPass = v) },
         row("ssUser", "ScreenScraper user name", "Your free ScreenScraper account. Optional, gives more requests", s.ssUser, false) { x, v -> x.copy(ssUser = v) },
-        row("ssPass", "ScreenScraper password", "Optional", s.ssPass) { x, v -> x.copy(ssPass = v) },
+        row("ssPass", "ScreenScraper password", "Goes with the user name. Optional", s.ssPass) { x, v -> x.copy(ssPass = v) },
     )
 }
 
@@ -613,20 +617,26 @@ private fun ControlsPage(vm: AppViewModel) {
             ) { i -> vm.set { x -> x.copy(controllerMode = i) } }
         }
         item {
+            val letters = LocalLetters.current
             ChoiceRow(
                 "Button layout", "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
-                listOf("A confirms", "B confirms"),
-                if (s.nintendoLayout) 1 else 0,
-            ) { i -> vm.set { x -> x.copy(nintendoLayout = i == 1) } }
+                listOf("A confirms", "B confirms"), if (letters.confirms == "B") 1 else 0,
+            ) { i -> vm.confirmWith(if (i == 1) "B" else "A") }
         }
-        item { SettingRow("Learn the confirm button", "Press the button that should confirm and Hearth sets the layout", "Start") { vm.askConfirmButton() } }
+        item { SettingRow("Learn the confirm button", "Press here, then press the button you use to confirm", "Start") { vm.askConfirmButton() } }
+        item {
+            DropRow(vm, "Letter on the button", "The letter printed on the button that confirms. The hints show it", listOf("A", "B"), listOf("A", "B").indexOf(s.confirmLetter), none = "Not set") { i ->
+                vm.set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
+            }
+        }
         if (BuildConfig.QAM) item { ToggleRow("Quick Access Menu", "Opens with Select or with the round button at the top right. Works inside Hearth", s.qam) { v -> vm.set { x -> x.copy(qam = v) } } }
         if (BuildConfig.QAM && s.qam) item { SettingRow("Show the menu tour", "Five cards about the Quick Access Menu") { vm.startQamTour() } }
         item {
+            val l = LocalLetters.current
             SettingRow("Button help", "What every button does") {
                 vm.dialog = Dlg.Info(
                     "Button help",
-                    "D-pad or stick: move\nA: select\nB: back, or switch between the platform chooser and the game launcher\nX: game menu\nY: favorite, or search on the platform list\nL1 / R1: switch platform, or page in settings\nStart: settings",
+                    "D-pad or stick: move\n" + l.of("A") + ": select\n" + l.of("B") + ": back, or switch between the platform chooser and the game launcher\n" + l.of("X") + ": game menu\n" + l.of("Y") + ": favorite, or search on the platform list\nL1 / R1: switch platform, or page in settings\nStart: settings",
                 )
             }
         }

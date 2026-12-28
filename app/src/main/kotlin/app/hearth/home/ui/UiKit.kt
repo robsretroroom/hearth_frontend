@@ -153,6 +153,9 @@ fun palette(mode: ThemeMode, accent: Int, systemDark: Boolean): Pal {
 val LocalPal = staticCompositionLocalOf { palette(ThemeMode.DARK, 0, true) }
 val LocalAnim = staticCompositionLocalOf { true }
 
+/** What is printed on the buttons. */
+val LocalLetters = staticCompositionLocalOf { app.hearth.home.Letters.of(app.hearth.home.Settings()) }
+
 /** How a part of the screen comes and goes: it fades, or with the animations off it is there or gone at once. */
 @Composable
 internal fun appears(ms: Int = 220): androidx.compose.animation.EnterTransition =
@@ -459,9 +462,9 @@ fun SettingRow(
 }
 
 @Composable
-fun ToggleRow(title: String, sub: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun ToggleRow(title: String, sub: String? = null, checked: Boolean, /** See [SettingRow]. */ more: String? = null, onChange: (Boolean) -> Unit) {
     val about = LocalAbout.current
-    FocusBox({ onChange(!checked); app.hearth.home.Sounds.switched() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, sub) }, contentAlignment = Alignment.CenterStart) {
+    FocusBox({ onChange(!checked); app.hearth.home.Sounds.switched() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub) }, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Label(title, size = 16, weight = FontWeight.SemiBold)
@@ -487,9 +490,9 @@ fun ChoiceRow(title: String, sub: String? = null, options: List<String>, index: 
 @Composable
 fun DropRow(
     vm: app.hearth.home.AppViewModel, title: String, sub: String? = null, options: List<String>, index: Int,
-    modifier: Modifier = Modifier, /** See [SettingRow]. */ more: String? = null, onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier, /** See [SettingRow]. */ more: String? = null, /** The value while none of them is picked. */ none: String = "", onChange: (Int) -> Unit,
 ) {
-    SettingRow(title, sub, options.getOrElse(index) { "" }, modifier, more = more) {
+    SettingRow(title, sub, options.getOrElse(index) { none }, modifier, more = more) {
         vm.dialog = app.hearth.home.Dlg.Pick(title, options, index, null, onPick = onChange)
     }
 }
@@ -499,7 +502,7 @@ fun Segmented(
     options: List<String>, index: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier,
     focus: androidx.compose.ui.focus.FocusRequester? = null,
     /** An ember behind each word: lit when there is something, a coal when not. Null: none. */
-    lit: List<Boolean>? = null,
+    lit: List<Boolean?>? = null,
 ) {
     val p = LocalPal.current
     Row(modifier.clip(RoundedCornerShape(50)).fireGlass(p.fire, RoundedCornerShape(50)).horizontalScroll(rememberScrollState()).padding(3.dp)) {
@@ -508,7 +511,7 @@ fun Segmented(
             FocusBox({ onChange(i) }, m.heightIn(min = 40.dp), RoundedCornerShape(50), background = if (i == index) p.fire.text.copy(alpha = 0.14f) else null) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp).align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(o, size = 15, weight = if (i == index) FontWeight.SemiBold else FontWeight.Medium)
-                    if (lit != null) FireEmberDot(lit.getOrElse(i) { false }, p.fire, size = 7.dp)
+                    lit?.getOrNull(i)?.let { FireEmberDot(it, p.fire, size = 7.dp) }
                 }
             }
         }
@@ -546,7 +549,7 @@ internal fun HintKey(key: String, inert: Boolean, /** The quiet badge beside tab
     val p = LocalPal.current
     val badge = if (dim) FireSpec.HINT_KEY_COMPACT else FireSpec.HINT_KEY
     val act = if (tappable) hintAction(key, inert) else null
-    Box(Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).fingerOnly(act), contentAlignment = Alignment.Center) { FireHintKey(key, p.fire, dim = dim, size = badge) }
+    Box(Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).fingerOnly(act), contentAlignment = Alignment.Center) { FireHintKey(LocalLetters.current.of(key), p.fire, dim = dim, size = badge) }
 }
 
 /** What a tap on a hint does: the same as the button on the controller. A has none, it acts on the item that has the focus. */

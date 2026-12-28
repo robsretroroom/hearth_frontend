@@ -145,6 +145,8 @@ data class Settings(
     val cleanNames: Boolean = true,
     /** False: the button the controller reports as A confirms (standard). True: the B button confirms (A and B swapped). */
     val nintendoLayout: Boolean = false,
+    /** The letter printed on the button that confirms, "A" or "B". Empty: the player was never asked. */
+    val confirmLetter: String = "",
     val haptics: Boolean = true,
     val sounds: Boolean = false,
     val animations: Boolean = true,
@@ -215,6 +217,8 @@ data class Settings(
     val firstRunStep: Int = 0,
     /** The artwork search that a new SteamGridDB key starts is not finished yet: it carries on at the next start. */
     val artPending: Boolean = false,
+    /** New games whose search for artwork got no answer (no connection, say). They are tried again, and only they. */
+    val artWaiting: List<String> = emptyList(),
     val romRoot: String = "",
     /** The one Hearth folder of the suite (see Suite), as a full path. Empty until there is one. */
     val suiteFolder: String = "",

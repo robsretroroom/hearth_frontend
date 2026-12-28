@@ -168,6 +168,12 @@ private fun clock(ms: Long): String {
     return (s / 60).toString() + ":" + (s % 60).toString().padStart(2, '0')
 }
 
+/** "SNES · last played 14 days ago", the line under a game's name. */
+private fun gameLine(d: AppData, g: GameEntry): String {
+    val m = d.meta[g.id]
+    return (d.systems.find { it.id == g.systemId }?.name ?: g.systemId) + " · " + playedText(m?.lastPlayed ?: 0L) + ((m?.plays ?: 0).let { if (it > 1) " · $it times" else "" })
+}
+
 /** The game that the menu is about: the one on the game page, or the one that was last focused in a platform's list. */
 private fun qamGame(vm: AppViewModel, d: AppData): GameEntry? = when (val cur = vm.current) {
     is Screen.Game -> d.games.values.flatten().find { it.id == cur.gameId }
@@ -226,9 +232,24 @@ fun QamPanel(vm: AppViewModel) {
     val curTab by rememberUpdatedState(tab)
     val curKind by rememberUpdatedState(nKind)
     val curKey by rememberUpdatedState(nKey)
+    val curTabs by rememberUpdatedState(tabs)
+    val onRail by rememberUpdatedState(railFocused)
+    // the list of the open tab, for L1 and R1: the focus goes to its first row
+    val listFr = remember { FocusRequester() }
+    val next = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         InputBus.events.collect { pad ->
             val k = curKey
+            if ((pad == Pad.L1 || pad == Pad.R1) && vm.dialog == null && vm.qamFull && vm.qamCancel == null) {
+                val ids = curTabs.map { it.first }
+                val to = ids[(ids.indexOf(curTab).coerceAtLeast(0) + if (pad == Pad.R1) 1 else ids.size - 1) % ids.size]
+                val stay = onRail
+                app.hearth.home.Sounds.play(FireSound.Tab)
+                // over the tab's own button, so the focus is never on a row that goes away
+                if (hasFocus) runCatching { reqs[to]?.requestFocus() }
+                vm.qamTab = to
+                if (hasFocus && !stay) next.launch { delay(40); if (vm.qamTab == to) runCatching { listFr.requestFocus() } }
+            }
             if (pad == Pad.X && curTab == "notifications" && (curKind == "row" || curKind == "x") && k != null) { app.hearth.home.Sounds.play(FireSound.Back); Notifs.dismiss(k) }
             if (pad == Pad.X && curTab == "activity" && k != null) when (curKind) {
                 "launch", "launch-x" -> vm.dismissLaunch(k)
@@ -246,26 +267,19 @@ fun QamPanel(vm: AppViewModel) {
     val leave = { vm.leaveQam() }
     val letGo = { open: Boolean -> vm.qam = open }
     val cur = vm.current
-    val from = when (cur) {
-        is Screen.Platforms -> "Systems"
-        is Screen.Games -> d.systems.find { it.id == cur.systemId }?.name ?: "Games"
-        is Screen.Game -> "Game page"
-        is Screen.Settings -> "Settings"
-        else -> "Hearth"
-    }
     val g = qamGame(vm, d)
     val waiting = Notifs.items.size
     val (title, sub) = when (tab) {
-        "quick" -> "Quick settings" to "Opened from $from"
-        "game" -> if (g != null) "This game" to "Changes with what is focused" else "System settings" to when (cur) {
+        "quick" -> "Quick settings" to batteryText(ctx)
+        "game" -> if (g != null) (d.meta[g.id]?.titleOverride ?: g.title) to gameLine(d, g) else "System settings" to when (cur) {
             is Screen.Platforms -> "Rescan, reorder and add platforms"
             is Screen.Games -> d.systems.find { it.id == cur.systemId }?.name ?: "Platform"
             else -> "Open a platform or a game to see its options here"
         }
-        "apps" -> "Running apps" to "Only shown when Hearth has root"
-        "activity" -> "Activity" to "Scrapes, downloads and scans"
+        "apps" -> "Running apps" to when (vm.runningState) { 1 -> "Looking"; 3 -> "No answer from root"; else -> vm.running.size.let { if (it == 0) "None open" else if (it == 1) "1 app open" else "$it apps open" } }
+        "activity" -> "Activity" to (vm.download?.name ?: vm.busy?.trimEnd('…', '.', ' ') ?: "Nothing is running")
         "notifications" -> "Notifications" to (if (!nAccess) "Needs notification access" else if (waiting > 0) "$waiting waiting" else "Nothing waiting")
-        else -> "Shortcuts" to "Jump anywhere, power options with root"
+        else -> "Shortcuts" to (if (root) "Settings and power" else "Settings")
     }
     val dots = mapOf("activity" to (vm.busy != null), "notifications" to (nAccess && waiting > 0))
     Box(
@@ -277,7 +291,7 @@ fun QamPanel(vm: AppViewModel) {
         else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(minOf(FireQuickSpec.PANEL_WIDTH, LocalScreenSize.current.width * 0.62f) + cameraEnd()) // the glass goes on to the edge behind the camera
         // on a card that is only there to be read A does nothing
         val select = listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back")
-        val hints = when {
+        val hints = (if (vm.qamCancel == null) listOf("L1/R1" to "Tab") else emptyList()) + when {
             vm.qamCancel != null -> listOf("◀▶" to "Change", "A" to "Confirm", "B" to "Cancel")
             railFocused -> listOf("A" to "Open", "B" to "Close")
             tab == "notifications" && nAccess -> when (nKind) {
@@ -313,13 +327,13 @@ fun QamPanel(vm: AppViewModel) {
                     tabs.forEach { (id, _) -> RailButton(vm, id, id == tab, reqs[id]!!, dots[id] == true) }
                 }
                 QamHeader(title, sub, Modifier.padding(horizontal = 18.dp))
-                QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content"), leave, nAccess, onItem)
+                QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, nAccess, onItem)
             } else {
                 Row(Modifier.fillMaxSize().padding(end = cameraEnd())) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(Modifier.fillMaxWidth().padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 16.dp), horizontalArrangement = Arrangement.End) { StatusBar() }
                         QamHeader(title, sub, Modifier.padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 8.dp, bottom = 8.dp))
-                        QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content"), leave, nAccess, onItem)
+                        QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, nAccess, onItem)
                         // a tap on the B hint closes the menu, or stops changing a slider
                         val tapBack = { app.hearth.home.Sounds.tap(FireSound.Back) { val stop = vm.qamCancel; if (stop != null) stop() else close() } }
                         androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { Box(Modifier.offset(x = 4.dp)) { HintBar(hints) } } // in line with the content
@@ -511,7 +525,6 @@ private fun LazyListScope.quickTab(vm: AppViewModel, d: AppData, ctx: Context) {
             }
         }
     }
-    item { BatteryCard(ctx) }
 }
 
 private class Charge(val pct: Int, val charging: Boolean, val minutes: Long)
@@ -526,22 +539,12 @@ private fun readCharge(ctx: Context): Charge {
     return Charge(if (level >= 0) level * 100 / scale.coerceAtLeast(1) else -1, charging, if (ms > 0) ms / 60000 else -1)
 }
 
+/** The battery in words, for the line under "Quick settings". */
 @Composable
-private fun BatteryCard(ctx: Context) {
-    val p = LocalPal.current
+private fun batteryText(ctx: Context): String {
     var c by remember { mutableStateOf(readCharge(ctx)) }
     LaunchedEffect(Unit) { while (true) { delay(5000); c = readCharge(ctx) } }
-    val text = if (!c.charging) "On battery" else if (c.minutes in 1..600) "Charging · full in " + c.minutes + " min" else "Charging"
-    FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, readOnly = true) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SvgIcon(Icons.battery, size = 20.dp)
-            Label(if (c.pct >= 0) c.pct.toString() + "%" else "", size = 18, weight = FontWeight.SemiBold)
-            Label(text, Modifier.weight(1f), 13, LocalPal.current.sub)
-        }
-    }
+    return if (!c.charging) "On battery" else if (c.minutes in 1..600) "Charging, full in " + c.minutes + " min" else "Charging"
 }
 
 @Composable
@@ -594,7 +597,7 @@ private fun SliderRow(vm: AppViewModel, title: String, icon: List<String>, value
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Label(title, size = 14, weight = FontWeight.SemiBold)
-                        Label(if (editing) "$value%  ·  A to confirm" else "$value%", size = 14, color = if (editing) LocalPal.current.accent else LocalPal.current.sub, weight = FontWeight.SemiBold)
+                        Label(if (editing) "$value%  ·  " + LocalLetters.current.of("A") + " to confirm" else "$value%", size = 14, color = if (editing) LocalPal.current.accent else LocalPal.current.sub, weight = FontWeight.SemiBold)
                     }
                     Row(
                         Modifier.fillMaxWidth().height(22.dp)
@@ -758,21 +761,6 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
         val isApp = g.systemId == "android"
         val sys = d.systems.find { it.id == g.systemId }
         val sysName = sys?.name ?: g.systemId
-        item {
-            val p = LocalPal.current
-            FocusBox({}, Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), background = p.btn, readOnly = true) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    CoverArt(remember(m?.cover) { vm.coverOf(g) }, g.title, sys?.artRatio ?: "2:3", Modifier.height(64.dp), radius = 8.dp)
-                    Column(Modifier.weight(1f)) {
-                        Label(m?.titleOverride ?: g.title, size = 16, weight = FontWeight.SemiBold, maxLines = 2)
-                        Label(sysName + " · " + playedText(m?.lastPlayed ?: 0L) + ((m?.plays ?: 0).let { if (it > 1) " · $it times" else "" }), size = 12, color = LocalPal.current.sub, maxLines = 2)
-                    }
-                }
-            }
-        }
         item { QSwitch("Favorite", m?.favorite == true) { vm.toggleFavorite(g) } }
         if (!isApp) {
             if (d.settings.perGameEmulator) item {
@@ -780,11 +768,7 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
             }
             item { QRow("Launch variant", null, vm.methodOf(g).label, chevron = true) { vm.dialog = Dlg.LaunchMethod(g, g.systemId) } }
         }
-        item {
-            QRow("Resync", if (isApp) "Fetch cover, background art or details again" else null, if (isApp) null else "Cover & details", chevron = true) {
-                vm.dialog = Dlg.Pick("Resync " + g.title, listOf("Covers only", "Details only", "Covers and details"), -1) { i -> vm.resyncGame(g, if (i == 0) 0 else if (i == 1) 1 else 2) }
-            }
-        }
+        item { QRow("Get again", null, "Artwork & details", chevron = true) { vm.askAgain(g.title, vm.mine(g)) { what -> vm.getAgain(g, what) } } }
         if (isApp) item { QRow("Remove from Android", "The app stays installed", icon = QIcons.hide) { app.hearth.home.Sounds.play(FireSound.Back); vm.removeAndroidApp(g) } }
         else item { QRow(if (m?.hidden == true) "Show again" else "Hide game", icon = QIcons.hide) { if (m?.hidden != true) app.hearth.home.Sounds.play(FireSound.Back); vm.setHidden(g, m?.hidden != true) } }
         item { QRow("Platform settings", null, sysName, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(g.systemId)) } }
@@ -813,10 +797,6 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
             item { QRow("Refresh", icon = QIcons.reboot) { vm.loadRunning() } }
         }
         else -> {
-            val n = vm.running.size
-            item {
-                Label("Root · " + (if (n == 1) "1 app open" else "$n apps open"), size = 12, color = LocalPal.current.sub, weight = FontWeight.Medium)
-            }
             if (vm.running.isEmpty()) {
                 item { SubLabel("No other apps are running.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 15, 2) }
                 item { QRow("Refresh", icon = QIcons.reboot) { vm.loadRunning() } }
@@ -881,7 +861,7 @@ private fun LazyListScope.activityTab(vm: AppViewModel, d: AppData, onItem: (Str
         }
         if (vm.stoppable) item { QRow("Stop", "Stops the artwork search", icon = Icons.close, onFocus = { onItem("", null) }) { vm.stopFetch() } }
     } else if (vm.finished.isEmpty()) {
-        item { InfoCard("Now", "Nothing is running", onFocus = { onItem("", null) }) }
+        // the line under the title says that nothing is running
     }
     vm.finished.forEachIndexed { i, (title, detail) ->
         item(key = "fin$i$title$detail") { DismissRow(title, null, detail, "job", vm.jobKey(i), onItem) { vm.dismissJob(vm.jobKey(i)) } }

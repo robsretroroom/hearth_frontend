@@ -189,6 +189,7 @@ fun AppRoot(vm: AppViewModel) {
                 LocalHeaderShut provides androidx.compose.runtime.remember(vm) { { vm.headerShut } },
                 LocalDarkenIcons provides d.settings.darkenIcons,
                 LocalTourMark provides androidx.compose.runtime.remember(vm) { { key: String -> Modifier.tourTarget(vm, key) } },
+                LocalLetters provides androidx.compose.runtime.remember(d.settings.nintendoLayout, d.settings.confirmLetter) { app.hearth.home.Letters.of(d.settings) },
                 LocalController provides controller, LocalShowsHints provides fireShowsHints(unitsW.dp, controller),
                 androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides airSpec,
             ) {
@@ -347,7 +348,7 @@ private fun Overlays(vm: AppViewModel) {
             ) {
                 Label(busy ?: "", size = 15)
                 if (vm.stoppable) {
-                    Label("Stop (B)", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), 15, p.accent, FontWeight.SemiBold)
+                    Label("Stop (" + LocalLetters.current.of("B") + ")", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), 15, p.accent, FontWeight.SemiBold)
                 }
             }
         }

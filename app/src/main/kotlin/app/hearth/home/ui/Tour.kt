@@ -275,7 +275,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     DTitle("Your platforms")
                     SubLabel(
                         if (empty || marks.isEmpty()) "Each platform you add is listed on this screen with its game count. Open one to see its games."
-                        else "Each entry is a platform with its game count. " + (if (compact) "Tap one" else "Press A on one") + " to open its games.",
+                        else "Each entry is a platform with its game count. " + (if (compact) "Tap one" else "Press " + LocalLetters.current.of("A") + " on one") + " to open its games.",
                         size = 15, maxLines = 6,
                     )
                 }
@@ -283,7 +283,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     DTitle("Search and menu")
                     SubLabel(
                         if (compact) "The marked buttons open your apps, search every platform and open the menu with Settings. Add platform sets up a new one."
-                        else "Y searches every platform at once. Start opens the menu with Settings and the app switcher. Add platform sets up a new one.",
+                        else LocalLetters.current.of("Y") + " searches every platform at once. Start opens the menu with Settings and the app switcher. Add platform sets up a new one.",
                         size = 15, maxLines = 6,
                     )
                 }
@@ -291,7 +291,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     DTitle("A game")
                     SubLabel(
                         if (compact) tapSays(d.settings, upright()) + ". Hold it for its menu: artwork, rename and emulator."
-                        else "A plays it. X opens its menu: artwork, rename and emulator. Y marks a favorite. L1 and R1 jump to the next platform.",
+                        else LocalLetters.current.of("A") + " plays it. " + LocalLetters.current.of("X") + " opens its menu: artwork, rename and emulator. " + LocalLetters.current.of("Y") + " marks a favorite. L1 and R1 jump to the next platform.",
                         size = 15, maxLines = 7,
                     )
                     if (empty) TourLibrary(DEMO_SYSTEMS, true, demoSel, showGames = true, focusFirst = true)
@@ -398,7 +398,7 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     DTitle("The tabs")
                     SubLabel(
                         if (touch) "Each round button is a tab. Tap one to switch."
-                        else "Each round button is a tab. Move to them with the D-pad and press A, or B to get back to them from a list.",
+                        else "Each round button is a tab. L1 and R1 switch between them. " + LocalLetters.current.of("B") + " goes back to them from a list.",
                         size = 15, maxLines = 6,
                     )
                 }
@@ -413,7 +413,7 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                 else -> {
                     DTitle("Closing it")
                     SubLabel(
-                        (if (touch) "Tap outside the menu to close it." else "B closes it, or Select again.") +
+                        (if (touch) "Tap outside the menu to close it." else LocalLetters.current.of("B") + " closes it from the tabs, Select from everywhere.") +
                             " You can see this tour again in Settings, Controls.",
                         size = 15, maxLines = 6,
                     )

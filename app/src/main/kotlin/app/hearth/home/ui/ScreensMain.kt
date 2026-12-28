@@ -145,7 +145,7 @@ private fun ReorderScreen(vm: AppViewModel) {
                         Box(Modifier.width(32.dp)) { if (isHeld) FireEmberDot(true, p.fire, size = 10.dp, strong = true) else Label((i + 1).toString(), size = 17, color = LocalPal.current.sub) }
                         Column(Modifier.weight(1f)) {
                             BasicText(s.name, style = fireTitle(20.sp, LocalPal.current.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            SubLabel(if (isHeld) "Picked up. Move it with up and down, A drops it" else (counted(d.games[s.id].orEmpty().size, "game")), maxLines = 1)
+                            SubLabel(if (isHeld) "Picked up. Move it with up and down, " + LocalLetters.current.of("A") + " drops it" else (counted(d.games[s.id].orEmpty().size, "game")), maxLines = 1)
                         }
                         Label("▲", Modifier.clip(RoundedCornerShape(50)).clickable { vm.moveSystem(s.id, -1) }.padding(horizontal = 14.dp, vertical = 8.dp), 16, LocalPal.current.sub)
                         Label("▼", Modifier.clip(RoundedCornerShape(50)).clickable { vm.moveSystem(s.id, 1) }.padding(horizontal = 14.dp, vertical = 8.dp), 16, LocalPal.current.sub)
@@ -1107,11 +1107,9 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
 
             item { SectionTitle("Artwork") }
             item { DropRow(vm, "Box art shape", "Used for covers on this platform", ratios, ratios.indexOf(sys.artRatio).coerceAtLeast(0)) { i -> vm.updateSystem(id) { it.copy(artRatio = ratios[i]) } } }
-            item {
-                DropRow(vm, "Resync artwork", "Fetches everything again from the sources and replaces the old pictures. Keeps the old one where nothing new is found", listOf("Covers only", "Details only", "Covers and details"), -1) { i -> vm.resyncSystem(id, if (i == 0) 0 else if (i == 1) 1 else 2) }
-            }
-            item { SettingRow("Find missing covers", "Tries " + vm.currentScraper().name + if (d.settings.scraperFallback) ", then the other sources" else "") { vm.autoCovers(id) } }
-            item { SettingRow("Fetch game details", "Release date, genre, developer, publisher and summary from TheGamesDB") { vm.fetchDetails(id) } }
+            item { SettingRow("Get missing artwork", "Asks " + vm.currentScraper().name + " first" + if (d.settings.scraperFallback) ", then the other sources" else "", "Start") { vm.getMissingArt(id) } }
+            item { SettingRow("Get missing details", "From TheGamesDB, IGDB and ScreenScraper", "Start") { vm.getMissingDetails(id) } }
+            item { SettingRow("Get again", "Artwork you chose yourself stays", "Artwork & details \u203A") { vm.askAgain(sys.name) { what -> vm.getAgain(id, what) } } }
             if (id != "android") item { SettingRow("Scan report", "Shows what the scan sees in this folder, for when games are missing") { vm.showScanReport(id) } }
 
             if (id != "android") item { SectionTitle("Status") }

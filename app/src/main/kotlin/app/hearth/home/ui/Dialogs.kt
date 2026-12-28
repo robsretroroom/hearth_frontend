@@ -273,15 +273,13 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
         // the "More" link on the game page can only be tapped, so the controller gets the same text here
         val about = m?.summary
         if (!about.isNullOrBlank()) SettingRow("Read the description", "The full text of the summary") { vm.dialog = Dlg.Info(g.title, about) }
-        SettingRow("Resync artwork", "Fetch cover, background art or details again") {
-            vm.dialog = Dlg.Pick("Resync " + g.title, listOf("Covers only", "Details only", "Covers and details"), -1) { i -> vm.resyncGame(g, if (i == 0) 0 else if (i == 1) 1 else 2) }
-        }
+        SettingRow("Choose artwork", "Cover, wide capsule, background and logo", "\u203A") { vm.dialog = Dlg.Cover(g) }
+        SettingRow("Get again", null, "Artwork & details \u203A") { vm.askAgain(g.title, vm.mine(g)) { what -> vm.getAgain(g, what) } }
         SettingRow(if (m?.favorite == true) "Remove from favorites" else "Add to favorites") { vm.toggleFavorite(g); vm.dialog = null }
         SettingRow("Rename", if (m?.titleOverride != null) "Shown as you named it. Also used to find artwork" else "Also used to find artwork") {
             val orig = d.games[g.systemId].orEmpty().find { it.id == g.id }?.title ?: g.title
             vm.dialog = Dlg.Text("Name of the game (empty restores \"$orig\")", g.title) { v -> vm.renameGame(g, v) }
         }
-        SettingRow("Cover art") { vm.dialog = Dlg.Cover(g) }
         val plays = m?.plays ?: 0
         if (plays > 0) SettingRow("Reset times played", if (plays == 1) "Played once" else "Played $plays times") {
             vm.dialog = Dlg.Confirm("Reset times played?", "\"" + g.title + "\" starts again at zero. It stays in Recent and keeps its artwork and settings.", true) { vm.resetPlays(g) }
@@ -332,7 +330,7 @@ private fun PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
     if (!pick.menu) DTitle(pick.title)
     LazyColumn(Modifier.heightIn(max = dlgMax(360.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         itemsIndexed(pick.options) { i, name ->
-            SettingRow(name, null, if (i == pick.selected) "✓" else null, if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
+            SettingRow(name, pick.subs?.getOrNull(i), if (i == pick.selected) "✓" else null, if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
                 vm.dialog = null
                 pick.onPick(i)
             }
@@ -732,11 +730,11 @@ private fun ReplaceOptionsDialog(vm: AppViewModel) {
     var what by remember { mutableStateOf(2) }
     var mine by remember { mutableStateOf(false) }
     DTitle("Replace artwork and details")
-    SubLabel("Fetches new pictures and details again and swaps them for the ones Hearth has now.", size = 14, maxLines = 3)
+    SubLabel("Gets them again and swaps them for the ones Hearth has now.", size = 14, maxLines = 3)
     Spacer(Modifier.height(8.dp))
     Segmented(listOf("Artwork", "Details", "Both"), what, { what = it }, focus = fr)
     Spacer(Modifier.height(6.dp))
-    SettingRow("Also replace pictures I chose myself", "Off: pictures you picked or uploaded stay as they are", if (mine) "☑" else "☐") { mine = !mine }
+    SettingRow("Also replace artwork I chose myself", "Off: pictures you picked or uploaded stay as they are", if (mine) "☑" else "☐") { mine = !mine }
     Spacer(Modifier.height(10.dp))
     DButtons {
         CButton("Cancel", { vm.dialog = null })
@@ -990,7 +988,7 @@ private fun SetupSystemDialog(vm: AppViewModel, id: String) {
         item { SettingRow("More emulators", "Show every emulator Hearth knows") { vm.dialog = Dlg.Emulator(id, null) } }
     }
     Spacer(Modifier.height(6.dp))
-    SubLabel("OK keeps it and fetches covers. B cancels.", size = 12, maxLines = 1)
+    SubLabel("OK keeps it and gets its artwork. " + LocalLetters.current.of("B") + " cancels.", size = 12, maxLines = 1)
     Spacer(Modifier.height(6.dp))
     DButtons {
         CButton("Cancel", { vm.cancelSetup(id) })
@@ -1006,62 +1004,73 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     val p = LocalPal.current
     val scrapers = Scrapers.all
     var tab by remember { mutableStateOf(d.settings.scraper.coerceIn(0, scrapers.size - 1)) }
-    // 0 cover, 1 wide capsule, 2 background, 3 logo
-    var kind by remember { mutableStateOf(0) }
-    var results by remember { mutableStateOf<Map<Int, Result<List<CoverCandidate>>>>(emptyMap()) }
-    var shown by remember(tab, kind) { mutableStateOf(10) }
+    // what the game has now, then 1 cover, 2 wide capsule, 3 background, 4 logo
+    var page by remember { mutableStateOf(0) }
+    val kinds = listOf("cover", "wide", "hero", "logo")
+    val names = listOf("Cover", "Wide capsule", "Background", "Logo")
     val fr = rememberAutoFocus()
-    val artKind = when (kind) { 0 -> "cover"; 1 -> "wide"; 3 -> "logo"; else -> "hero" }
-    // the picture that was picked last gets the focus when more are loaded, so the controller keeps its place
-    var focusIdx by remember(tab, kind) { mutableStateOf(-1) }
-    val ratio = if (kind == 0) (vm.systemCfg(g.systemId)?.artRatio ?: "3:4") else "16:9"
-    val key = tab * 4 + kind
-
-    LaunchedEffect(key) {
-        if (!results.containsKey(key)) {
-            val r = vm.testCandidates?.let { Result.success(it(artKind)) } ?: if (kind == 0) vm.fetchCovers(g, scrapers[tab]) else vm.fetchArtCandidates(g, scrapers[tab], artKind)
-            results = results + (key to r)
-        }
-    }
-
     // the window stays open after a choice, so all four kinds can be set in one go
     androidx.compose.runtime.DisposableEffect(g.id) { vm.openArtWindow(); onDispose { vm.closeArtWindow(g.id) } }
     val m = d.meta[g.id]
     fun fileOfKind(k: String) = vm.artPath(m, k)?.takeIf { File(it).exists() }
-    val current = fileOfKind(artKind)
-    val code = current?.let { m?.artFrom?.get(File(it).name) }
-    // the pictures this game had while the window is open: one that is not in the list of this source stands before it
+    val cover = vm.systemCfg(g.systemId)?.artRatio ?: "3:4"
+    // the lists that were already asked for, and the pictures this game had while the window is open
+    val results = remember { androidx.compose.runtime.mutableStateMapOf<String, Result<List<CoverCandidate>>>() }
     val had = remember { androidx.compose.runtime.mutableStateMapOf<String, List<String>>() }
-    androidx.compose.runtime.LaunchedEffect(artKind, current) { if (current != null && current !in had[artKind].orEmpty()) had[artKind] = had[artKind].orEmpty() + current }
 
-    DTitle("Pictures for " + g.title)
-    Segmented(listOf("Cover", "Wide capsule", "Background", "Logo"), kind, { if (it != kind) app.hearth.home.Sounds.play(FireSound.Tab); kind = it }, focus = fr, lit = listOf("cover", "wide", "hero", "logo").map { fileOfKind(it) != null })
+    DTitle("Artwork for " + g.title)
+    Segmented(listOf("In use") + names, page, { if (it != page) app.hearth.home.Sounds.play(FireSound.Tab); page = it }, focus = fr, lit = listOf(null) + kinds.map { fileOfKind(it) != null })
+    if (page == 0) {
+        InUse(names, kinds.map { fileOfKind(it) }, cover) { i -> app.hearth.home.Sounds.play(FireSound.Tab); page = i + 1; runCatching { fr.requestFocus() } }
+        Spacer(Modifier.height(4.dp))
+        DButtons { CButton("Done", { vm.dialog = null }, primary = true) }
+        return
+    }
+    val artKind = kinds[page - 1]
+    val ratio = if (page == 1) cover else "16:9"
+    val key = "$tab-$artKind"
+    LaunchedEffect(key) {
+        if (!results.containsKey(key)) results[key] = vm.testCandidates?.let { Result.success(it(artKind)) } ?: if (page == 1) vm.fetchCovers(g, scrapers[tab]) else vm.fetchArtCandidates(g, scrapers[tab], artKind)
+    }
+    val current = fileOfKind(artKind)
+    fun codeOf(f: String?) = f?.let { m?.artFrom?.get(File(it).name) }
+    val code = codeOf(current)
+    LaunchedEffect(artKind, current) { if (current != null && current !in had[artKind].orEmpty()) had[artKind] = had[artKind].orEmpty() + current }
     Spacer(Modifier.height(6.dp))
     Segmented(scrapers.map { it.name }, tab, { if (it != tab) app.hearth.home.Sounds.play(FireSound.Tab); tab = it })
     Spacer(Modifier.height(4.dp))
+    // the picture in use stands first, whatever the source. It is settled when this list opens, so nothing jumps after a choice
+    val lead = remember(key) { current }
+    val leadCode = remember(key) { code }
     val r = results[key]
-    val all = r?.getOrNull().orEmpty()
+    val found = r?.getOrNull().orEmpty()
+    // it is not in the list a second time
+    val all = remember(found, leadCode) { if (leadCode == null) found else found.filter { vm.artCode(it.url) != leadCode } }
     val message = when {
         r == null -> "Searching " + scrapers[tab].name + "…"
         r.isFailure -> (r.exceptionOrNull()?.message ?: "Something went wrong").let { if (it == "No API key") "Add your " + scrapers[tab].name + " API key in Settings, Artwork." else it }
-        all.isEmpty() -> if (kind == 0) "No covers found for this title." else "Nothing found here. SteamGridDB has the most wide pictures and logos."
+        found.isEmpty() -> if (page == 1) "No covers found for this title." else "Nothing found here. SteamGridDB has the most wide pictures and logos."
         else -> null
     }
     val codes = remember(all) { all.map { vm.artCode(it.url) } }
-    val own = had[artKind].orEmpty().filterIndexed { i, f ->
-        val c = m?.artFrom?.get(File(f).name)
-        // the first one, uploads and the one in use; what was tried in between is still in its own source
-        (c == null || c !in codes) && (i == 0 || c == null || f == current) && File(f).exists()
-    }
+    val own = (listOfNotNull(lead) + had[artKind].orEmpty().filterIndexed { i, f ->
+        val c = codeOf(f)
+        // the one from before the window opened, uploads and the one in use; what was tried in between is still in its own source
+        f != lead && (c == null || c !in codes) && (i == 0 || c == null || f == current)
+    }).filter { File(it).exists() }
+    var shown by remember(key) { mutableStateOf(10) }
+    // the picture that was picked last gets the focus when more are loaded, so the controller keeps its place
+    var focusIdx by remember(key) { mutableStateOf(-1) }
     val visible = all.take(shown)
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val gridState = remember(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
     // the new pictures start below the old ones, out of view: scroll to the first one so it is built and can take the focus
-    androidx.compose.runtime.LaunchedEffect(focusIdx) { if (focusIdx >= 0) runCatching { gridState.animateScrollToItem(own.size + focusIdx) } }
+    val anim = LocalAnim.current
+    LaunchedEffect(focusIdx) { if (focusIdx >= 0) runCatching { val to = own.size + focusIdx; if (anim) gridState.animateScrollToItem(to) else gridState.scrollToItem(to) } }
     @Composable
     fun Tile(model: Any, name: String, picked: Boolean, saving: Boolean, req: FocusRequester?, act: () -> Unit) {
         FocusBox(act, if (req != null) Modifier.focusRequester(req) else Modifier, plain = true) {
             FirePictureTile(p.fire, LocalItemFocused.current, picked, Modifier.fillMaxWidth().aspectRatioFor(ratio), if (saving) "Saving…" else null, animate = LocalAnim.current) {
-                AsyncImage(model = model, contentDescription = if (picked) "$name, in use" else name, contentScale = if (kind == 3) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = model, contentDescription = if (picked) "$name, in use" else name, contentScale = if (artKind == "logo") ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
     }
@@ -1078,7 +1087,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
         }
         itemsIndexed(visible, key = { i, c -> i.toString() + c.url }) { i, c ->
             val itemFr = remember { FocusRequester() }
-            if (i == focusIdx) androidx.compose.runtime.LaunchedEffect(focusIdx, shown) {
+            if (i == focusIdx) LaunchedEffect(focusIdx, shown) {
                 kotlinx.coroutines.delay(60)
                 if (runCatching { itemFr.requestFocus() }.isSuccess) focusIdx = -1
             }
@@ -1090,11 +1099,49 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     }
     Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        CButton("Upload my own", { vm.pickImage?.invoke { uri -> if (kind == 0) vm.setCoverFromUri(g, uri) else vm.setArtFromUri(g, uri, artKind) } })
+        CButton("Upload my own", { vm.pickImage?.invoke { uri -> if (artKind == "cover") vm.setCoverFromUri(g, uri) else vm.setArtFromUri(g, uri, artKind) } })
         // it stays in its place without a picture, so the focus does not get lost
-        HButton({ app.hearth.home.Sounds.play(FireSound.Back); vm.savingArt = null; if (kind == 0) vm.clearCover(g) else vm.clearArt(g, artKind) }, label = "Remove", size = 44.dp, enabled = current != null)
+        HButton({ app.hearth.home.Sounds.play(FireSound.Back); vm.savingArt = null; if (artKind == "cover") vm.clearCover(g) else vm.clearArt(g, artKind) }, label = "Remove", size = 44.dp, enabled = current != null)
         Spacer(Modifier.weight(1f))
         CButton("Done", { vm.dialog = null }, primary = true)
+    }
+}
+
+/** What the game has now: cover, wide capsule, background and logo side by side, two by two on a narrow screen. A opens the tab of that kind. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, open: (Int) -> Unit) {
+    val p = LocalPal.current
+    @Composable
+    fun One(i: Int, modifier: Modifier, ratio: String) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val f = files[i]
+        FocusBox({ open(i) }, Modifier.fillMaxWidth(), plain = true) {
+            FirePictureTile(p.fire, LocalItemFocused.current, false, Modifier.fillMaxWidth().aspectRatioFor(ratio), animate = LocalAnim.current) {
+                if (f != null) AsyncImage(model = File(f), contentDescription = names[i], contentScale = if (i == 3) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Box(
+                    Modifier.fillMaxSize().background(p.solid).drawBehind {
+                        val w = 1.5.dp.toPx()
+                        drawRoundRect(
+                            p.sub.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                            androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(w, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
+                        )
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { SubLabel("None yet", size = 14, maxLines = 1) }
+            }
+        }
+        Label(names[i], size = 14, weight = FontWeight.Medium)
+    }
+    val wide = ratioValue("16:9")
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+        if (LocalCompact.current) {
+            // a tall cover beside the flat logo; on a low screen it is as wide as its height allows
+            Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) { One(0, Modifier.weight(1f), cover); One(3, Modifier.weight(1f), "16:9") }
+            Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) { One(1, Modifier.weight(1f), "16:9"); One(2, Modifier.weight(1f), "16:9") }
+        } else Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) {
+            // the cover is higher than the flat ones, as on the shelf
+            One(0, Modifier.weight((ratioValue(cover) * 1.8f).coerceIn(0.9f, 1.8f)), cover)
+            for (i in 1..3) One(i, Modifier.weight(wide), "16:9")
+        }
     }
 }
 

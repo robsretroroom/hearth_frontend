@@ -98,7 +98,7 @@ sealed class Dlg {
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
     data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** A line under each entry. */ val subs: List<String?>? = null, val onPick: (Int) -> Unit) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
     object Tour : Dlg()
     /** The tour of the Quick Access Menu. */
@@ -242,7 +242,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True while a long fetch (artwork, details) runs that the player can stop. */
     var stoppable by mutableStateOf(false)
     private var fetchJob: kotlinx.coroutines.Job? = null
-    private val scrapeQueue = ArrayDeque<String>()
+    /** What still has to be looked for: a platform, and the games in it, null for all of them. */
+    private val scrapeQueue = LinkedHashMap<String, Set<String>?>()
+    private var waitJob: kotlinx.coroutines.Job? = null
     private var scrapeJob: kotlinx.coroutines.Job? = null
     private var keyCheckJob: kotlinx.coroutines.Job? = null
     /** The artwork search that a new SteamGridDB key starts. [keyArtRunning] is false while it still waits for another task. */
@@ -251,8 +253,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A key that was refused or could not be checked, so saving the same one again checks it again. */
     private var keyToRetry: String? = null
     fun stopFetch() {
-        if (data.value.settings.artPending) set { it.copy(artPending = false) }
-        scrapeQueue.clear(); fetchJob?.cancel(); scrapeJob?.cancel(); keyArtJob?.cancel()
+        if (data.value.settings.let { it.artPending || it.artWaiting.isNotEmpty() }) set { it.copy(artPending = false, artWaiting = emptyList()) }
+        waitJob?.cancel(); scrapeQueue.clear(); fetchJob?.cancel(); scrapeJob?.cancel(); keyArtJob?.cancel()
     }
     /** The platform the game launcher shows: the last one a game was started from in this run. Null after a full close. */
     var launchedSystem by mutableStateOf<String?>(null)
@@ -352,6 +354,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (hasStorageAccess() && (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank())) scanAll(silent = true)
             // an artwork search that was cut off by closing the app carries on; without one, only the pictures that are gone are fetched
             withContext(Dispatchers.Main) { data.value.settings.let { if (it.autoCover && it.firstRunDone) { if (it.artPending) startMissingArt(null) else if (lost.isNotEmpty()) startMissingArt(null, lost) } } }
+            withContext(Dispatchers.Main) { tryWaiting(0) }
         }
     }
 
@@ -535,7 +538,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finishSetup(id: String) {
         dialog = null
         viewModelScope.launch {
-            scanSystem(id)
+            scanSystem(id, queueNew = false)
             queueScrape(id)
         }
     }
@@ -568,16 +571,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSystem(id: String, f: (SystemCfg) -> SystemCfg) =
         store.update { d -> d.copy(systems = d.systems.map { if (it.id == id) f(it) else it }) }
 
-    suspend fun scanSystem(id: String) {
+    /** Reads a platform's folder. For the games that are new in it artwork and details are looked for, never for the ones that were there. */
+    suspend fun scanSystem(id: String, queueNew: Boolean = true) {
         val sys = systemCfg(id) ?: return
         // an SD card that is out is no reason to forget its games
         if (sys.folder.isNotBlank() && !withContext(Dispatchers.IO) { Suite.storageThere(sys.folder) }) return
         val clean = data.value.settings.cleanNames
         val found = withContext(Dispatchers.IO) { Scanner.scan(sys, clean) }
+        val before = data.value.games[id].orEmpty().mapTo(HashSet()) { it.id }
         store.update { d ->
             val manual = d.games[id].orEmpty().filter { it.path.startsWith("manual:") || it.path.startsWith("app:") }
             d.copy(games = d.games + (id to (found + manual)))
         }
+        // a game Hearth already knows something about was here before and only came back
+        val new = found.map { it.id }.filterTo(HashSet()) { it !in before && it !in data.value.meta }
+        if (queueNew && new.isNotEmpty()) queueScrape(id, new)
     }
 
     /**
@@ -786,7 +794,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!silent && added.isNotEmpty()) say("Added " + added.size + " platform" + if (added.size == 1) "" else "s")
         for (s in data.value.systems) {
             if (!silent) busy = "Scanning " + s.name
-            scanSystem(s.id)
+            scanSystem(s.id, queueNew = s.id !in added)
             if (s.id in added) queueScrape(s.id)
         }
         busy = null
@@ -904,6 +912,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 d.copy(games = d.games + ("android" to (d.games["android"].orEmpty() + fresh)), meta = meta)
             }
             say("Added " + fresh.size + if (fresh.size == 1) " app" else " apps")
+            queueScrape("android", fresh.mapTo(HashSet()) { it.id })
         }
     }
 
@@ -941,6 +950,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addPcGame(title: String, appId: String) {
         val g = GameEntry(Scanner.gameId("manual:" + title + appId), "pc", title, "manual:$title", 1, appId.trim())
         store.update { d -> d.copy(games = d.games + ("pc" to (d.games["pc"].orEmpty() + g))) }
+        queueScrape("pc", setOf(g.id))
     }
 
     // ---------- emulators ----------
@@ -1457,26 +1467,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearCover(g: GameEntry) = clearArt(g, "cover")
 
     private fun removed(g: GameEntry, kind: String) = kind in data.value.meta[g.id]?.artRemoved.orEmpty()
-    /** Set when a game got no answer from any source: then the search is not finished. */
-    private var unanswered = false
+    /** The games no source answered for in the pass that runs, and why. */
+    private val unanswered = LinkedHashSet<String>()
+    private var lastFailure: String? = null
 
-    /** Covers for every game of a platform that has none: the preferred scraper first, then the others one by one. Returns how many were found. */
-    private suspend fun coversPass(systemId: String, quiet: Boolean, force: Boolean = false, auto: Boolean = false): Int {
-        // by itself Hearth does not bring back a cover the player removed
-        val list = data.value.games[systemId].orEmpty().filter { force || (coverOf(it) == null && !(auto && removed(it, "cover"))) || isAppIcon(it) }.map { named(it) }
-        if (list.isEmpty()) { if (!quiet) say("Every game already has a cover"); return 0 }
+    /**
+     * Covers for the games of a platform that have none: the preferred source first, then the others one by one. With [force] also for the ones that have
+     * one, except where the player chose artwork. [auto]: nobody asked, so a cover the player removed stays away. Returns how many were found.
+     */
+    private suspend fun coversPass(systemId: String, force: Boolean = false, auto: Boolean = false, only: Set<String>? = null): Int {
+        val list = data.value.games[systemId].orEmpty().filter { only == null || it.id in only }
+            .filter { (force && !mine(it)) || (coverOf(it) == null && !(auto && removed(it, "cover"))) || isAppIcon(it) }.map { named(it) }
+        if (list.isEmpty()) return 0
         var done = 0
         var bad = 0
-        var lastErr: String? = null
-        val counts = LinkedHashMap<String, Int>()
         val name = systemCfg(systemId)?.name ?: ""
         stoppable = true
         try {
             for ((n, g) in list.withIndex()) {
-                busy = "Artwork " + name + " " + (n + 1) + " of " + list.size
+                busy = "Covers " + name + " " + (n + 1) + " of " + list.size
                 val r = findAndSave(g)
-                if (r.source != null) { done++; counts[r.source] = (counts[r.source] ?: 0) + 1; bad = 0 }
-                else if (!r.answered) { bad++; unanswered = true; lastErr = r.error; if (bad >= 4) break }
+                if (r.source != null) { done++; bad = 0 }
+                else if (!r.answered) { bad++; unanswered += g.id; lastFailure = r.error; if (bad >= 4) { list.drop(n + 1).forEach { unanswered += it.id }; break } }
                 else bad = 0
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1486,18 +1498,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busy = null
             stoppable = false
         }
-        if (!quiet) {
-            val detail = if (counts.isEmpty()) "" else " (" + counts.entries.joinToString(", ") { it.key + " " + it.value } + ")"
-            say(if (bad >= 4 && lastErr != null) "Stopped, every source failed: $lastErr" else "Found $done of ${list.size} covers$detail", bad = bad >= 4 && lastErr != null)
-        }
         return done
     }
 
-    /** Fills in every missing cover of a platform. */
-    fun autoCovers(systemId: String) {
-        fetchJob?.cancel()
-        fetchJob = viewModelScope.launch { coversPass(systemId, false) }
-    }
+    /** The player chose or uploaded artwork for this game. */
+    fun mine(g: GameEntry) = data.value.meta[g.id]?.userPicked == true
 
     /** Sources that can give game details, in the order they are tried. Only those with a key entered. */
     fun detailSources(): List<String> = buildList {
@@ -1530,11 +1535,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Release date, genre, developer, publisher and summary for every game of a system that has none yet. TheGamesDB first, then IGDB, then ScreenScraper, using the ones with a key. Returns how many were found, or -1 without any key. */
-    private suspend fun detailsPass(systemId: String, quiet: Boolean, force: Boolean = false): Int {
+    private suspend fun detailsPass(systemId: String, force: Boolean = false, only: Set<String>? = null): Int {
         val sources = detailSources()
-        if (sources.isEmpty()) { if (!quiet) fail("Game details need a key for TheGamesDB, IGDB or ScreenScraper. Enter one in Settings, Artwork first."); return -1 }
-        val list = data.value.games[systemId].orEmpty().filter { g -> val m = data.value.meta[g.id]; force || (m?.summary == null && m?.released == null) }.map { named(it) }
-        if (list.isEmpty()) { if (!quiet) say("Every game already has its details"); return 0 }
+        if (sources.isEmpty()) return -1
+        val list = data.value.games[systemId].orEmpty().filter { only == null || it.id in only }
+            .filter { g -> val m = data.value.meta[g.id]; force || (m?.summary == null && m?.released == null) }.map { named(it) }
+        if (list.isEmpty()) return 0
         var done = 0
         val name = systemCfg(systemId)?.name ?: ""
         stoppable = true
@@ -1552,7 +1558,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busy = null
             stoppable = false
         }
-        if (!quiet) say("Found details for " + counted(done, "game"))
         return done
     }
 
@@ -1566,7 +1571,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val sources = detailSources()
             val art = what != 1
             val details = what != 0
-            if (details && sources.isEmpty() && !art) { fail("Game details need a key. Enter one in Settings, Artwork first."); return@launch }
+            if (details && sources.isEmpty() && !art) { fail("Details need a key. Enter one in Settings, Artwork"); return@launch }
             var covers = 0
             var infos = 0
             var total = 0
@@ -1574,11 +1579,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 for (id in systemIds) {
                     val name = systemCfg(id)?.name ?: ""
-                    val list = data.value.games[id].orEmpty().filter { includeMine || data.value.meta[it.id]?.userPicked != true }.map { named(it) }
+                    val list = data.value.games[id].orEmpty().filter { details || includeMine || data.value.meta[it.id]?.userPicked != true }.map { named(it) }
                     for ((n, g) in list.withIndex()) {
                         busy = "Replacing " + name + " " + (n + 1) + " of " + list.size
                         total++
-                        if (art) {
+                        if (art && (includeMine || data.value.meta[g.id]?.userPicked != true)) {
                             if (findAndSave(g).source != null) covers++
                             fetchArt(g)
                         }
@@ -1602,77 +1607,98 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Missing covers and wide art for every platform, one after the other. */
-    fun fetchAllArtwork() {
+    /** "Get missing artwork", for every platform or for one. */
+    fun getMissingArt(systemId: String? = null) {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             var covers = 0
-            try {
-                for (s in data.value.systems.map { it.id }) {
-                    covers += coversPass(s, true)
-                    artPass(s, true, false)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) { say("Stopped. Found " + counted(covers, "cover")); throw e }
-            say("Found " + counted(covers, "cover"))
+            var arts = 0
+            lastFailure = null
+            for (s in systemId?.let { listOf(it) } ?: data.value.systems.map { it.id }) {
+                covers += coversPass(s)
+                arts += artPass(s)
+            }
+            val why = lastFailure
+            if (covers + arts > 0) say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
+            else if (why != null) fail("No source answered: $why") else say("No missing artwork found")
         }
     }
 
-    /** Missing details for every platform, one after the other. */
-    fun fetchAllDetails() {
+    /** "Get missing details", for every platform or for one. */
+    fun getMissingDetails(systemId: String? = null) {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             var n = 0
-            try {
-                for (s in data.value.systems.map { it.id }) {
-                    val r = detailsPass(s, true)
-                    if (r < 0) { fail("Game details need a key. Enter one in Settings, Artwork first."); return@launch }
-                    n += r
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) { say("Stopped. Found details for " + counted(n, "game")); throw e }
-            say("Found details for " + counted(n, "game"))
+            for (s in systemId?.let { listOf(it) } ?: data.value.systems.map { it.id }) {
+                val r = detailsPass(s)
+                if (r < 0) { fail("Details need a key for TheGamesDB, IGDB or ScreenScraper. Enter one in Settings, Artwork"); return@launch }
+                n += r
+            }
+            say(if (n == 0) "No missing details found" else "Found details for " + counted(n, "game"))
         }
     }
 
-    fun fetchDetails(systemId: String) {
-        fetchJob?.cancel()
-        fetchJob = viewModelScope.launch { detailsPass(systemId, false) }
-    }
-
     /**
-     * Fetches covers, then details (when a TheGamesDB key is set), for a platform in the background, one platform after the other.
-     * Used when a platform is set up. The player can stop it with B. During the first setup nothing is fetched: [finishFirstRun] does it for every
-     * platform, when the keys are in and a backup is restored.
+     * Gets artwork and details in the background, each only when its own switch is on, one platform after the other: for a platform that was just set up,
+     * or with [only] for the games that are new in one. The player can stop it with B. During the first setup nothing is looked for: [finishFirstRun]
+     * does it for every platform, when the keys are in and a backup is restored.
      */
-    fun queueScrape(systemId: String) {
+    fun queueScrape(systemId: String, only: Set<String>? = null) {
         if (!data.value.settings.firstRunDone) return
-        if (!data.value.settings.autoCover) return
-        if (systemId !in scrapeQueue) scrapeQueue.addLast(systemId)
+        if (data.value.settings.let { !it.autoCover && !it.autoDetails }) return
+        scrapeQueue[systemId] = if (only == null || (systemId in scrapeQueue && scrapeQueue[systemId] == null)) null else scrapeQueue[systemId].orEmpty() + only
         if (scrapeJob?.isActive == true) return
         val job = viewModelScope.launch {
             var covers = 0
+            var arts = 0
             var details = 0
-            var noKey = false
-            unanswered = false
+            val asked = HashSet<String>()
+            unanswered.clear()
             try {
                 while (keyArtRunning) delay(500)
                 while (scrapeQueue.isNotEmpty()) {
-                    val id = scrapeQueue.removeFirst()
+                    val id = scrapeQueue.keys.first()
+                    val games = scrapeQueue.remove(id)
                     if (systemCfg(id) == null) continue
-                    covers += coversPass(id, true, auto = true)
-                    if (data.value.settings.gameStyle == 1) artPass(id, true, false)
-                    val n = if (data.value.settings.autoDetails) detailsPass(id, true) else 0
-                    if (n < 0) noKey = true else details += n
+                    if (data.value.settings.autoCover) {
+                        asked += games ?: data.value.games[id].orEmpty().map { it.id }
+                        covers += coversPass(id, auto = true, only = games)
+                        arts += artPass(id, only = games)
+                    }
+                    if (data.value.settings.autoDetails) details += detailsPass(id, only = games).coerceAtLeast(0)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 scrapeQueue.clear()
                 throw e
             }
-            say("Artwork done: " + counted(covers, "cover") + if (details > 0) ", details for " + counted(details, "game") else if (noKey) ". Add a key in Settings, Artwork for game details" else "")
-            // no source answered for some of them: tried again once there is a connection
-            if (unanswered && !data.value.settings.artPending) startMissingArt(null)
+            // nobody asked for it, so it only speaks up when there is something
+            val found = listOfNotNull(if (covers > 0) counted(covers, "cover") else null, if (arts > 0) counted(arts, "background picture") else null, if (details > 0) "details for " + counted(details, "game") else null)
+            if (found.isNotEmpty()) say("Found " + found.joinToString(", "))
+            // no source answered for some of them: they, and only they, are tried again once there is a connection
+            set { it.copy(artWaiting = (it.artWaiting.filter { id -> id !in asked } + unanswered).distinct()) }
+            tryWaiting(waitTries + 1)
         }
         scrapeJob = job
         fetchJob = job
+    }
+
+    private var waitTries = 0
+    /** Looks again for the new games that got no answer, after a while and with a connection, a few times until Hearth is started again. */
+    private fun tryWaiting(tries: Int) {
+        waitTries = tries
+        if (data.value.settings.artWaiting.isEmpty()) { waitTries = 0; return }
+        if (tries > 4 || !data.value.settings.autoCover) return
+        waitJob?.cancel()
+        waitJob = viewModelScope.launch {
+            delay(60_000L * tries)
+            while (!Net.online(ctx)) delay(10_000)
+            while (keyArtRunning || busy != null || scrapeJob?.isActive == true) delay(500)
+            val ids = data.value.settings.artWaiting.toSet()
+            // the platforms first, so one pass takes all of them
+            val by = data.value.games.mapValues { (_, l) -> l.map { it.id }.filterTo(HashSet()) { it in ids } }.filterValues { it.isNotEmpty() }
+            if (by.isEmpty()) set { it.copy(artWaiting = emptyList()) }
+            by.forEach { (sys, games) -> queueScrape(sys, games) }
+        }
     }
 
     // ---------- a new SteamGridDB key ----------
@@ -1786,7 +1812,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             keyArtRunning = false
         }
         if (bad >= 4 && message != null) fail("Stopped, every source failed: " + (lastErr ?: "no answer"))
-        else if (only == null || covers + arts > 0) say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
+        else if (message != null || covers + arts > 0) say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
         // without an answer (offline, say) the rest is tried again
         if (open) return false
         if (only == null) set { it.copy(artPending = false) }
@@ -1935,90 +1961,113 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { try { if (lookUpArt(g, onlyMissing = true).answered) artLooked.add(g.id) } finally { artBusy.remove(g.id) } }
     }
 
-    private suspend fun artPass(systemId: String, quiet: Boolean, force: Boolean): Int {
+    /** Backgrounds, logos and wide capsules of a platform: all of them, or without [force] what is not there yet. Returns how many games got something. */
+    private suspend fun artPass(systemId: String, force: Boolean = false, only: Set<String>? = null): Int {
         if (!canFetchArt()) return 0
-        val list = data.value.games[systemId].orEmpty().filter { g -> force || artMissing(data.value.meta[g.id]) }
+        val list = data.value.games[systemId].orEmpty().filter { only == null || it.id in only }.filter { g -> (force && !mine(g)) || artMissing(data.value.meta[g.id]) }
         if (list.isEmpty()) return 0
         var done = 0
+        var bad = 0
         val name = systemCfg(systemId)?.name ?: ""
         stoppable = true
         try {
             for ((n, g) in list.withIndex()) {
-                busy = "Background art " + name + " " + (n + 1) + " of " + list.size
-                if (fetchArt(g, onlyMissing = !force)) done++
+                busy = "Backgrounds " + name + " " + (n + 1) + " of " + list.size
+                val r = lookUpArt(g, onlyMissing = !force || mine(g))
+                if (r.found) done++
+                if (r.answered) bad = 0 else { bad++; unanswered += g.id; if (bad >= 4) { list.drop(n + 1).forEach { unanswered += it.id }; break } }
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
         } finally {
             busy = null
             stoppable = false
         }
-        if (!quiet) say("Found background art for " + counted(done, "game"))
         return done
     }
 
-    /** Fetches the new pictures again for every game of a platform. [mode]: 0 covers (with background art), 1 details, 2 both. The old ones are replaced when a new one is found. */
-    fun resyncSystem(systemId: String, mode: Int) {
-        fetchJob?.cancel()
-        fetchJob = viewModelScope.launch {
-            var covers = 0
-            var arts = 0
-            var details = 0
-            if (mode != 1) { covers = coversPass(systemId, true, force = true); arts = artPass(systemId, true, true) }
-            if (mode != 0) details = detailsPass(systemId, true, force = true).coerceAtLeast(0)
-            // backgrounds are filled in whatever was resynced, so the Showcase never falls back to a zoomed cover
-            if (mode == 1) arts = artPass(systemId, true, false)
-            say("Resync done: " + listOfNotNull(
-                if (mode != 1) counted(covers, "cover") else null, if (mode != 1) counted(arts, "background picture") else null, if (mode != 0) "details for " + counted(details, "game") else null,
-            ).joinToString(", "))
+    /** "Get again" for one game or a whole platform: asks what, then [get] does it. 0 artwork, 1 details, 2 both. */
+    fun askAgain(name: String, /** The game has artwork the player chose, and it goes too. */ mine: Boolean = false, get: (Int) -> Unit) {
+        val warn = "Replaces the pictures you chose yourself too"
+        dialog = Dlg.Pick(
+            "Get again for $name", listOf("Artwork", "Details", "Both"), -1,
+            subs = listOf(if (mine) warn else "Cover, wide capsule, background and logo", "Release date, genre, developer, publisher and description", if (mine) warn else null), onPick = get,
+        )
+    }
+
+    /** What "Get again" says at its end. [details] null: there is no source with a key. */
+    private fun sayAgain(what: Int, art: Boolean, details: Boolean?) {
+        val none = "Details need a key. Enter one in Settings, Artwork"
+        when {
+            what == 0 -> say(if (art) "Artwork updated" else "No new artwork found")
+            what == 1 -> if (details == null) fail(none) else say(if (details) "Details updated" else "No new details found")
+            details == null -> say((if (art) "Artwork updated. " else "No new artwork found. ") + none, 5000)
+            art && details -> say("Artwork and details updated")
+            art -> say("Artwork updated. No new details found")
+            details -> say("Details updated. No new artwork found")
+            else -> say("No new artwork or details found")
         }
     }
 
-    fun resyncGame(g: GameEntry, mode: Int) {
+    /** Gets everything again for every game of a platform. The old is replaced when something new is found; artwork the player chose stays. */
+    fun getAgain(systemId: String, what: Int) {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            var art = 0
+            var details = 0
+            if (what != 1) { art = coversPass(systemId, force = true); art += artPass(systemId, force = true) }
+            if (what != 0) details = detailsPass(systemId, force = true)
+            sayAgain(what, art > 0, if (details < 0) null else details > 0)
+        }
+    }
+
+    fun getAgain(g: GameEntry, what: Int) {
         viewModelScope.launch {
-            busy = "Resync " + g.title
+            busy = "Getting " + (if (what == 0) "artwork" else if (what == 1) "details" else "artwork and details") + " for " + g.title
             val named = named(g)
-            var coverOk = false
-            var artOk = false
-            var detailsOk = false
+            val sources = detailSources()
+            var art = false
+            var details = false
             try {
-                if (mode != 1) { coverOk = findAndSave(named).source != null; artOk = fetchArt(g) }
-                else if (artMissing(data.value.meta[g.id])) artOk = fetchArt(g, onlyMissing = true)
-                if (mode != 0) {
-                    val sources = detailSources()
-                    if (sources.isEmpty()) fail("Game details need a key. Enter one in Settings, Artwork first.")
-                    else {
-                        val info = withContext(Dispatchers.IO) { lookUpDetails(named, sources) }
-                        if (info != null) {
-                            editMeta(g.id) { it.copy(released = info.released, genre = info.genre, developer = info.developer, publisher = info.publisher, summary = info.summary) }
-                            detailsOk = true
-                        }
+                if (what != 1) {
+                    val old = data.value.meta[g.id]
+                    art = findAndSave(named).source != null
+                    if (fetchArt(g)) art = true
+                    // when none of the player's own pictures is left, nothing here is theirs any more
+                    editMeta(g.id) { m -> if (listOf("cover", "hero", "logo", "wide").all { k -> Pictures.of(m, k) == null || Pictures.of(m, k) != Pictures.of(old, k) }) m.copy(userPicked = false) else m }
+                }
+                if (what != 0 && sources.isNotEmpty()) {
+                    val info = withContext(Dispatchers.IO) { lookUpDetails(named, sources) }
+                    if (info != null) {
+                        editMeta(g.id) { it.copy(released = info.released, genre = info.genre, developer = info.developer, publisher = info.publisher, summary = info.summary) }
+                        details = true
                     }
                 }
             } finally { busy = null }
-            say("Resync: " + listOfNotNull(
-                if (mode != 1) (if (coverOk) "new cover" else "no new cover") else null,
-                if (mode != 1) (if (artOk) "new background art" else "no background art") else null,
-                if (mode != 0) (if (detailsOk) "new details" else "no new details") else null,
-            ).joinToString(", "))
+            sayAgain(what, art, if (sources.isEmpty()) null else details)
         }
     }
 
     /** Opens the dialog that waits for the player to press the button that should confirm. */
     fun askConfirmButton() {
-        dialog = Dlg.Info(LEARN_CONFIRM_TITLE, "Press the button on your controller that should confirm, the one labeled A on the controller. Hearth sets the layout from what the controller reports. Close this window to cancel.")
+        dialog = Dlg.Info(LEARN_CONFIRM_TITLE, "Press the button you use to confirm. Hearth then asks which letter is on it. Close this window to cancel.")
     }
 
+    /** The button is known by how the controller reports it, "A" or "B". What is printed on it only the player can see. */
     fun learnConfirm(keyCode: Int) {
-        // the controller reports the button you pressed as A or B: if it says A, the bottom-button layout fits
-        val nintendo = keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B
-        set { x -> x.copy(nintendoLayout = nintendo) }
-        dialog = null
-        say(if (nintendo) "Confirm set to the right button (Nintendo layout)" else "Confirm set to the bottom button (Xbox layout)")
+        val isB = keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B
+        // the print does not change with the layout, so the letter follows the button until the question is answered
+        set { x -> x.copy(nintendoLayout = isB, confirmLetter = if (x.confirmLetter.isBlank() || x.nintendoLayout == isB) x.confirmLetter else if (x.confirmLetter == "A") "B" else "A") }
+        val now = data.value.settings.confirmLetter.ifBlank { if (isB) "B" else "A" }
+        dialog = Dlg.Pick("Which letter is on that button?", listOf("A", "B"), if (now == "B") 1 else 0) { i ->
+            set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
+            say("Confirm button set")
+        }
     }
+
+    /** "Button layout" in Settings: the button with this letter confirms from now on. */
+    fun confirmWith(letter: String) = set { x -> x.copy(nintendoLayout = Letters.of(x).layout(letter), confirmLetter = if (x.confirmLetter.isBlank()) "" else letter) }
 
     companion object {
-        const val LEARN_CONFIRM_TITLE = "Press the confirm button"
+        const val LEARN_CONFIRM_TITLE = "Confirm button"
     }
 
     /** List, then grid, then cards. */
@@ -2202,7 +2251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun fetchProfiles() {
         viewModelScope.launch {
-            busy = "Fetching launch profiles"
+            busy = "Downloading launch profiles"
             val repo = Updater.repo(data.value.settings)
             val r = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2220,7 +2269,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     store.update { it.copy(onlineProfiles = list.map { e -> e.copy(verified = false) }) }
                     say("Profiles applied")
                 }
-            }.onFailure { fail("Could not fetch profiles: " + (it.message ?: "")) }
+            }.onFailure { fail("Could not download the profiles: " + (it.message ?: "")) }
         }
     }
 
