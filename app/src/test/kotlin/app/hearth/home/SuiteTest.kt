@@ -602,7 +602,7 @@ class SuiteTest {
         assertTrue(notes.warning.orEmpty().startsWith("Make a backup first"))
         val read = app.hearth.home.ui.firelight.fireUpdateNotes(Updater.changes(log, "0.3.0-rc15")!!, 20).lines
         assertTrue("$read", read.any { it.startsWith("Switch: Hearth finds the .nutshell files") })
-        assertTrue("the installed version is in it", Updater.changes(log, BuildConfig.VERSION_NAME) != null)
+        assertTrue("the installed version is in it", Updater.changes(log, Regex("\"VERSION_NAME\"\\) \\?: \"([^\"]+)").find(File("build.gradle.kts").readText())!!.groupValues[1]) != null)
         assertEquals("nothing is made up", null, Updater.changes(log, "0.0.1"))
     }
 

@@ -1372,7 +1372,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     SubLabel("Pick a theme and an accent. Everything else is in Settings, whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
                     Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
                     Spacer(Modifier.height(14.dp))
-                    AccentRow(vm, if (compactScreen) 6 else accentColors.size)
+                    AccentRow(vm, 6)
                     Spacer(Modifier.height(16.dp))
                     buttons { CButton("Next", { next() }, page = true) }
                 }
@@ -1410,14 +1410,17 @@ private data class SetupCard(val title: String, val sub: String, val task: FireS
 
 /** The cards of a step, two to a row. [fr] goes to the one at [at]. */
 @Composable
-private fun SetupCards(cards: List<SetupCard>, fr: FocusRequester? = null, at: Int = -1) {
+private fun androidx.compose.foundation.layout.ColumnScope.SetupCards(cards: List<SetupCard>, fr: FocusRequester? = null, at: Int = -1) {
     val f = LocalPal.current.fire
-    Column(Modifier.padding(top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+    // more than two rows may not fit: then they scroll, and the buttons below stay in view
+    val many = if (cards.size > 4) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp) else Modifier
+    Column(many.padding(top = 6.dp, bottom = if (cards.size > 4) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
         cards.chunked(2).forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+            // two cards beside each other are equally high
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 row.forEachIndexed { c, card ->
-                    FocusBox(card.act, Modifier.weight(1f).then(if (fr != null && r * 2 + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
-                        FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxWidth(), LocalAnim.current, task = card.task, quiet = card.quiet)
+                    FocusBox(card.act, Modifier.weight(1f).fillMaxHeight().then(if (fr != null && r * 2 + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
+                        FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current, task = card.task, quiet = card.quiet)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))

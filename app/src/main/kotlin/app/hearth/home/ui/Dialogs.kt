@@ -399,7 +399,7 @@ private fun ChangesDialog(vm: AppViewModel, inside: Modifier) {
     val glide = rememberGlide(scroll)
     var close by remember { mutableStateOf(false) }
     FireChangesDialog(
-        "Hearth", app.hearth.home.BuildConfig.VERSION_NAME, notes, LocalPal.current.fire, inside, closeFocused = close,
+        "Hearth", vm.installed, notes, LocalPal.current.fire, inside, closeFocused = close,
         closeModifier = Modifier.focusRequester(fr).onPreviewKeyEvent(glide).kitItem({ close = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
         animate = LocalAnim.current, scroll = scroll,
     )
@@ -1007,6 +1007,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     var tab by remember { mutableStateOf(d.settings.scraper.coerceIn(0, scrapers.size - 1)) }
     // what the game has now, then 1 cover, 2 wide capsule, 3 background, 4 logo
     var page by remember { mutableStateOf(0) }
+    // A on a picture of "In use" opens its tab, and the focus goes there with it
+    var opened by remember { mutableStateOf(false) }
     val kinds = listOf("cover", "wide", "hero", "logo")
     val names = listOf("Cover", "Wide capsule", "Background", "Logo")
     val fr = rememberAutoFocus()
@@ -1021,8 +1023,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
 
     DTitle("Artwork for " + g.title)
     Segmented(listOf("In use") + names, page, { if (it != page) app.hearth.home.Sounds.play(FireSound.Tab); page = it }, focus = fr, lit = listOf(null) + kinds.map { fileOfKind(it) != null })
+    LaunchedEffect(page) { if (opened) { opened = false; kotlinx.coroutines.delay(40); runCatching { fr.requestFocus() } } }
     if (page == 0) {
-        InUse(names, kinds.map { fileOfKind(it) }, cover) { i -> app.hearth.home.Sounds.play(FireSound.Tab); page = i + 1; runCatching { fr.requestFocus() } }
+        InUse(names, kinds.map { fileOfKind(it) }, cover) { i -> app.hearth.home.Sounds.play(FireSound.Tab); opened = true; page = i + 1 }
         Spacer(Modifier.height(4.dp))
         DButtons { CButton("Done", { vm.dialog = null }, primary = true) }
         return
@@ -1108,7 +1111,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     }
 }
 
-/** What the game has now: cover, wide capsule, background and logo side by side, two by two on a narrow screen. A opens the tab of that kind. */
+/** What the game has now: cover, wide capsule, background and logo side by side, two by two held upright. A opens the tab of that kind. */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, open: (Int) -> Unit) {
     val p = LocalPal.current
@@ -1134,8 +1137,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<Str
     }
     val wide = ratioValue("16:9")
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
-        if (LocalCompact.current) {
-            // a tall cover beside the flat logo; on a low screen it is as wide as its height allows
+        if (upright()) {
             Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) { One(0, Modifier.weight(1f), cover); One(3, Modifier.weight(1f), "16:9") }
             Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) { One(1, Modifier.weight(1f), "16:9"); One(2, Modifier.weight(1f), "16:9") }
         } else Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) {

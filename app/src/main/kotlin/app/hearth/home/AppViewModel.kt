@@ -2209,10 +2209,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (download?.own == true) say("The update is downloading") else if (update?.newer == true) dialog = Dlg.Update else checkUpdate()
     }
 
+    /** The installed version. The test build of a version has the same text. */
+    var installed = BuildConfig.VERSION_NAME.removeSuffix("-debug")
+
     /** "What changed": the part of the changelog about the installed version. It comes with the app, so it needs no internet. Null when nothing is written down. */
     fun whatChanged(): FireUpdateNotes? {
         val log = runCatching { ctx.assets.open("licences/CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
-        return Updater.changes(log, BuildConfig.VERSION_NAME)?.let { fireUpdateNotes(it, most = 20) }
+        return Updater.changes(log, installed)?.let { fireUpdateNotes(it, most = 20) }
     }
 
     fun installUpdate() {
