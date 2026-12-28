@@ -7,6 +7,7 @@ import app.hearth.home.ui.firelight.FireIcons
 import app.hearth.home.ui.firelight.fireFocusShare
 import app.hearth.home.ui.firelight.fireMix
 import app.hearth.home.ui.firelight.fireInk
+import app.hearth.home.ui.firelight.fireSideFade
 import app.hearth.home.ui.firelight.onArt
 import app.hearth.home.ui.firelight.FireArtLabel
 import androidx.compose.foundation.layout.offset
@@ -45,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -497,22 +499,58 @@ fun DropRow(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Segmented(
     options: List<String>, index: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier,
     focus: androidx.compose.ui.focus.FocusRequester? = null,
     /** An ember behind each word: lit when there is something, a coal when not. Null: none. */
     lit: List<Boolean?>? = null,
+    /** For each entry, for a row that has to know which one has the focus. */
+    entry: (Int) -> Modifier = { Modifier },
 ) {
     val p = LocalPal.current
-    Row(modifier.clip(RoundedCornerShape(50)).fireGlass(p.fire, RoundedCornerShape(50)).horizontalScroll(rememberScrollState()).padding(3.dp)) {
+    val scroll = rememberScrollState()
+    val anim = LocalAnim.current
+    // more than fits: the row fades out where it goes on, and the open entry stays clear of that
+    LaunchedEffect(index, scroll.maxValue) {
+        if (scroll.maxValue in 1 until Int.MAX_VALUE && options.size > 1) {
+            val to = scroll.maxValue * index / (options.size - 1)
+            if (anim) scroll.animateScrollTo(to) else scroll.scrollTo(to)
+        }
+    }
+    val soft = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(34.dp)) {
+    Row(
+        modifier.clip(RoundedCornerShape(50)).fireGlass(p.fire, RoundedCornerShape(50))
+            .fireSideFade({ (scroll.value / soft).coerceIn(0f, 1f) }, { ((scroll.maxValue - scroll.value) / soft).coerceIn(0f, 1f) })
+            .horizontalScroll(scroll).padding(3.dp),
+    ) {
         options.forEachIndexed { i, o ->
-            val m = if (i == index && focus != null) Modifier.focusRequester(focus) else Modifier
+            val m = if (i == index && focus != null) entry(i).focusRequester(focus) else entry(i)
             FocusBox({ onChange(i) }, m.heightIn(min = 40.dp), RoundedCornerShape(50), background = if (i == index) p.fire.text.copy(alpha = 0.14f) else null) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp).align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(o, size = 15, weight = if (i == index) FontWeight.SemiBold else FontWeight.Medium)
                     lit?.getOrNull(i)?.let { FireEmberDot(it, p.fire, size = 7.dp) }
                 }
+            }
+        }
+    }
+    }
+}
+
+/** What has the focus is scrolled in with [air] around it, so it stays clear of a soft end. In a room too small for that it stands in the middle. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberAir(air: Dp): androidx.compose.foundation.gestures.BringIntoViewSpec {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { air.toPx() }
+    return remember(px) {
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+                size + 2 * px > containerSize -> offset - (containerSize - size).coerceAtLeast(0f) / 2f
+                offset < px -> offset - px
+                offset + size > containerSize - px -> offset + size - (containerSize - px)
+                else -> 0f
             }
         }
     }

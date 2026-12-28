@@ -490,6 +490,8 @@ abstract class FirelightShotsTest {
         /** Checked when the picture is taken. */
         after: ((AppViewModel) -> Unit)? = null,
         open: ((AppViewModel) -> Unit)? = null,
+        /** As in the edition with the Quick Access Menu. */
+        qam: Boolean = true,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         java.io.File(context.filesDir, "appdata.json").let { f ->
@@ -509,7 +511,7 @@ abstract class FirelightShotsTest {
             androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
             androidx.compose.runtime.CompositionLocalProvider(app.hearth.home.ui.LocalClock provides { clock },
                 app.hearth.home.ui.LocalFakeCamera provides camera?.let { it.first.dp to it.second.dp },
-                app.hearth.home.ui.LocalFakeQam provides true,
+                app.hearth.home.ui.LocalFakeQam provides qam,
             ) { AppRoot(vm) }
         }
         // the app's own short waits (the splash, the first focus) run on the main looper and on the test's clock
@@ -1098,6 +1100,30 @@ abstract class FirelightShotsTest {
     @Test fun realPictures() = pictures("real_pictures")
     @Test fun realPicturesLight() = pictures("real_pictures_light", artLibrary { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) })
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhonePictures() = pictures("real_phone_pictures")
+    private fun pad(p: Pad, settle: (Long) -> Unit) { rule.runOnUiThread { InputBus.events.tryEmit(p) }; settle(500) }
+    private fun onPicture(why: String) = app.hearth.home.ui.LastFocus.bounds!!.let { org.junit.Assert.assertTrue("$why: $it", it.height > 100) }
+    /** L1 and R1 go round and round from anywhere in the window, and the focus is on the first picture of the new tab. */
+    @Test fun artworkShoulders() = pictures("real_pictures_in_use_r1", artLibrary()) { _, settle ->
+        repeat(3) { press(down) }; settle(300)
+        val seen = List(5) { pad(Pad.R1, settle); onPicture("after R1"); app.hearth.home.ui.LastFocus.bounds!! }
+        pad(Pad.L1, settle); org.junit.Assert.assertEquals("L1 goes back over the end", seen[3], app.hearth.home.ui.LastFocus.bounds)
+        pad(Pad.R1, settle); pad(Pad.R1, settle)
+        org.junit.Assert.assertEquals(seen[0], app.hearth.home.ui.LastFocus.bounds)
+    }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun artworkShouldersPhone() = pictures("real_phone_pictures_in_use_r1", artLibrary()) { _, settle -> repeat(3) { pad(Pad.R1, settle) } }
+    /** While the list loads the focus stays on the tab; it goes to the first picture then, unless the player has moved it. */
+    @Test fun artworkWaitsForTheList() = pictures("real_pictures_in_use_loading", artLibrary()) { vm, settle ->
+        val list = vm.testCandidates!!
+        val gates = List(2) { kotlinx.coroutines.CompletableDeferred<Unit>() }
+        vm.testCandidates = { k -> if (k == "wide") gates[0].await() else if (k == "logo") gates[1].await(); list(k) }
+        pad(Pad.R1, settle); pad(Pad.R1, settle)
+        org.junit.Assert.assertTrue("on the tab", app.hearth.home.ui.LastFocus.bounds!!.height < 100)
+        gates[0].complete(Unit); settle(600); onPicture("the list is in")
+        pad(Pad.L1, settle); pad(Pad.L1, settle); pad(Pad.L1, settle)
+        press(down); settle(300); val moved = app.hearth.home.ui.LastFocus.bounds
+        gates[1].complete(Unit); settle(600)
+        org.junit.Assert.assertEquals("moved by the player: it stays", moved, app.hearth.home.ui.LastFocus.bounds)
+    }
     @Test fun realPicturesInUse() = pictures("real_pictures_in_use")
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhonePicturesInUse() = pictures("real_phone_pictures_in_use")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realPicturesInUse43() = pictures("real_pictures_in_use_43")
@@ -1282,9 +1308,68 @@ abstract class FirelightShotsTest {
             })
         } finally { Suite.storages = old }
     }
-    @Test fun realSetupExtras() = setupStep("real_setup_extras", 3)
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupGames() = setupStep("real_phone_setup_games", 1) { it.copy(controllerMode = 2) }
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneSetupLook() = setupStep("real_phone_setup_look", 4) { it.copy(controllerMode = 2) }
+    @Test fun realSetupExtras() = real("real_setup_extras", setupData(3), qam = false)
+
+    // ---- the whole setup of the edition with the Quick Access Menu: on a handheld, on a low screen and on a phone held upright
+
+    /** Back, Skip and Next are whole and on the screen, whatever has the focus. */
+    private fun buttonsInView(vm: AppViewModel) {
+        val step = vm.firstRunStep
+        val root = rule.onRoot().fetchSemanticsNode().size
+        for (t in listOf(if (step == 0) null else "Back", listOf("Next", "Skip", "Skip", "Skip", "Next", "Start Hearth")[step])) {
+            if (t == null) continue
+            // the hint with the same word is one of them
+            val all = rule.onAllNodes(androidx.compose.ui.test.hasText(t), useUnmergedTree = true).fetchSemanticsNodes()
+            org.junit.Assert.assertTrue("$t is there in step $step", all.isNotEmpty())
+            for (n in all) { val b = n.boundsInRoot
+            org.junit.Assert.assertTrue("$t is cut off in step $step: $b of ${n.size}, screen $root", b.height >= n.size.height - 1 && b.width >= n.size.width - 1 && b.bottom < root.height - 4) }
+        }
+    }
+    /** Walks down through the step to the buttons and back up; everything the focus stops on is whole, and the buttons never go. */
+    private fun edition(name: String, step: Int, pad: Int = 1, walk: Int = 0) = real(name, setupData(step) { it.copy(controllerMode = pad, qam = true) }, then = { vm, settle ->
+        val height = rule.onRoot().fetchSemanticsNode().size.height
+        buttonsInView(vm)
+        fun go(k: androidx.compose.ui.input.key.Key) {
+            press(k); settle(400); buttonsInView(vm)
+            val b = app.hearth.home.ui.LastFocus.bounds!!
+            org.junit.Assert.assertTrue("the focus is in view: $b of $height", b.top >= 0 && b.bottom <= height && b.height > 30)
+        }
+        repeat(8) { go(down) }
+        repeat(10) { go(androidx.compose.ui.input.key.Key.DirectionUp) }
+        repeat(walk) { go(down) }
+    })
+    @Test fun editionWelcome() = edition("real_qam_setup_1_welcome", 0)
+    @Test fun editionGames() = edition("real_qam_setup_2_games", 1)
+    @Test fun editionArtwork() = edition("real_qam_setup_3_artwork", 2)
+    @Test fun editionExtras() = edition("real_qam_setup_4_extras", 3)
+    @Test fun editionLook() = edition("real_qam_setup_5_look", 4)
+    @Test fun editionDone() = edition("real_qam_setup_6_done", 5)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowWelcome() = edition("real_low_setup_1_welcome", 0)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowGames() = edition("real_low_setup_2_games", 1)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowArtwork() = edition("real_low_setup_3_artwork", 2)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowExtras() = edition("real_low_setup_4_extras", 3)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowExtrasLast() = edition("real_low_setup_4_extras_last", 3, walk = 1)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowLook() = edition("real_low_setup_5_look", 4)
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun lowDone() = edition("real_low_setup_6_done", 5)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneWelcome() = edition("real_phone_setup_1_welcome", 0, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneGames() = edition("real_phone_setup_2_games", 1, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneArtwork() = edition("real_phone_setup_3_artwork", 2, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneExtras() = edition("real_phone_setup_4_extras", 3, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneLook() = edition("real_phone_setup_5_look", 4, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneDone() = edition("real_phone_setup_6_done", 5, 2)
+
+    /** The focus starts on "Confirm button"; once it is learned it goes on to Next. */
+    @Test fun setupLearnsTheConfirmButton() = real("real_setup_learned", setupData(0) { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        val card = app.hearth.home.ui.LastFocus.bounds!!
+        press(enter); settle(500)
+        org.junit.Assert.assertEquals("the focus was on the card", AppViewModel.LEARN_CONFIRM_TITLE, (vm.dialog as? Dlg.Info)?.title)
+        rule.runOnUiThread { vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_A) }; settle(700)
+        press(enter); settle(4000)
+        org.junit.Assert.assertEquals("A", vm.data.value.settings.confirmLetter)
+        org.junit.Assert.assertTrue("on Next", app.hearth.home.ui.LastFocus.bounds!!.top > card.bottom)
+        press(enter); settle(500)
+        org.junit.Assert.assertEquals(1, vm.firstRunStep)
+    })
     /** "More sources" opens the others in the same place, with the focus on the first of them. */
     @Test fun realSetupMoreSources() = real("real_setup_more_sources", setupData(2), then = { _, settle ->
         val before = app.hearth.home.ui.LastFocus.bounds!!
@@ -1316,8 +1401,8 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneUpdateDialog() = real("real_phone_update_dialog", library { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
 
     @Test fun realFlareUpdateDialog() = real("real_flare_update_dialog", library { it.copy(accent = 11) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
-    @Test fun realWhatChanged() = real("real_what_changed", library()) { vm -> vm.installed = "0.3.0-rc18"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneWhatChanged() = real("real_phone_what_changed", library { it.copy(controllerMode = 2) }) { vm -> vm.installed = "0.3.0-rc18"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
+    @Test fun realWhatChanged() = real("real_what_changed", library()) { vm -> vm.installed = "0.3.0-rc19"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneWhatChanged() = real("real_phone_what_changed", library { it.copy(controllerMode = 2) }) { vm -> vm.installed = "0.3.0-rc19"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
 
     // ---- by touch: the first tap selects, the second starts
     private fun twoTaps(name: String, x: Float, y: Float, change: (Settings) -> Settings) = real(name, artLibrary { change(it).copy(controllerMode = 2) }, then = { vm, settle ->

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-rc19
+**Firelight:** the setup fits on every screen. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Setup: Back, Skip and Next are always in view.
+- Artwork for a game: L1 and R1 switch the tabs.
+- Quick menu: the real Hearth logo.
+- Setup: what does not fit scrolls and follows the controller. The switch for the Quick Access Menu is a card like the others.
+- Setup: the focus starts on "Confirm button" until you have learned it, then on "Next".
+- Lists and tabs that go on fade out softly: the keys in the setup and the tabs of the artwork window.
+- Shorter text under "Button layout", and card titles in the setup are no longer cut off on a phone.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/2ec6caa
+
 ## 0.3.0-rc18
 **Firelight:** one way for artwork and details, and a shorter setup. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

@@ -8,6 +8,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import app.hearth.home.ui.firelight.fireBarFade
+import app.hearth.home.ui.firelight.fireListFade
+import androidx.compose.ui.layout.layout
 import app.hearth.home.ui.firelight.fireSetupCount
 import app.hearth.home.ui.firelight.fireSetupNext
 import app.hearth.home.ui.firelight.FireSetupLogo
@@ -1238,7 +1240,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
 
 // ======================= First run =======================
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FirstRunScreen(vm: AppViewModel) {
     val d by vm.data.collectAsState()
@@ -1278,9 +1280,15 @@ fun FirstRunScreen(vm: AppViewModel) {
                     // without a controller there is no button to learn
                     if (LocalController.current) {
                         val known = d.settings.confirmLetter.isNotBlank()
-                        SetupCards(listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }))
-                    }
-                    buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
+                        val nextFr = remember { FocusRequester() }
+                        androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { if (vm.focusOnceChosen === nextFr) vm.focusOnceChosen = null } }
+                        // the focus starts on it until it is learned, then on Next
+                        SetupCards(
+                            listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
+                            if (known) null else fr, 0,
+                        )
+                        buttons { CButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known) Modifier.focusRequester(fr) else Modifier), page = true) }
+                    } else buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
                 }
                 "Games" -> {
                     Label("Where are your games?", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
@@ -1293,7 +1301,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     // chosen between two: the card says which, and the focus goes on to Next. After "Not now" it keeps asking
                     val kept = there.find { d.settings.suiteChosen && it.dir.path == d.settings.suiteFolder }
                     val nextFr = remember { FocusRequester() }
-                    androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { vm.focusOnceChosen = null } }
+                    androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { if (vm.focusOnceChosen === nextFr) vm.focusOnceChosen = null } }
                     val backups = remember(access, d.settings.suiteFolder) { if (access) (there.map { it.dir } + null).flatMap { app.hearth.home.Backup.list(it) }.distinctBy { it.name }.sortedByDescending { it.name }.take(3) else emptyList() }
                     val cards = buildList {
                         add(SetupCard("File access", if (access) "Allowed. Nothing is uploaded" else "Hearth reads your games. Nothing is uploaded", FireSetupTask(access, next = !access)) { vm.requestStorageAccess() })
@@ -1333,11 +1341,12 @@ fun FirstRunScreen(vm: AppViewModel) {
                     var more by remember { mutableStateOf(false) }
                     val moreFr = remember { FocusRequester() }
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
-                    Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).verticalScroll(rememberScrollState()).padding(6.dp)) {
+                    val list = rememberScrollState()
+                    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(26.dp)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
                         keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
                         if (!more) SettingRow("More sources", "TheGamesDB, IGDB and ScreenScraper", "\u203A") { more = true }
                         else keys.drop(1).forEachIndexed { i, r -> SettingRow(r.title, r.sub, r.state, if (i == 0) Modifier.focusRequester(moreFr) else Modifier, lit = r.lit) { r.edit() } }
-                    }
+                    } }
                     Spacer(Modifier.height(14.dp))
                     buttons { CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }
                 }
@@ -1347,6 +1356,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     LaunchedEffect(step) { while (true) { canWrite = android.provider.Settings.System.canWrite(ctx); delay(800) } }
                     Label("A few extras", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    val menu = app.hearth.home.BuildConfig.QAM || LocalFakeQam.current
                     val cards = buildList {
                         add(SetupCard("Bring something over", "From ES-DE, Pegasus or a folder of images", FireSetupTask(vm.importedInSetup)) {
                             vm.dialog = Dlg.Pick(
@@ -1355,24 +1365,26 @@ fun FirstRunScreen(vm: AppViewModel) {
                             ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
                         })
                         if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted. The Switch button is on" else "Lists your running apps and closes them", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
-                        if (app.hearth.home.BuildConfig.QAM) add(SetupCard("Brightness control", if (canWrite) "Allowed" else "For the slider in the quick menu. Android asks once", FireSetupTask(canWrite)) {
+                        if (menu) add(SetupCard("Brightness control", if (canWrite) "Allowed" else "For the slider in the quick menu. Android asks once", FireSetupTask(canWrite)) {
                             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         })
                     }.let { l -> val at = l.indexOfFirst { it.task?.done == false }; l.mapIndexed { i, c -> if (i == at) c.copy(task = FireSetupTask(false, next = true)) else c } }
                     val done = cards.all { it.task?.done == true }
-                    SetupCards(cards, fr, 0)
-                    if (app.hearth.home.BuildConfig.QAM) {
-                        ToggleRow("Quick Access Menu", "Select opens it. You can change this in Settings, Controls", d.settings.qam) { v -> vm.set { x -> x.copy(qam = v) } }
-                        Spacer(Modifier.height(12.dp))
+                    // a switch and no task: it does not count for Skip or Next
+                    val quick = SetupCard("Quick Access Menu", if (d.settings.qam) "On. Select opens it. Press here to turn it off" else "Off. Press here to turn it on. Select then opens it", FireSetupTask(d.settings.qam)) {
+                        app.hearth.home.Sounds.switched(); vm.set { x -> x.copy(qam = !x.qam) }
                     }
+                    SetupCards(if (menu) cards + quick else cards, fr, 0)
                     buttons { CButton(fireSetupNext(true, done), { next() }, page = done) }
                 }
                 "Look" -> {
                     Label("Make it yours", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Pick a theme and an accent. Everything else is in Settings, whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
-                    Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
-                    Spacer(Modifier.height(14.dp))
-                    AccentRow(vm, 6)
+                    SetupBody {
+                        Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
+                        Spacer(Modifier.height(14.dp))
+                        AccentRow(vm, 6)
+                    }
                     Spacer(Modifier.height(16.dp))
                     buttons { CButton("Next", { next() }, page = true) }
                 }
@@ -1382,7 +1394,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val gamesDone = d.settings.romRoot.isNotBlank() && d.settings.romRoot != vm.missingRoms && d.systems.isNotEmpty()
                     Label("The fire is lit.", size = 28, weight = FontWeight.SemiBold)
                     SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    SetupBody {
                         val files = vm.hasStorageAccess()
                         SettingRow("Games", if (!files) "File access is missing. Settings, System" else if (gamesDone) "Games folder found, " + app.hearth.home.counted(d.systems.size, "platform") else "No games found yet. Settings, Library", if (gamesDone && files) "Done" else "Later") { setStep(steps.indexOf("Games")) }
                         SettingRow("Artwork", if (keyed) "Libretro and your own keys" else "Libretro only. Add SteamGridDB in Settings, Artwork", if (keyed) "Done" else "Later") { setStep(steps.indexOf("Artwork")) }
@@ -1412,20 +1424,66 @@ private data class SetupCard(val title: String, val sub: String, val task: FireS
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.SetupCards(cards: List<SetupCard>, fr: FocusRequester? = null, at: Int = -1) {
     val f = LocalPal.current.fire
-    // more than two rows may not fit: then they scroll, and the buttons below stay in view
-    val many = if (cards.size > 4) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp) else Modifier
-    Column(many.padding(top = 6.dp, bottom = if (cards.size > 4) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+    val two = LocalCompact.current
+    Spacer(Modifier.height(6.dp))
+    SetupBody(FireSpec.GAP) {
         cards.chunked(2).forEachIndexed { r, row ->
             // two cards beside each other are equally high
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 row.forEachIndexed { c, card ->
                     FocusBox(card.act, Modifier.weight(1f).fillMaxHeight().then(if (fr != null && r * 2 + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
-                        FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current, task = card.task, quiet = card.quiet)
+                        if (two) NarrowOptionCard(card, f, LocalItemFocused.current, LocalAnim.current)
+                        else FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current, task = card.task, quiet = card.quiet)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+/** How far a setup step's list reaches over its own room on every side, for the glow of a card. */
+private val SETUP_BLEED = 14.dp
+
+/**
+ * What stands between a setup step's text and its buttons. When it does not fit it scrolls, follows the controller and fades out softly where it goes on;
+ * the title above and Back, Skip and Next below stay where they are.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.SetupBody(gap: Dp = 0.dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val state = rememberScrollState()
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(26.dp)) {
+        Column(
+            Modifier.weight(1f, fill = false)
+                // a card with the focus grows and glows over its edge, and the edge of a list would cut that off
+                .layout { m, c ->
+                    val b = SETUP_BLEED.roundToPx()
+                    val pl = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = c.maxWidth + 2 * b, maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * b else c.maxHeight))
+                    layout((pl.width - 2 * b).coerceIn(c.minWidth, c.maxWidth), (pl.height - 2 * b).coerceAtLeast(c.minHeight)) { pl.place(-b, -b) }
+                }
+                .fireListFade(state).verticalScroll(state).padding(SETUP_BLEED),
+            verticalArrangement = Arrangement.spacedBy(gap), content = content,
+        )
+    }
+}
+
+/** The kit's option card for a narrow screen, where two beside each other leave little room: the same, but the title may take two lines. The kit's own cuts it off. */
+@Composable
+private fun NarrowOptionCard(card: SetupCard, pal: app.hearth.home.ui.firelight.FirePal, focused: Boolean, animate: Boolean) {
+    val dim = card.quiet || (card.task != null && !card.task.next)
+    val shape = RoundedCornerShape(FireSpec.CARD_RADIUS)
+    Column(
+        Modifier.fillMaxSize().fireFocus(focused, FireFocusKind.Grow, FireSpec.CARD_RADIUS, pal, animate).clip(shape)
+            .fireFocusFill(focused, pal, shape, animate, Modifier.fireGlass(pal, shape)).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (card.task != null) FireEmberDot(card.task.done, pal)
+            BasicText(card.title, style = fireText(17.sp, fireInk(focused, pal.onFocus, if (dim) pal.sub else pal.text, animate), FontWeight.SemiBold), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        BasicText(card.sub, style = fireText(FireType.SMALL, fireInk(focused, pal.onFocusSub, if (dim) pal.sub.copy(alpha = 0.75f) else pal.sub, animate)), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

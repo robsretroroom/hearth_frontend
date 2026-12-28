@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -1022,10 +1023,46 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     val had = remember { androidx.compose.runtime.mutableStateMapOf<String, List<String>>() }
 
     DTitle("Artwork for " + g.title)
-    Segmented(listOf("In use") + names, page, { if (it != page) app.hearth.home.Sounds.play(FireSound.Tab); page = it }, focus = fr, lit = listOf(null) + kinds.map { fileOfKind(it) != null })
+    // L1 and R1 switch the tabs from anywhere in the window, round and round. The focus waits on the new tab until its first picture is there,
+    // and goes there, unless the player has moved it in the meantime
+    val tabFrs = remember { List(names.size + 1) { FocusRequester() } }
+    val firstFr = remember { FocusRequester() }
+    var tabFocus by remember { mutableStateOf(-1) }
+    var waits by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        app.hearth.home.InputBus.events.collect { pad ->
+            if (vm.dialog is Dlg.Cover && (pad == app.hearth.home.Pad.L1 || pad == app.hearth.home.Pad.R1)) {
+                val to = (page + if (pad == app.hearth.home.Pad.R1) 1 else names.size) % (names.size + 1)
+                app.hearth.home.Sounds.play(FireSound.Tab)
+                // first the tab, so the focus is never on a picture that goes away. By touch nothing takes it, and nothing has to wait
+                runCatching { tabFrs[to].requestFocus() }
+                opened = false
+                waits = tabFocus == to
+                page = to
+            }
+        }
+    }
+    val ready = page == 0 || results["$tab-" + kinds[page - 1]] != null
+    LaunchedEffect(page, tab, ready, waits) {
+        if (waits && ready) {
+            kotlinx.coroutines.delay(40)
+            if (tabFocus == page) { app.hearth.home.Sounds.hush(); runCatching { firstFr.requestFocus() } }
+            waits = false
+        }
+    }
+    val badges = LocalShowsHints.current
+    // the badge itself is smaller than its area to tap: the row starts that much further left, so the badge stands in line with the title
+    Row(if (badges) Modifier.offset(x = (FireSpec.HINT_KEY_COMPACT - FireSpec.HINT_KEY) / 2) else Modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (badges) HintKey("L1", false, dim = true)
+        Segmented(
+            listOf("In use") + names, page, { if (it != page) app.hearth.home.Sounds.play(FireSound.Tab); page = it }, Modifier.weight(1f, fill = false), focus = fr, lit = listOf(null) + kinds.map { fileOfKind(it) != null },
+            entry = { i -> Modifier.focusRequester(tabFrs[i]).onFocusChanged { if (it.isFocused) tabFocus = i else if (tabFocus == i) tabFocus = -1 } },
+        )
+        if (badges) HintKey("R1", false, dim = true)
+    }
     LaunchedEffect(page) { if (opened) { opened = false; kotlinx.coroutines.delay(40); runCatching { fr.requestFocus() } } }
     if (page == 0) {
-        InUse(names, kinds.map { fileOfKind(it) }, cover) { i -> app.hearth.home.Sounds.play(FireSound.Tab); opened = true; page = i + 1 }
+        InUse(names, kinds.map { fileOfKind(it) }, cover, firstFr) { i -> app.hearth.home.Sounds.play(FireSound.Tab); opened = true; page = i + 1 }
         Spacer(Modifier.height(4.dp))
         DButtons { CButton("Done", { vm.dialog = null }, primary = true) }
         return
@@ -1087,7 +1124,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     ) {
         items(own.size, key = { own[it] }) { i ->
             val f = own[i]
-            Tile(File(f), "Picture set before", f == current, false, null) { vm.savingArt = null; if (f != current) vm.useArt(g, artKind, f) }
+            Tile(File(f), "Picture set before", f == current, false, if (i == 0) firstFr else null) { vm.savingArt = null; if (f != current) vm.useArt(g, artKind, f) }
         }
         itemsIndexed(visible, key = { i, c -> i.toString() + c.url }) { i, c ->
             val itemFr = remember { FocusRequester() }
@@ -1096,7 +1133,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
                 if (runCatching { itemFr.requestFocus() }.isSuccess) focusIdx = -1
             }
             val picked = code != null && codes.getOrNull(i) == code
-            Tile(c.thumb, "Picture " + (i + 1), picked, vm.savingArt == artKind to c.url, itemFr) { if (!picked) vm.chooseArt(g, artKind, c.url) else vm.savingArt = null }
+            Tile(c.thumb, "Picture " + (i + 1), picked, vm.savingArt == artKind to c.url, if (i == 0 && own.isEmpty()) firstFr else itemFr) { if (!picked) vm.chooseArt(g, artKind, c.url) else vm.savingArt = null }
         }
         if (message != null) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SubLabel(message, size = 16, maxLines = 3) }
         if (shown < all.size) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { CButton("Load more", { focusIdx = shown; shown += 10 }) }
@@ -1113,12 +1150,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
 
 /** What the game has now: cover, wide capsule, background and logo side by side, two by two held upright. A opens the tab of that kind. */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, open: (Int) -> Unit) {
+private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, first: FocusRequester, open: (Int) -> Unit) {
     val p = LocalPal.current
     @Composable
     fun One(i: Int, modifier: Modifier, ratio: String) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val f = files[i]
-        FocusBox({ open(i) }, Modifier.fillMaxWidth(), plain = true) {
+        FocusBox({ open(i) }, (if (i == 0) Modifier.focusRequester(first) else Modifier).fillMaxWidth(), plain = true) {
             FirePictureTile(p.fire, LocalItemFocused.current, false, Modifier.fillMaxWidth().aspectRatioFor(ratio), animate = LocalAnim.current) {
                 if (f != null) AsyncImage(model = File(f), contentDescription = names[i], contentScale = if (i == 3) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 else Box(

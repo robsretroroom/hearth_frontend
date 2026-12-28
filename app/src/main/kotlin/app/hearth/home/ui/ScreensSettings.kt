@@ -624,7 +624,7 @@ private fun ControlsPage(vm: AppViewModel) {
         item {
             val letters = LocalLetters.current
             ChoiceRow(
-                "Button layout", "Which button confirms. If the wrong one does, switch this or use Learn the confirm button.",
+                "Button layout", "Which button confirms; the other one goes back",
                 listOf("A confirms", "B confirms"), if (letters.confirms == "B") 1 else 0,
             ) { i -> vm.confirmWith(if (i == 1) "B" else "A") }
         }

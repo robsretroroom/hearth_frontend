@@ -6,6 +6,8 @@ import app.hearth.home.ui.firelight.fireQuickPlace
 import app.hearth.home.ui.firelight.FireQuickGrip
 import app.hearth.home.ui.firelight.FireQuickMotion
 import app.hearth.home.ui.firelight.fireInk
+import app.hearth.home.ui.firelight.markAsIcon
+import androidx.compose.foundation.layout.requiredSize
 import app.hearth.home.ui.firelight.fireBarFade
 import app.hearth.home.RadioNames
 import app.hearth.home.ui.firelight.FireIcons
@@ -133,7 +135,6 @@ private object QIcons {
     val theme = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M12 3v18")
     val eye = listOf("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
     val chevron = listOf("M9 5l7 7-7 7")
-    val hearth = listOf("M5 21V11a7 7 0 0 1 14 0v10", "M12 8c.8 2.4 3 3.4 3 6.2a3 3 0 0 1-6 0c0-1.6.8-2.5 1.3-3.4.4.6.7.9.7 1.6.6-1.3.8-2.6 1-4.4z")
     val rescan = listOf("M3 6h6l2 2h10v11H3z", "M12 13.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M16.5 16l2 2")
     val phone = listOf("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2")
     val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
@@ -445,13 +446,18 @@ private fun QamContent(
 /** A row of the menu, the kit's FireQuickRow: an icon, the title with a second line, a value or a tag, and "›" when it opens something. */
 @Composable
 private fun QRow(
-    title: String, sub: String? = null, value: String? = null, icon: List<String>? = null, chevron: Boolean = false,
+    title: String, sub: String? = null, value: String? = null, icon: List<String>? = null, chevron: Boolean = false, /** Hearth's own logo in place of an icon. */ logo: Boolean = false,
     tag: String? = null, onFocus: (() -> Unit)? = null, /** Switches the device off: red. */ danger: Boolean = false, onClick: () -> Unit,
 ) {
     val f = LocalPal.current.fire
     FocusBox(onClick, Modifier.fillMaxWidth(), plain = true, onFocus = onFocus) {
         val on = LocalItemFocused.current
-        FireQuickRow(title, f, on, icon = icon, sub = sub, animate = LocalAnim.current, danger = danger, trailing = {
+        FireQuickRow(title, f, on, icon = icon, sub = sub, animate = LocalAnim.current, danger = danger, leading = if (!logo) null else ({
+            // as wide as an icon, so the names stay in line; the logo itself is a little bigger, else the gaps between its stones close
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                app.hearth.home.ui.firelight.FireMark(app.hearth.home.ui.firelight.FireApp.Hearth, f.markAsIcon(fireInk(on, f.onFocusAccent, f.text, LocalAnim.current)), 22.dp, Modifier.requiredSize(22.dp), label = null)
+            }
+        }), trailing = {
             val c = if (danger) f.onDanger.copy(alpha = 0.88f) else fireInk(on, f.onFocusSub, f.sub, LocalAnim.current)
             Row(Modifier.widthIn(max = 170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val text = value ?: tag
@@ -1003,7 +1009,7 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
 // ---------- shortcuts ----------
 
 private fun LazyListScope.shortcutsTab(vm: AppViewModel, d: AppData, ctx: Context, close: () -> Unit) {
-    item { QRow("Hearth settings", icon = QIcons.hearth, chevron = true) { close(); vm.open(Screen.Settings) } }
+    item { QRow("Hearth settings", logo = true, chevron = true) { close(); vm.open(Screen.Settings) } }
     item { QRow("Rescan all platforms", icon = QIcons.rescan) { close(); vm.rescan() } }
     item { QRow("Android settings", icon = QIcons.phone, chevron = true) { startIntent(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) } }
     if (d.settings.rootGranted) {

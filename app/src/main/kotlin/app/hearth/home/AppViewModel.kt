@@ -298,7 +298,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var headerShut by mutableStateOf(false)
     private var headerJob: kotlinx.coroutines.Job? = null
     private var focusBeforeDialog: androidx.compose.ui.focus.FocusRequester? = null
-    /** Set by the setup while its Games step is open: Next. Once a Hearth folder is chosen the focus goes there and not back to the card that asked. */
+    /** Set by the setup on Welcome and Games: Next. Once the confirm button is learned or a Hearth folder is chosen the focus goes there and not back to the card that asked. */
     var focusOnceChosen: androidx.compose.ui.focus.FocusRequester? = null
     private var screenBeforeDialog: Screen? = null
 
@@ -1403,7 +1403,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Only for the picture tests, which have no network: the pictures a source offers. */
-    var testCandidates: ((String) -> List<CoverCandidate>)? = null
+    var testCandidates: (suspend (String) -> List<CoverCandidate>)? = null
     /** What is being saved in the window of pictures: the kind ("cover", "wide", "hero", "logo") and the address. */
     var savingArt by mutableStateOf<Pair<String, String>?>(null)
     /** True while the window of pictures is open: pictures that were replaced stay until it closes, so a choice can be taken back. */
@@ -2059,6 +2059,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = data.value.settings.confirmLetter.ifBlank { if (isB) "B" else "A" }
         dialog = Dlg.Pick("Which letter is on that button?", listOf("A", "B"), if (now == "B") 1 else 0) { i ->
             set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
+            // in the setup the step is done with that: on to Next
+            if (current is Screen.FirstRun) focusOnceChosen?.let { focusBeforeDialog = it }
             say("Confirm button set")
         }
     }
