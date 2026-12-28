@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
         imageCb = null
     }
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -38,7 +40,12 @@ class MainActivity : ComponentActivity() {
         vm.pickFolder = { cb -> folderCb = cb; folderLauncher.launch(null) }
         vm.pickImage = { cb -> imageCb = cb; imageLauncher.launch("image/*") }
         FireController.start(this)
-        setContent { AppRoot(vm) }
+        // With the animations off everything Compose moves by itself (a list that scrolls to the focused row) is there at once, as with Android's
+        // own "Remove animations". What follows a finger still moves.
+        val speed = object : androidx.compose.ui.MotionDurationScale {
+            override val scaleFactor: Float get() = if (!vm.moving()) 0f else android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+        setContent(window.decorView.createLifecycleAwareWindowRecomposer(speed, lifecycle)) { AppRoot(vm) }
     }
 
     override fun onResume() {

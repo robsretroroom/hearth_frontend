@@ -141,7 +141,7 @@ fun Pal.onArt(): Pal { val f = fire.onArt(); return Pal(bg, f.glass, surface2, t
 val accentNames = listOf("Amber", "Mint", "Blue", "Violet", "Pink", "Red", "Orange", "Yellow", "Lime", "Cyan", "Grey", "Flare")
 val accentColors = listOf(
     Color(0xFFFFB454), Color(0xFF7CE0C3), Color(0xFF6AA9FF), Color(0xFFA58BFF), Color(0xFFFF7EB6), Color(0xFFFF6B6B),
-    Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6), Color(0xFFFF4D1C),
+    Color(0xFFFFA24D), Color(0xFFF2D14B), Color(0xFFA6E05A), Color(0xFF4DD6E8), Color(0xFFC8CDD6), Color(0xFFFF7A1F),
 )
 
 fun palette(mode: ThemeMode, accent: Int, systemDark: Boolean): Pal {
@@ -152,6 +152,14 @@ fun palette(mode: ThemeMode, accent: Int, systemDark: Boolean): Pal {
 
 val LocalPal = staticCompositionLocalOf { palette(ThemeMode.DARK, 0, true) }
 val LocalAnim = staticCompositionLocalOf { true }
+
+/** How a part of the screen comes and goes: it fades, or with the animations off it is there or gone at once. */
+@Composable
+internal fun appears(ms: Int = 220): androidx.compose.animation.EnterTransition =
+    if (LocalAnim.current) androidx.compose.animation.fadeIn(tween(ms)) else androidx.compose.animation.EnterTransition.None
+@Composable
+internal fun goes(ms: Int = 220): androidx.compose.animation.ExitTransition =
+    if (LocalAnim.current) androidx.compose.animation.fadeOut(tween(ms)) else androidx.compose.animation.ExitTransition.None
 
 /** True on narrow screens (a phone held upright). Layouts stack instead of sitting side by side. */
 val LocalCompact = staticCompositionLocalOf { false }

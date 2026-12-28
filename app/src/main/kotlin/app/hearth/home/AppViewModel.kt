@@ -4,6 +4,8 @@ import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.FireDownload
 import app.hearth.home.ui.firelight.FireUpdate
 import app.hearth.home.ui.firelight.FireUpdateAnswer
+import app.hearth.home.ui.firelight.FireUpdateNotes
+import app.hearth.home.ui.firelight.fireUpdateNotes
 import app.hearth.home.ui.firelight.HearthFolder
 import app.hearth.home.ui.firelight.FireQuickSlide
 import android.app.Application
@@ -86,6 +88,8 @@ sealed class Dlg {
     object Licences : Dlg()
     /** A new version of Hearth: what changed, Later and Update. */
     object Update : Dlg()
+    /** What changed in the installed version. */
+    object Changes : Dlg()
     /** An emulator in Settings: what it is, where it comes from, and the launch command on request. */
     data class EmuDetail(val emulatorId: String) : Dlg()
     object AddPcGame : Dlg()
@@ -118,7 +122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         get() = dialogState
         set(v) {
             if (v != null && dialogState == null) { focusBeforeDialog = app.hearth.home.ui.LastFocus.current; screenBeforeDialog = stack.lastOrNull() }
-            if (v != null && dialogState == null) { if (v is Dlg.LaunchHelp || (v is Dlg.Info && v.bad)) Sounds.failed() else Sounds.opened() }
+            if (v != null && dialogState == null) { if (hostStopped) Unit else if (v is Dlg.LaunchHelp || (v is Dlg.Info && v.bad)) Sounds.failed() else Sounds.opened() }
             if (v == null && dialogState != null) {
                 Sounds.closed()
                 dialogClosedAt = System.currentTimeMillis()
@@ -472,8 +476,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun say(msg: String, ms: Long = 3000, bad: Boolean = false) {
         toast = msg
-        if (bad) Sounds.failed() else Sounds.play(FireSound.Notify)
-        viewModelScope.launch { delay(ms); if (toast == msg) toast = null }
+        // silent while another app is on the screen; the message itself is still there when the player comes back
+        val away = hostStopped
+        if (!away) { if (bad) Sounds.failed() else Sounds.play(FireSound.Notify) }
+        viewModelScope.launch {
+            if (away) snapshotFlow { hostStopped }.first { !it }
+            delay(ms)
+            if (toast == msg) toast = null
+        }
     }
 
     /** When the last game was started, 0 once that is dealt with. */
@@ -2147,11 +2157,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (download?.own == true) say("The update is downloading") else if (update?.newer == true) dialog = Dlg.Update else checkUpdate()
     }
 
-    /** Which version "What changed" is about, and its text: the new one when there is one, else the installed one. */
-    fun whatChanged(): Pair<String, String> {
-        update?.takeIf { it.newer }?.let { return it.version to Updater.readable(it.notes).ifBlank { "The text is on GitHub: " + it.pageUrl } }
+    /** "What changed": the part of the changelog about the installed version. It comes with the app, so it needs no internet. Null when nothing is written down. */
+    fun whatChanged(): FireUpdateNotes? {
         val log = runCatching { ctx.assets.open("licences/CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
-        return Updater.changes(log, BuildConfig.VERSION_NAME) ?: (BuildConfig.VERSION_NAME to "The text could not be read. It is on GitHub.")
+        return Updater.changes(log, BuildConfig.VERSION_NAME)?.let { fireUpdateNotes(it, most = 20) }
     }
 
     fun installUpdate() {

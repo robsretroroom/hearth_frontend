@@ -1263,6 +1263,10 @@ abstract class FirelightShotsTest {
     }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM) }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneUpdateDialog() = real("real_phone_update_dialog", library { it.copy(controllerMode = 2, theme = ThemeMode.LIGHT) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
 
+    @Test fun realFlareUpdateDialog() = real("real_flare_update_dialog", library { it.copy(accent = 11) }) { vm -> vm.update = newer; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Update }
+    @Test fun realWhatChanged() = real("real_what_changed", library()) { vm -> vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneWhatChanged() = real("real_phone_what_changed", library { it.copy(controllerMode = 2) }) { vm -> vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Changes }
+
     // ---- by touch: the first tap selects, the second starts
     private fun twoTaps(name: String, x: Float, y: Float, change: (Settings) -> Settings) = real(name, artLibrary { change(it).copy(controllerMode = 2) }, then = { vm, settle ->
         val log = vm.data.value.log.size

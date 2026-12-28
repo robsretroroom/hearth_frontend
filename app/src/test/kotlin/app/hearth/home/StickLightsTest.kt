@@ -36,13 +36,13 @@ class StickLightsTest {
         assertEquals(own, get(StickLights.COLOR)); assertEquals("0,0", get(StickLights.ENABLED))
     }
 
-    /** The sticks take Flare from Hearth's own list, as a clear red-orange. */
+    /** The sticks take Flare from Hearth's own list, as fire orange. */
     @Test fun flareOnTheSticks() {
         val flare = app.hearth.home.ui.accentColors.last().value.shr(32).toInt() and 0xFFFFFF
-        assertEquals(0xFF4D1C, flare)
+        assertEquals(0xFF7A1F, flare)
         put(StickLights.COLOR, own); put(StickLights.ENABLED, "1,1")
         assertTrue(sticks().follow(flare, fresh = true)); assertEquals(StickLights.pair(flare), get(StickLights.COLOR))
-        val led = StickLights.led(flare); assertEquals(0xFF, led shr 16); assertTrue((led shr 8 and 0xFF) in 10..40); assertTrue((led and 0xFF) < 10)
+        val led = StickLights.led(flare); assertEquals(0xFF, led shr 16); assertTrue((led shr 8 and 0xFF) in 25..110); assertTrue((led and 0xFF) < 16)
     }
 
     @Test fun switchedOffStaysOff() {

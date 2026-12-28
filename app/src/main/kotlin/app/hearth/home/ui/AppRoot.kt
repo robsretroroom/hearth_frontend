@@ -23,8 +23,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +101,7 @@ fun AppRoot(vm: AppViewModel) {
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.hostFront = true; vm.readAnimations() }
             if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) vm.hostFront = false
             if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) vm.hostStopped = true
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) { if (vm.hostStopped) vm.cameBack(); vm.hostStopped = false }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) { val back = vm.hostStopped; vm.hostStopped = false; if (back) vm.cameBack() }
         }
         lifeOwner.lifecycle.addObserver(obs)
         onDispose { lifeOwner.lifecycle.removeObserver(obs) }
@@ -225,7 +223,7 @@ fun AppRoot(vm: AppViewModel) {
                     DialogHost(vm)
                     Overlays(vm)
                     if (vm.setupSplash) SetupSplash(vm)
-                    AnimatedVisibility(vm.splash, enter = fadeIn(), exit = fadeOut(tween(250))) { Splash() }
+                    AnimatedVisibility(vm.splash, enter = appears(), exit = goes(250)) { Splash() }
                 }
                 }
                 if (sim != null) {
@@ -307,7 +305,7 @@ private fun Overlays(vm: AppViewModel) {
 
     // The Starting screen is laid out exactly like the first picture of Cauldron's own Starting screen (solid background, same sizes,
     // the same free room under the title where Cauldron shows its loading bar), so when Cauldron opens nothing seems to move.
-    AnimatedVisibility(launching != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
+    AnimatedVisibility(launching != null, enter = appears(160), exit = goes(160)) {
         FireStarting(FireApp.Hearth, launching ?: "", p.fire)
     }
     // a download is drawn like in every app, on a solid panel and without the line under the header. While it fades out it shows what it last was
@@ -318,7 +316,7 @@ private fun Overlays(vm: AppViewModel) {
     val onCard = vm.qam && vm.qamTab == "activity"
     // and Hearth's own update runs in its row while the System page is open
     val onRow = download?.own == true && onSystem
-    AnimatedVisibility(download != null && !onCard && !onRow && launching == null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(download != null && !onCard && !onRow && launching == null, enter = appears(), exit = goes()) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Row(
@@ -337,7 +335,7 @@ private fun Overlays(vm: AppViewModel) {
             }
         }
     }
-    AnimatedVisibility(busy != null && download == null && launching == null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(busy != null && download == null && launching == null, enter = appears(), exit = goes()) {
         // the loading line under the header, and what is going on (with Stop) on a solid pill
         val m = busy?.let { Regex("(\\d+) of (\\d+)").find(it) }
         val part = m?.let { (it.groupValues[1].toFloatOrNull() ?: 0f) / (it.groupValues[2].toFloatOrNull() ?: 1f).coerceAtLeast(1f) }
@@ -354,7 +352,7 @@ private fun Overlays(vm: AppViewModel) {
             }
         }
     }
-    AnimatedVisibility(toast != null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(toast != null, enter = appears(), exit = goes()) {
         // one line on the kit's pill, FireSpec.EDGE above the bar; a message too long for one line keeps all its words
         val text = toast ?: ""
         val room = LocalScreenSize.current.width - 56.dp

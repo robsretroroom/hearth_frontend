@@ -54,16 +54,9 @@ object Updater {
     /** By itself Hearth looks at most once a day. A clock that was set back does not stop it. */
     fun due(last: Long, now: Long): Boolean = now < last || now - last >= 24 * 3600_000L
 
-    /** The text of a release for reading: without the marks of Markdown and without the lines about the files below it. */
-    fun readable(text: String): String = text.replace("\r", "").substringBefore("\n---").replace("**", "").replace("`", "")
-        .lines().joinToString("\n") { it.replace(Regex("^\\s*[-*] "), "\u2022 ").removePrefix("## ") }.trim()
-
-    /** The part of CHANGELOG.md about [version], else about the newest one: its name and its text. */
-    fun changes(changelog: String, version: String): Pair<String, String>? {
-        val parts = changelog.replace("\r", "").split(Regex("(?m)^## ")).drop(1)
-        val part = parts.firstOrNull { it.lineSequence().first().trim() == version } ?: parts.firstOrNull() ?: return null
-        return part.lineSequence().first().trim() to readable(part.substringAfter('\n', ""))
-    }
+    /** The part of CHANGELOG.md about [version], null when it has none. */
+    fun changes(changelog: String, version: String): String? =
+        changelog.replace("\r", "").split(Regex("(?m)^## ")).drop(1).firstOrNull { it.lineSequence().first().trim() == version }?.substringAfter('\n', "")
 
     fun check(settings: Settings): UpdateInfo {
         val repo = repo(settings)

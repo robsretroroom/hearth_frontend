@@ -1,6 +1,7 @@
 package app.hearth.home.ui
 
 import app.hearth.home.ui.firelight.FireUpdateDialog
+import app.hearth.home.ui.firelight.FireChangesDialog
 import app.hearth.home.ui.firelight.fireUpdateNotes
 import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.FireEmberDot
@@ -173,6 +174,7 @@ fun DialogHost(vm: AppViewModel) {
             return@CompositionLocalProvider
         }
         if (dlg is Dlg.Update) { UpdateDialog(vm, inside); return@CompositionLocalProvider }
+        if (dlg is Dlg.Changes) { ChangesDialog(vm, inside); return@CompositionLocalProvider }
         val shape = RoundedCornerShape(if (popup) 18.dp else FireSpec.CARD_RADIUS)
         val w = 320.dp
         val place: Modifier = if (item == null) Modifier else {
@@ -212,7 +214,7 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.Text -> TextDialog(vm, dlg.title, dlg.initial, dlg.secret, false) { dlg.onOk(it) }
                 is Dlg.Info -> InfoDialog(vm, dlg)
                 is Dlg.Licences -> LicencesDialog(vm)
-                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update -> {}
+                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update, is Dlg.Changes -> {}
                 is Dlg.EmuDetail -> EmuDetailDialog(vm, dlg.emulatorId)
                 is Dlg.LaunchMethod -> LaunchMethodDialog(vm, dlg)
                 is Dlg.LaunchHelp -> LaunchHelpDialog(vm, dlg)
@@ -387,6 +389,23 @@ private fun UpdateDialog(vm: AppViewModel, inside: Modifier) {
     )
 }
 
+/** "What changed" in the kit's dialog. Up and down scroll the points from Close, which keeps the focus. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun ChangesDialog(vm: AppViewModel, inside: Modifier) {
+    val fr = remember { FocusRequester() }
+    CloseTakesFocus(fr)
+    val notes = remember { vm.whatChanged() }
+    val scroll = rememberScrollState()
+    val glide = rememberGlide(scroll)
+    var close by remember { mutableStateOf(false) }
+    FireChangesDialog(
+        "Hearth", app.hearth.home.BuildConfig.VERSION_NAME, notes, LocalPal.current.fire, inside, closeFocused = close,
+        closeModifier = Modifier.focusRequester(fr).onPreviewKeyEvent(glide).kitItem({ close = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
+        animate = LocalAnim.current, scroll = scroll,
+    )
+}
+
 @Composable
 private fun InfoDialog(vm: AppViewModel, i: Dlg.Info) {
     androidx.compose.runtime.key(i) { LongText(vm, i.title, listOf(i.body), 16, dlgMax(300.dp)) }
@@ -406,6 +425,43 @@ private fun LicencesDialog(vm: AppViewModel) {
     LongText(vm, "Licences", blocks, if (LocalCompact.current) 12 else 13, dlgMax(680.dp))
 }
 
+/** Opened by touch, the Close button cannot take the focus until Android leaves touch mode; without it the D-pad would not scroll. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun CloseTakesFocus(fr: FocusRequester) {
+    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        runCatching { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+        runCatching { fr.requestFocus() }
+    }
+}
+
+/** D-pad up and down for a text that scrolls while the focus stays on Close: every press adds a step and the text glides there, so a held button scrolls evenly. With the animations off it jumps. */
+@Composable
+private fun rememberGlide(list: androidx.compose.foundation.gestures.ScrollableState): (androidx.compose.ui.input.key.KeyEvent) -> Boolean {
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    val anim = LocalAnim.current
+    val steps = remember { kotlinx.coroutines.channels.Channel<Float>(kotlinx.coroutines.channels.Channel.UNLIMITED) }
+    LaunchedEffect(anim) {
+        for (first in steps) {
+            var left = first
+            while (left != 0f) {
+                androidx.compose.runtime.withFrameNanos { }
+                while (true) left += steps.tryReceive().getOrNull() ?: break
+                val move = if (!anim || (left > -2f && left < 2f)) left else left * 0.35f
+                left = if (list.dispatchRawDelta(move) == 0f) 0f else left - move
+            }
+        }
+    }
+    return { e ->
+        val up = e.key == androidx.compose.ui.input.key.Key.DirectionUp
+        val down = e.key == androidx.compose.ui.input.key.Key.DirectionDown
+        if ((up || down) && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { app.hearth.home.Sounds.silent(); steps.trySend(if (down) step else -step) }
+        up || down
+    }
+}
+
 /**
  * A title, a text of any length and Close. Only the text scrolls: by touch, or with D-pad up and down,
  * which move it from the Close button, so the focus never has to leave that button.
@@ -414,28 +470,9 @@ private fun LicencesDialog(vm: AppViewModel) {
 @Composable
 private fun LongText(vm: AppViewModel, title: String, blocks: List<String>, size: Int, maxHeight: androidx.compose.ui.unit.Dp) {
     val fr = remember { FocusRequester() }
-    // opened by touch, the Close button cannot take the focus until Android leaves touch mode; without it the D-pad would not scroll
-    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(80)
-        runCatching { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
-        runCatching { fr.requestFocus() }
-    }
-    // every press adds a step and the list glides there, so a held button scrolls evenly
+    CloseTakesFocus(fr)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
-    val steps = remember { kotlinx.coroutines.channels.Channel<Float>(kotlinx.coroutines.channels.Channel.UNLIMITED) }
-    LaunchedEffect(Unit) {
-        for (first in steps) {
-            var left = first
-            while (left != 0f) {
-                androidx.compose.runtime.withFrameNanos { }
-                while (true) left += steps.tryReceive().getOrNull() ?: break
-                val move = if (left > -2f && left < 2f) left else left * 0.35f
-                left = if (list.dispatchRawDelta(move) == 0f) 0f else left - move
-            }
-        }
-    }
+    val glide = rememberGlide(list)
     DTitle(title)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight), state = list) {
         itemsIndexed(blocks) { i, b -> SubLabel(b, Modifier.padding(bottom = if (i < blocks.lastIndex) 14.dp else 0.dp), size, Int.MAX_VALUE) }
@@ -443,13 +480,7 @@ private fun LongText(vm: AppViewModel, title: String, blocks: List<String>, size
     Spacer(Modifier.height(16.dp))
     DButtons { CButton(
         "Close", { vm.dialog = null },
-        Modifier.focusRequester(fr).onPreviewKeyEvent { e ->
-            val up = e.key == androidx.compose.ui.input.key.Key.DirectionUp
-            val down = e.key == androidx.compose.ui.input.key.Key.DirectionDown
-            if (!up && !down) return@onPreviewKeyEvent false
-            if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { app.hearth.home.Sounds.silent(); steps.trySend(if (down) step else -step) }
-            true
-        },
+        Modifier.focusRequester(fr).onPreviewKeyEvent(glide),
         page = true,
     ) }
 }

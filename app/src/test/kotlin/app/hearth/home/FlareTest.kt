@@ -34,8 +34,8 @@ class FlareTest {
         for (c in others) for (x in listOf(c, darker(c), sent(c), sent(darker(c)))) assertFalse("$x", isFlare(x))
     }
 
-    @Test fun lightIsAlwaysTheSameRed() {
-        for (c in listOf(FireFlare, FireFlareLight, darker(FireFlare), sent(darker(FireFlare)))) assertEquals(0xFFC73C16.toInt(), firePal(FireMode.Light, c).accent.toArgb())
+    @Test fun lightIsAlwaysTheSameOrange() {
+        for (c in listOf(FireFlare, FireFlareLight, darker(FireFlare), sent(darker(FireFlare)))) assertEquals(0xFFB4510A.toInt(), firePal(FireMode.Light, c).accent.toArgb())
     }
 
     @Test fun tintGivesGreys() {

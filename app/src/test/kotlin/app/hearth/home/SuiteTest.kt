@@ -553,10 +553,10 @@ class SuiteTest {
         assertEquals(3, notes.lines.size)
         notes.lines.forEach { assertTrue("too long for one line: $it", it.length <= 54) }
         assertTrue(notes.warning.orEmpty().startsWith("Make a backup first"))
-        val (name, read) = Updater.changes(log, "0.3.0-rc15")!!
-        assertEquals("0.3.0-rc15", name); assertTrue(read.contains("\u2022 Switch: Hearth finds the .nutshell files")); assertFalse(read.contains("**"))
-        assertEquals("the newest when a version has no part", text.lineSequence().first().trim(), Updater.changes(log, "0.0.1")!!.first)
-        assertEquals("One\n\u2022 two", Updater.readable("**One**\n- `two`\n\n---\nfiles"))
+        val read = app.hearth.home.ui.firelight.fireUpdateNotes(Updater.changes(log, "0.3.0-rc15")!!, 20).lines
+        assertTrue("$read", read.any { it.startsWith("Switch: Hearth finds the .nutshell files") })
+        assertTrue("the installed version is in it", Updater.changes(log, BuildConfig.VERSION_NAME) != null)
+        assertEquals("nothing is made up", null, Updater.changes(log, "0.0.1"))
     }
 
     @Test fun tourSaysWhatATapDoes() {

@@ -5,6 +5,8 @@ import app.hearth.home.ui.firelight.FireSound
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusProperties
 import app.hearth.home.ui.firelight.fireBarFade
+import app.hearth.home.ui.firelight.fireEdgeFade
+import app.hearth.home.ui.firelight.FireUpdateWords
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.input.pointer.pointerInput
@@ -261,6 +263,13 @@ private fun Note(text: String) {
     }
 }
 
+/** How many pixels of the list lie beyond its top edge; past the first row it is enough to know that there are many. */
+private fun androidx.compose.foundation.lazy.LazyListState.above(): Int = if (firstVisibleItemIndex > 0) 10_000 else firstVisibleItemScrollOffset
+private fun androidx.compose.foundation.lazy.LazyListState.below(): Int = layoutInfo.let { i ->
+    val last = i.visibleItemsInfo.lastOrNull() ?: return 0
+    if (last.index < i.totalItemsCount - 1) 10_000 else (last.offset + last.size + i.afterContentPadding - i.viewportEndOffset).coerceAtLeast(0)
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Page(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
@@ -280,8 +289,10 @@ private fun Page(content: androidx.compose.foundation.lazy.LazyListScope.() -> U
         }
     }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        Modifier.fillMaxSize(),
+        // where the list goes on it fades out softly, as in the kit's own lists
+        Modifier.fillMaxSize().fireEdgeFade(above = { list.above() }, below = { list.below() }), list,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
     }
@@ -628,13 +639,12 @@ private fun ControlsPage(vm: AppViewModel) {
 private fun SystemPage(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val s = d.settings
-    val u = vm.update
     Page {
         item { SectionTitle("Updates") }
         item { UpdateRow(vm) }
-        item { ToggleRow("Check automatically", "At most once a day", s.autoUpdate) { v -> vm.set { x -> x.copy(autoUpdate = v) } } }
-        item { ToggleRow("Include pre-releases", "Test versions count too", s.prerelease) { v -> vm.set { x -> x.copy(prerelease = v) }; vm.forgetUpdate() } }
-        item { SettingRow("What changed", "In version " + (u?.takeIf { it.newer }?.version ?: BuildConfig.VERSION_NAME)) { val (v, text) = vm.whatChanged(); vm.dialog = Dlg.Info("What changed in " + v, text) } }
+        item { ToggleRow(FireUpdateWords.AUTOMATIC, FireUpdateWords.AUTOMATIC_SUB, s.autoUpdate) { v -> vm.set { x -> x.copy(autoUpdate = v) } } }
+        item { ToggleRow(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, s.prerelease) { v -> vm.set { x -> x.copy(prerelease = v) }; vm.forgetUpdate() } }
+        item { SettingRow("What changed", "In version " + BuildConfig.VERSION_NAME) { vm.dialog = Dlg.Changes } }
         item {
             SettingRow("GitHub repository", "owner/name that publishes releases", Updater.repo(s)) {
                 vm.dialog = Dlg.Text("GitHub repository", Updater.repo(s)) { v -> vm.set { x -> x.copy(repo = v.trim()) }; vm.forgetUpdate() }

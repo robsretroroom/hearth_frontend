@@ -482,7 +482,8 @@ private fun ShowcaseLandscape(
     val m = d.meta[g.id]
     val rowState = rememberLazyListState()
     var rowFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(at) { runCatching { rowState.animateScrollToItem(at) } }
+    val anim = LocalAnim.current
+    LaunchedEffect(at) { runCatching { if (anim) rowState.animateScrollToItem(at) else rowState.scrollToItem(at) } }
     val input = androidx.compose.ui.platform.LocalInputModeManager.current
     val info = listOfNotNull(
         (at + 1).toString() + " / " + games.size,
@@ -581,7 +582,7 @@ private fun ShowcasePortrait(
     LaunchedEffect(at) {
         if (pager.currentPage != at) {
             jumping = true
-            try { if (kotlin.math.abs(pager.currentPage - at) > 2) pager.scrollToPage(at) else pager.animateScrollToPage(at) } finally { jumping = false }
+            try { if (!anim || kotlin.math.abs(pager.currentPage - at) > 2) pager.scrollToPage(at) else pager.animateScrollToPage(at) } finally { jumping = false }
         }
     }
     val facts = listOfNotNull(m?.released, m?.genre, m?.developer).filter { it.isNotBlank() }.joinToString("  ·  ")
