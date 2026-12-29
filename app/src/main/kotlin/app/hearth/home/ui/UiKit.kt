@@ -578,6 +578,8 @@ private fun padFor(key: String): app.hearth.home.Pad? = when (key) {
     "R1" -> app.hearth.home.Pad.R1
     "Start" -> app.hearth.home.Pad.START
     "Select" -> app.hearth.home.Pad.SELECT
+    "L2" -> app.hearth.home.Pad.L2
+    "R2" -> app.hearth.home.Pad.R2
     else -> null
 }
 
@@ -609,19 +611,19 @@ internal fun Modifier.fingerOnly(act: (() -> Unit)?): Modifier = if (act == null
     this.focusProperties { canFocus = false }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.hintTapped(); act() }
 
 @Composable
-fun HintBar(hints: List<Pair<String, String>>, inert: Set<String> = emptySet()) {
+fun HintBar(hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), /** Which go first where they do not fit, when it is not the usual order. */ order: ((String) -> Int)? = null) {
     val compact = LocalCompact.current
     if (!LocalShowsHints.current) return  // a phone held upright is used by touch: the hint keys would only take space
     val side = if (compact) 16.dp else 28.dp
     Row(Modifier.fillMaxWidth().height(FireSpec.BAR).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-        HintItems(hints, inert)
+        HintItems(hints, inert, order = order)
     }
 }
 
 /** The hints, measured: when they do not fit, the least needed go first (Select, L1, R1, B, Y, X); A and Start stay. */
 @Composable
-fun HintItems(hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), modifier: Modifier = Modifier) {
-    FireHintRow(hints.map { (k, v) -> FireHint(k, v) }, modifier, spacing = 12.dp) { HintItem(it.key, it.label, inert) }
+fun HintItems(hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), modifier: Modifier = Modifier, order: ((String) -> Int)? = null) {
+    FireHintRow(hints.map { (k, v) -> if (order == null) FireHint(k, v) else FireHint(k, v, order(k)) }, modifier, spacing = 12.dp) { HintItem(it.key, it.label, inert) }
 }
 
 @Composable

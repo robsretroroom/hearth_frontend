@@ -3,7 +3,7 @@ package app.hearth.home
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** Controller buttons that Compose does not handle by itself. */
-enum class Pad { L1, R1, X, Y, START, SELECT }
+enum class Pad { L1, R1, X, Y, START, SELECT, L2, R2 }
 
 object InputBus {
     val events = MutableSharedFlow<Pad>(extraBufferCapacity = 8)

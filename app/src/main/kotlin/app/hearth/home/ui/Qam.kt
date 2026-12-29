@@ -134,7 +134,6 @@ private object QIcons {
     val lock = listOf("M5 11h14v9H5z", "M8 11V8a4 4 0 0 1 8 0v3")
     val theme = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M12 3v18")
     val eye = listOf("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
-    val chevron = listOf("M9 5l7 7-7 7")
     val rescan = listOf("M3 6h6l2 2h10v11H3z", "M12 13.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M16.5 16l2 2")
     val phone = listOf("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2")
     val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
@@ -142,11 +141,7 @@ private object QIcons {
     val power = listOf("M12 3v8", "M6.3 6.3a8 8 0 1 0 11.4 0")
     val reorder = listOf("M8 4v16M8 4l-3 3M8 4l3 3", "M16 20V4M16 20l-3-3M16 20l3-3")
     val add = listOf("M12 5v14M5 12h14")
-    val prev = listOf("M7 5v14", "M19 5l-9 7 9 7z")
-    val next = listOf("M17 5v14", "M5 5l9 7-9 7z")
     val play = listOf("M8 5l11 7-11 7z")
-    val pause = listOf("M8 5v14M16 5v14")
-    val note = listOf("M9 18V6l10-2v12", "M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M13 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
     val hide = listOf("M3 3l18 18", "M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.6M6.5 7.6A16 16 0 0 0 2 12s4 7 10 7a9.700 9.700 0 0 0 4-.8")
     val star = listOf("M12 3l2.7 5.600 6.100.8-4.500 4.300 1.100 6.100L12 16.800 6.600 19.800l1.100-6.100L3.200 9.400l6.100-.8z")
 }
@@ -980,7 +975,7 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(p.solid), contentAlignment = Alignment.Center) {
                 val art = m.art
                 if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else SvgIcon(QIcons.note, size = 24.dp, color = LocalPal.current.sub)
+                else SvgIcon(FireIcons.music, size = 24.dp, color = LocalPal.current.sub)
             }
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -997,11 +992,11 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
             Label(clock(m.dur), size = 10, color = LocalPal.current.sub)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            HButton({ Notifs.previous() }, icon = QIcons.prev, size = 40.dp, onFocus = { onItem("media", null) })
+            HButton({ Notifs.previous() }, icon = FireIcons.previous, size = 40.dp, onFocus = { onItem("media", null) })
             Box(Modifier.width(18.dp))
-            HButton({ Notifs.playPause() }, icon = if (m.playing) QIcons.pause else QIcons.play, kind = BtnKind.Page, size = 46.dp, onFocus = { onItem("media", null) })
+            HButton({ Notifs.playPause() }, icon = if (m.playing) FireIcons.pause else QIcons.play, kind = BtnKind.Page, size = 46.dp, onFocus = { onItem("media", null) })
             Box(Modifier.width(18.dp))
-            HButton({ Notifs.next() }, icon = QIcons.next, size = 40.dp, onFocus = { onItem("media", null) })
+            HButton({ Notifs.next() }, icon = FireIcons.next, size = 40.dp, onFocus = { onItem("media", null) })
         }
     }
 }

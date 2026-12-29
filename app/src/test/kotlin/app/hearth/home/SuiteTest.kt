@@ -343,6 +343,30 @@ class SuiteTest {
         wait("the folder") { vm.data.value.settings.suiteFolder == File(inner, "Hearth").path }
     }
 
+    /** What was set by hand in the setup stays when a backup is restored. Whatever nobody touched comes from the backup, also a letter from an earlier setup. */
+    @Test fun setByHandStays() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val d = library(roms)
+        val f = file(tmp.root, "own.json", kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), d.copy(settings = d.settings.copy(theme = ThemeMode.LIGHT, accent = 3, nintendoLayout = true, confirmLetter = "B", steamGridKey = "theirs", igdbId = "theirs", gameStyle = 1))))
+        val vm = hearth(AppData(settings = d.settings.copy(firstRunDone = false, firstRunStep = 1, romRoot = "")))
+        vm.byHand("theme"); vm.set { it.copy(accent = 5) }; vm.saveSteamGridKey("mine"); vm.stopFetch()
+        vm.restore(f); wait("the restore") { vm.restores == 1 }
+        vm.data.value.settings.let {
+            assertEquals("chosen, though it was set already", ThemeMode.DARK, it.theme); assertEquals(5, it.accent); assertEquals("mine", it.steamGridKey)
+            assertEquals("not touched", listOf(true, "B", "theirs", 1), listOf(it.nintendoLayout, it.confirmLetter, it.igdbId, it.gameStyle))
+            assertEquals("only what came with it", listOf("igdbId"), it.keysFromBackup)
+        }
+        // learned by hand, with A, which was the setting before too
+        vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_A); vm.dialog = null
+        vm.restore(f); wait("the second one") { vm.restores == 2 }
+        assertFalse(vm.data.value.settings.nintendoLayout)
+        vm.finishFirstRun(); assertTrue(vm.data.value.settings.setByHand.isEmpty())
+        // the setup again: what is from before was not set in this one
+        vm.runSetupAgain(); vm.restore(f); wait("the third one") { vm.restores == 3 }
+        vm.data.value.settings.let { assertEquals(listOf(ThemeMode.LIGHT, 3, true, "B", "theirs"), listOf(it.theme, it.accent, it.nintendoLayout, it.confirmLetter, it.steamGridKey)) }
+        vm.stopFetch()
+    }
+
     /** The folder in the backup is not on this device: the step stays open, so it can be chosen. */
     @Test fun restoredWithoutItsFolder() {
         val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
@@ -582,6 +606,132 @@ class SuiteTest {
         )
         assertTrue("the title has no bracket", found.any { it.title == "Pokemon Legends Z-A" })
         assertEquals("who wrote it", listOf(null, null, null, null, "app.hearth.skewer", "app.hearth.skewer", null), found.map { it.madeBy })
+    }
+
+    private val maker = mapOf<String, String>("skewer" to "app.hearth.skewer", "peanuts" to "dev.nxnative.android.peanuts")
+    private fun shell(dir: File, name: String, id: String, by: String = "skewer", time: Long = 1_000_000L) = File(dir, "$name.nutshell").apply { writeText("Peanuts Native " + maker[by] + "\n$id\n"); setLastModified(time) }
+    private fun switchIn(dir: File) = SystemCfg(id = "switch", name = "Nintendo Switch", folder = dir.path, extensions = listOf("nsp"), emulatorId = "peanuts", catalogId = "switch")
+
+    /** With an .nsp or .xci it is one entry too, when the title ID in its name is the same. An update, an add-on or a name alone never counts. */
+    @Test fun nutshellAndNspShowOnce() {
+        val dir = File(tmp.root, "switch").apply { mkdirs() }
+        fun game(name: String) = File(dir, name).writeText("?")
+        game("Zelda [0100F2C0115B6000].nsp"); val z = shell(dir, "Zelda [0100F2C0115B6000]", "0100F2C0115B6000")
+        game("Odyssey [0100000000010000][v0].xci"); val o = shell(dir, "Odyssey", "0100000000010000")
+        // only an update and an add-on are here: the .nutshell stands alone
+        game("Kirby [01004D300C5AE800][v65536].nsp"); game("Kirby DLC [01004D300C5AF001].nsp"); shell(dir, "Kirby [01004D300C5AE000]", "01004D300C5AE000")
+        // no ID in the name
+        game("Pikmin.nsp"); shell(dir, "Pikmin [0100B7C00933A000]", "0100B7C00933A000")
+        val found = Scanner.scan(switchIn(dir), true).associateBy { File(it.path).name }
+        assertEquals(sortedSetOf("Zelda [0100F2C0115B6000].nsp", "Odyssey [0100000000010000][v0].xci", "Kirby [01004D300C5AE800][v65536].nsp", "Kirby DLC [01004D300C5AF001].nsp", "Kirby [01004D300C5AE000].nutshell", "Pikmin.nsp", "Pikmin [0100B7C00933A000].nutshell"), found.keys.toSortedSet())
+        assertEquals(listOf(z.path), found.getValue("Zelda [0100F2C0115B6000].nsp").built.map { it.path })
+        assertEquals(listOf(o.path), found.getValue("Odyssey [0100000000010000][v0].xci").built.map { it.path })
+        assertTrue(found.filterKeys { "Zelda" !in it && "Odyssey" !in it }.values.all { it.built.isEmpty() })
+        // two apps built the same game, with nothing else there: one entry
+        shell(dir, "Pikmin again [0100B7C00933A000]", "0100B7C00933A000", "peanuts")
+        val two = Scanner.scan(switchIn(dir), true).filter { "0100B7C00933A000" in it.path }
+        assertEquals(1, two.size); assertEquals(2, two[0].built.size)
+    }
+
+    /** What is known about the two becomes one, once. It goes to the .nutshell when the original file is gone, and back when it returns. */
+    @Test fun nutshellAndOriginalAreSettledOnce() {
+        val dir = File(tmp.root, "switch").apply { mkdirs() }
+        val nsp = File(dir, "Zelda [0100F2C0115B6000].nsp").apply { writeText("?") }; val nut = shell(dir, "Zelda [0100F2C0115B6000]", "0100F2C0115B6000")
+        val a = Scanner.gameId(nsp.path); val b = Scanner.gameId(nut.path)
+        fun entry(f: File, by: String? = null) = GameEntry(Scanner.gameId(f.path), "switch", "Zelda", f.path, madeBy = by)
+        fun data(old: GameMeta?, add: GameMeta?) = AppData(settings = Settings(lastGameId = b), games = mapOf("switch" to listOf(entry(nsp), entry(nut, "app.hearth.skewer"))), meta = listOfNotNull(old?.let { a to it }, add?.let { b to it }).toMap())
+        fun scan(d: AppData) = Nutshells.settle(d, "switch", Scanner.scan(switchIn(dir), true), 77)
+        val old = GameMeta(plays = 3, lastPlayed = 10, cover = "/c1", artRemoved = setOf("logo"))
+        val add = GameMeta(plays = 4, lastPlayed = 20, favorite = true, favoriteAt = 5, cover = "/c2", hero = "/h2", logo = "/l2", own = mapOf("hero" to "x.png", "cover" to "y.png"), userPicked = true, titleOverride = "Mine", hidden = true, hiddenAt = 6)
+        val one = scan(data(old, add))
+        assertEquals(listOf(a), one.games.getValue("switch").map { it.id }); assertEquals(setOf(a), one.meta.keys)
+        val m = one.meta.getValue(a)
+        assertEquals(7, m.plays); assertEquals(20, m.lastPlayed); assertTrue(m.favorite); assertEquals("Mine", m.titleOverride)
+        assertEquals("its own cover stays, the missing background comes, the removed logo doesn't", listOf("/c1", "/h2", null), listOf(m.cover, m.hero, m.logo))
+        assertEquals("whose picture it is comes along", mapOf("hero" to "x.png"), m.own)
+        assertFalse("only one was hidden", m.hidden); assertEquals("Continue still finds it", a, one.settings.lastGameId)
+        // nothing is added up twice, and what is hidden later stays hidden
+        val later = one.copy(meta = mapOf(a to m.copy(hidden = true)))
+        assertEquals(later, scan(later))
+        assertFalse("the older one was hidden, the other in sight", scan(data(GameMeta(hidden = true), null)).meta.getValue(a).hidden)
+        assertTrue("both were hidden", scan(data(GameMeta(hidden = true), GameMeta(hidden = true))).meta.getValue(a).hidden)
+        // the original goes, and comes back
+        nsp.delete()
+        val alone = scan(later)
+        assertEquals(listOf(b), alone.games.getValue("switch").map { it.id }); assertEquals(mapOf(b to later.meta.getValue(a)), alone.meta); assertEquals(b, alone.settings.lastGameId)
+        nsp.writeText("?")
+        val back = scan(alone.copy(meta = mapOf(b to alone.meta.getValue(b).copy(plays = 8))))
+        assertEquals(mapOf(a to later.meta.getValue(a).copy(plays = 8)), back.meta)
+        // a game that was only a .nutshell without anything known, and gets its original: nothing is made up
+        nut.delete(); assertEquals(back.meta, scan(back).meta)
+    }
+
+    /** What starts it: the emulator picked for the game, the app that made it, then the platform with its own command and the original file. */
+    @Test fun oneEntryStartsWhereItWasMade() {
+        val dir = File(tmp.root, "switch").apply { mkdirs() }
+        val nsp = File(dir, "Z [0100F2C0115B6000].nsp").apply { writeText("?") }; val nut = shell(dir, "Z", "0100F2C0115B6000", "skewer", 2_000_000L)
+        val sys = switchIn(dir).copy(customLaunch = LaunchSpec("some.app"))
+        val g = Scanner.scan(sys, true).single()
+        val pm = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+        fun install(vararg apps: String) { maker.values.forEach { runCatching { pm.removePackage(it) } }; for (who in apps) pm.installPackage(android.content.pm.PackageInfo().apply { packageName = maker.getValue(who); applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = maker.getValue(who); name = who } }) }
+        install("skewer", "peanuts")
+        val vm = hearth(AppData(settings = library(dir).settings.copy(romRoot = ""), systems = listOf(sys), games = mapOf("switch" to listOf(g))))
+        fun apps() { vm.emuChecked = false; vm.refreshApps(); wait("the apps") { vm.emuChecked } }
+        fun start(e: GameEntry = g) = vm.startOf(e).let { Triple(it.emu?.id, File(it.path).extension, it.platform) }
+        apps()
+        assertEquals(Triple("skewer", "nutshell", false), start())
+        vm.setGameEmulator(g, "peanuts"); assertEquals("picked, with the file it can read", Triple("peanuts", "nsp", false), start())
+        vm.setGameEmulator(g, "skewer"); assertEquals(Triple("skewer", "nutshell", false), start())
+        vm.setGameEmulator(g, null)
+        // two apps made it: the platform's counts, and without it the newer one
+        val p = shell(dir, "Z too", "0100F2C0115B6000", "peanuts", 1_000_000L); val both = Scanner.scan(sys, true).single()
+        assertEquals(p.path, vm.startOf(both).path); assertEquals("peanuts", vm.startOf(both).emu?.id)
+        vm.updateSystem("switch") { it.copy(emulatorId = "eden") }; assertEquals(nut.path, vm.startOf(both).path)
+        vm.updateSystem("switch") { it.copy(emulatorId = "peanuts") }
+        // Skewer is not installed any more, then its file is gone
+        install("peanuts"); apps()
+        assertEquals(Triple("peanuts", "nsp", true), start()); assertNull(vm.makerOf(g))
+        install("skewer", "peanuts"); apps(); nut.delete()
+        assertEquals(Triple("peanuts", "nsp", true), start())
+        // a game without any .nutshell is as ever: the platform's command comes first
+        assertTrue(vm.startOf(g.copy(built = emptyList())).platform)
+        assertEquals("alone", Triple("skewer", "nutshell", false), start(GameEntry("x", "switch", "x", shell(dir, "Y", "0100F2C0115B7000").path, madeBy = maker["skewer"])))
+        assertTrue(nsp.isFile)
+    }
+
+    /** While the SD card with the Hearth folder is out nothing is written to Documents/Hearth, and a change goes to both places afterwards with its own time. */
+    @Test fun nothingIsWrittenWhileTheCardIsOut() {
+        val roms = File(inner, "Games"); file(roms, "snes/one.sfc")
+        val hearth = File(card, "Hearth"); Suite.ensure(hearth, "")
+        val lib = library(roms); val id = lib.games["snes"]!![0].id
+        val out = File(tmp.root, "out")
+        val vm = hearth(lib.copy(settings = lib.settings.copy(suiteFolder = hearth.path, weeklyBackup = true), meta = emptyMap())) { card.renameTo(out); storages(false) }
+        wait("the start") { vm.suiteMissing }
+        assertTrue(vm.suiteAway())
+        vm.backupNow(); wait("the message") { vm.toast == "Hearth folder not found" }
+        val before = System.currentTimeMillis()
+        vm.toggleFavorite(vm.gameById(id)!!)
+        val at = vm.data.value.meta.getValue(id).favoriteAt
+        repeat(30) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(5) }
+        assertTrue(at >= before)
+        assertTrue("nothing in Documents/Hearth: " + all(Backup.oldDir()), all(Backup.oldDir()).isEmpty())
+        assertFalse("no folder of its own either", card.exists())
+        // the card is back
+        out.renameTo(card); storages(true)
+        vm.syncShared()
+        val files = listOf(File(hearth, "Shared/hearth-shared.json"), File(Backup.oldDir(), "hearth-shared.json"))
+        wait("both files") { files.all { it.isFile } }
+        for (f in files) assertTrue(f.readText(), "\"favAt\":$at" in f.readText())
+        assertFalse(vm.suiteAway())
+    }
+
+    /** "Paste": a key replaces the old one without any gaps, a command goes in at the caret on one line. */
+    @Test fun whatIsPasted() {
+        fun p(kind: TextKind, clip: String, was: app.hearth.home.ui.firelight.FireLines = app.hearth.home.ui.firelight.FireLines("old")) = app.hearth.home.ui.pasted(was, clip, kind).text
+        assertEquals("abc123", p(TextKind.KEY, " abc\u00A0 1\r\n23\n"))
+        assertEquals("my pass", p(TextKind.LOGIN, " my pass\n"))
+        assertEquals("oldnew name", p(TextKind.LINE, "new\n name"))
+        assertEquals("am start -n a/.B -e ROM x", p(TextKind.COMMAND, "start -n a/.B \\\n  -e\nROM", app.hearth.home.ui.firelight.FireLines("am  x", 3)))
     }
 
     /** A .nutshell file starts in the app that wrote it, whatever the platform uses. An emulator picked for the game itself comes first. */

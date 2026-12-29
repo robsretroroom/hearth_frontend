@@ -82,7 +82,8 @@ sealed class Dlg {
     /** Install an emulator from its official GitHub release. */
     data class InstallEmulator(val emulatorId: String) : Dlg()
     data class SetupSystem(val systemId: String) : Dlg()
-    data class Text(val title: String, val initial: String, val secret: Boolean = false, val onOk: (String) -> Unit) : Dlg()
+    /** A text to type, on a page of its own (TextPage). [secret]: shown as dots. [note]: a line under the field. */
+    data class Text(val title: String, val initial: String, val secret: Boolean = false, val kind: TextKind = TextKind.LINE, val note: String? = null, val onOk: (String) -> Unit) : Dlg()
     data class Info(val title: String, val body: String, /** Says that something did not work. */ val bad: Boolean = false) : Dlg()
     /** The copyright, the third-party notices and the full licence text. */
     object Licences : Dlg()
@@ -109,7 +110,17 @@ sealed class Dlg {
     data class LaunchHelp(val game: GameEntry, val message: String, val method: String) : Dlg()
 }
 
+/** What a text is, which decides how it is typed and what "Paste" does: any line, a key of an online source, a name or password for one, or a launch command. */
+enum class TextKind { LINE, KEY, LOGIN, COMMAND }
+
 data class AppInfo(val label: String, val pkg: String)
+
+/** What the setup asks for, by the names a restored backup knows them by ([Backup.restore]). */
+private val HAND: Map<String, (Settings0) -> Any?> = mapOf(
+    "theme" to { it.theme }, "accent" to { it.accent }, "qam" to { it.qam }, "confirm" to { it.nintendoLayout to it.confirmLetter },
+    "steamGridKey" to { it.steamGridKey }, "gamesDbKey" to { it.gamesDbKey }, "igdbId" to { it.igdbId }, "igdbSecret" to { it.igdbSecret },
+    "ssUser" to { it.ssUser }, "ssPass" to { it.ssPass }, "ssDevId" to { it.ssDevId }, "ssDevPass" to { it.ssDevPass },
+)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
@@ -352,7 +363,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val lost = checkPictures()
             if (!data.value.settings.ownMarked) store.update { if (it.settings.ownMarked) it else OwnPictures.markOld(it) }
             ensureSuite()
-            runCatching { Backup.maybeWeekly(store, suiteDir()) }.getOrNull()?.takeIf { it.missing > 0 }?.let { w -> withContext(Dispatchers.Main) { fail("Weekly backup saved. " + notCopied(w.missing)) } }
+            runCatching { Backup.maybeWeekly(store, suiteDir(), suiteAway()) }.getOrNull()?.takeIf { it.missing > 0 }?.let { w -> withContext(Dispatchers.Main) { fail("Weekly backup saved. " + notCopied(w.missing)) } }
             refreshApps()
             if (hasStorageAccess() && (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank())) scanAll(silent = true)
             // an artwork search that was cut off by closing the app carries on; without one, only the pictures that are gone are fetched
@@ -509,7 +520,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- settings ----------
 
-    fun set(f: (Settings0) -> Settings0) = store.update { it.copy(settings = f(it.settings)) }
+    fun set(f: (Settings0) -> Settings0) {
+        val setup = current is Screen.FirstRun
+        store.update { d ->
+            val n = f(d.settings)
+            d.copy(settings = if (!setup) n else n.copy(setByHand = n.setByHand + HAND.filterValues { it(d.settings) != it(n) }.keys))
+        }
+    }
+    /** Chosen by hand in the setup, also when it is what was set already. Elsewhere this does nothing. */
+    fun byHand(name: String) { if (current is Screen.FirstRun) store.update { it.copy(settings = it.settings.copy(setByHand = it.settings.setByHand + name)) } }
 
     // ---------- storage ----------
 
@@ -582,12 +601,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val clean = data.value.settings.cleanNames
         val found = withContext(Dispatchers.IO) { Scanner.scan(sys, clean) }
         val before = data.value.games[id].orEmpty().mapTo(HashSet()) { it.id }
+        // a game whose original file came or went is not a new one
+        val shells = data.value.games[id].orEmpty().flatMapTo(HashSet()) { g -> g.built.map { it.path } + listOfNotNull(g.path.takeIf { g.madeBy != null }) }
         store.update { d ->
             val manual = d.games[id].orEmpty().filter { it.path.startsWith("manual:") || it.path.startsWith("app:") }
-            d.copy(games = d.games + (id to (found + manual)))
+            Nutshells.settle(d, id, found + manual)
         }
         // a game Hearth already knows something about was here before and only came back
-        val new = found.map { it.id }.filterTo(HashSet()) { it !in before && it !in data.value.meta }
+        val new = found.filter { g -> g.id !in before && g.id !in data.value.meta && (g.built.map { it.path } + g.path).none { it in shells } }.mapTo(HashSet()) { it.id }
         if (queueNew && new.isNotEmpty()) queueScrape(id, new)
     }
 
@@ -628,6 +649,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The Hearth folder, or null when there is none or its storage is not there. */
     fun suiteDir(): File? = data.value.settings.suiteFolder.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.isDirectory }
+
+    /** There is a Hearth folder, but it is not here now: its SD card is out. Then nothing is written anywhere else, also not in Documents/Hearth. Reading there is fine. */
+    fun suiteAway(): Boolean = suiteMissing || (data.value.settings.suiteFolder.isNotBlank() && suiteDir() == null)
 
     /**
      * Finds or makes the Hearth folder that belongs to the games and brings Hearth's own files there. With games in .../Hearth/Roms it is the folder
@@ -890,12 +914,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Shares favorites and hidden games with Cauldron through two small files in the Hearth folder (see [SharedGames]): takes over what the
-     * other app changed more recently and writes Hearth's own file. Runs when Hearth opens or comes back, after a scan and after each change.
+     * other app changed more recently and writes Hearth's own file. While the SD card with the Hearth folder is out nothing is written: what changes then
+     * is kept here with its time, and goes into both places once the card is back. Runs when Hearth opens or comes back, after a scan and after each change.
      */
     fun syncShared() {
         viewModelScope.launch {
             ensureSuite()
-            takeShared(withContext(Dispatchers.IO) { runCatching { SharedGames.sync(sharedDirs(), data.value) }.getOrDefault(emptyMap()) })
+            takeShared(withContext(Dispatchers.IO) { runCatching { if (suiteAway()) SharedGames.sync(emptyList(), data.value, alsoRead = listOf(Backup.oldDir())) else SharedGames.sync(sharedDirs(), data.value) }.getOrDefault(emptyMap()) })
         }
     }
     private fun takeShared(changed: Map<String, GameMeta>) {
@@ -967,10 +992,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun allEmulators(): List<EmulatorDef> = Catalog.all(data.value)
 
-    /** The app that wrote the game's file, when Hearth knows it. Only that app has the game built. */
-    fun makerOf(g: GameEntry): EmulatorDef? = g.madeBy?.let { pkg -> allEmulators().find { pkg in it.packages } }
+    /** The .nutshell files of a game: those its entry stands for, or itself. */
+    private fun shellsOf(g: GameEntry): List<Nutshell> = g.built.ifEmpty { if (g.madeBy != null) listOf(Nutshell(g.path, g.madeBy)) else emptyList() }
 
-    /** The emulator picked for this game, else the app that wrote its file, else the platform's. */
+    /**
+     * The app that has the game built, and its file. Of two such apps the platform's emulator counts if it is one of them, else the newer file. An app
+     * that is not installed only counts when there is no original file to start instead.
+     */
+    private fun builtBy(g: GameEntry, there: (Nutshell) -> Boolean = { true }): Pair<EmulatorDef, Nutshell>? {
+        val shells = shellsOf(g).filter(there)
+        if (shells.isEmpty()) return null
+        val all = allEmulators()
+        val known = shells.mapNotNull { s -> all.find { s.madeBy != null && s.madeBy in it.packages }?.let { it to s } }
+        val usable = known.filter { !emuChecked || isInstalled(it.first) }.ifEmpty { if (g.madeBy != null) known else emptyList() }
+        val usual = systemCfg(g.systemId)?.emulatorId
+        return usable.filter { it.first.id == usual }.ifEmpty { usable }.maxByOrNull { it.second.time }
+    }
+
+    /** The app that made the game's file, when Hearth knows it. Only that app has the game built. */
+    fun makerOf(g: GameEntry): EmulatorDef? = builtBy(g)?.first
+
+    /** What starts a game: the emulator, the file it gets, and whether the platform's own launch command counts ([platform]). */
+    class Start(val emu: EmulatorDef?, val path: String, val platform: Boolean)
+
+    /** Looks at the files, so only for a start. A game without a .nutshell starts as always. */
+    fun startOf(g: GameEntry): Start {
+        val shells = shellsOf(g)
+        if (shells.isEmpty()) return Start(emulatorFor(g), g.path, true)
+        fun there(s: Nutshell) = File(s.path).isFile
+        if (data.value.meta[g.id]?.emulatorId != null) {
+            val emu = emulatorFor(g)
+            return Start(emu, shells.filter { it.madeBy in emu?.packages.orEmpty() && there(it) }.maxByOrNull { it.time }?.path ?: g.path, false)
+        }
+        builtBy(g, ::there)?.let { (e, s) -> return Start(e, s.path, false) }
+        val usual = systemCfg(g.systemId)?.emulatorId
+        return Start(allEmulators().find { it.id == usual }, g.path, true)
+    }
+
+    /** The emulator picked for this game, else the app that made its file, else the platform's. */
     fun emulatorFor(g: GameEntry): EmulatorDef? {
         val d = data.value
         val sys = d.systems.find { it.id == g.systemId } ?: return null
@@ -1000,7 +1059,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (g.systemId == "android") { playApp(g); return }
         val d = data.value
         val sys = d.systems.find { it.id == g.systemId } ?: return
-        val emu = emulatorFor(g)
+        val start = startOf(g)
+        val emu = start.emu
         hostStopped = false
         // Hearth's colours go along with the start (see LaunchEngine.themeVars)
         run {
@@ -1023,7 +1083,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (moving()) delay(350)
             val res = withContext(Dispatchers.Default) {
-                LaunchEngine.launch(ctx, g, sys, Catalog.system(sys.catalogId ?: sys.id), emu, d.meta[g.id], variantId)
+                LaunchEngine.launch(ctx, g.copy(path = start.path), if (start.platform) sys else sys.copy(customLaunch = null), Catalog.system(sys.catalogId ?: sys.id), emu, d.meta[g.id], variantId)
             }
             // Keep the Starting screen up until the game has taken over, so Hearth's own screen does not flash in between (Cauldron opens on
             // the same picture, so the two read as one). See [untilTakenOver].
@@ -2076,6 +2136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** In the setup the step is done with the answer, so the focus goes on to Next. The button is known by how the controller reports it, "A" or "B". What is printed on it only the player can see. */
     fun learnConfirm(keyCode: Int) {
         val isB = keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B
+        byHand("confirm")
         // the print does not change with the layout, so the letter follows the button until the question is answered
         set { x -> x.copy(nintendoLayout = isB, confirmLetter = if (x.confirmLetter.isBlank() || x.nintendoLayout == isB) x.confirmLetter else if (x.confirmLetter == "A") "B" else "A") }
         val now = data.value.settings.confirmLetter.ifBlank { if (isB) "B" else "A" }
@@ -2117,17 +2178,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val s = data.value.settings
             ensureSuite()
+            if (suiteAway()) { withContext(Dispatchers.Main) { fail("Hearth folder not found") }; return@launch }
             val r = runCatching { Backup.write(store, s.backupKeys, suiteDir()) }
             withContext(Dispatchers.Main) {
                 r.onSuccess {
                     set { x -> x.copy(lastBackup = System.currentTimeMillis()) }
-                    val where = if (suiteMissing) "Hearth folder not found. Saved in Documents/Hearth instead" else "Saved " + it.file.name
+                    val where = "Saved " + it.file.name
                     if (it.missing == 0) say(where) else say(where + ". " + notCopied(it.missing), 6000)
                 }
                     .onFailure { fail("Backup failed: " + (it.message ?: "")) }
             }
         }
     }
+
+    /** Goes up with every backup restored in the setup: then the focus goes to what comes next, also when the step stays open. */
+    var restores by mutableStateOf(0)
+        private set
 
     fun restore(f: File) {
         val setup = !data.value.settings.firstRunDone || current is Screen.FirstRun
@@ -2143,6 +2209,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 missingRoms = if (roms.isNotBlank() && !withContext(Dispatchers.IO) { File(roms).isDirectory }) roms else null
                 // without the folder of the games the step is not done: they may be somewhere else on this device
                 if (firstRunStep == step && roms.isNotBlank() && missingRoms == null) firstRunStep = step + 1
+                restores++
                 say(done)
                 ensureSuite()
                 scanAll(silent = true)
@@ -2448,6 +2515,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runSetupAgain() {
         importedInSetup = false; restoredInSetup = false; missingRoms = null
         firstRunStep = 0
+        set { it.copy(setByHand = emptySet()) }
         open(Screen.FirstRun)
     }
     /** The setup's Back button: one step back, as B. Unlike B it never stops an artwork search first. */
@@ -2457,7 +2525,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val first = !data.value.settings.firstRunDone
         setupSplash = moving()
         tourPending = !data.value.settings.tourDone
-        set { it.copy(firstRunDone = true, firstRunStep = 0, keysFromBackup = emptyList()) }
+        set { it.copy(firstRunDone = true, firstRunStep = 0, keysFromBackup = emptyList(), setByHand = emptySet()) }
         stack = homeStack()
         viewModelScope.launch {
             scanAll()

@@ -317,6 +317,52 @@ class PicturesTest {
         assertTrue("those the backups name stay", keptPictures().any { it.readBytes().contentEquals(own(3)) })
     }
 
+    private fun names(dir: File) = Backup.inDir(dir).map { it.name.removePrefix("hearth-backup-").take(8) }
+
+    /** The clock was wrong once: ten backups say they are from later. The one written now stays all the same, in both places, with the picture only it names. */
+    @Test fun theNewestBackupStaysWithAWrongClock() {
+        Backup.oldDir().deleteRecursively()
+        val vm = hearth(library(GameMeta()))
+        val both = listOf(File(suite, "Backups"), Backup.oldDir())
+        val text = vm.store.exportJson(false)
+        for (d in both) { d.mkdirs(); for (i in 10..19) File(d, "hearth-backup-209901$i-120000.json").writeText(text) }
+        vm.useArt(game, "cover", picture("cover", 1, own(9)).path)
+        val w = Backup.write(vm.store, false, suite)
+        for (d in both) {
+            assertEquals(10, Backup.inDir(d).size)
+            assertTrue("it is there in $d", File(d, w.file.name).isFile)
+            assertEquals("the oldest of the others went", (19 downTo 11).map { "209901$it" }, names(d).take(9))
+        }
+        assertEquals(1, keptPictures().size)
+        val again = Backup.write(vm.store, false, suite, System.currentTimeMillis() + 60_000)
+        for (d in both) assertTrue(File(d, again.file.name).isFile)
+        assertEquals("the pictures it names stay too", 1, keptPictures().size)
+    }
+
+    /** Once a week, and only when something changed. A last backup in the future counts as due, and with the SD card out it waits. */
+    @Test fun weeklyBackupOnlyWhenSomethingChanged() {
+        Backup.oldDir().deleteRecursively()
+        val day = 24L * 3600 * 1000; val now = System.currentTimeMillis()
+        val s = Store(context).apply { replace(library(GameMeta(plays = 1)).let { it.copy(settings = it.settings.copy(weeklyBackup = true)) }) }
+        val dir = File(tmp.root, "weekly/Hearth"); Suite.ensure(dir, "")
+        fun weekly(at: Long, away: Boolean = false) = Backup.maybeWeekly(s, dir, away, at)
+        fun last() = s.state.value.settings.lastBackup
+        assertNull("the card is out", weekly(now, true))
+        assertTrue("the first", weekly(now) != null); assertEquals(now, last())
+        assertNull("nothing changed", weekly(now + 8 * day)); assertEquals("the date stays", now, last())
+        // what belongs to this device is no change
+        s.update { it.copy(settings = it.settings.copy(suiteFolder = "/x", artPending = true, rootGranted = true)) }
+        assertNull(weekly(now + 9 * day))
+        s.update { it.copy(meta = mapOf(id to GameMeta(plays = 2))) }
+        assertNull("not due yet", weekly(now + 2 * day))
+        assertTrue("changed", weekly(now + 9 * day) != null)
+        s.update { it.copy(meta = mapOf(id to GameMeta(plays = 3)), settings = it.settings.copy(lastBackup = now + 900 * day)) }
+        assertTrue("from the future", weekly(now + 10 * day) != null); assertEquals(now + 10 * day, last())
+        assertEquals(3, Backup.inDir(File(dir, "Backups")).size)
+        Backup.write(s, false, dir, now + 11 * day)
+        assertEquals("by hand always", 4, Backup.inDir(File(dir, "Backups")).size)
+    }
+
     @Test fun backupSaysWhatItCouldNotCopy() {
         Backup.oldDir().deleteRecursively()
         val cover = picture("cover", 1, own(1))

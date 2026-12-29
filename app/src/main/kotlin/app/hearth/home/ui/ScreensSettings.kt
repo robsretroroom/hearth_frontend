@@ -214,7 +214,7 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
                         .onFocusChanged { if (it.hasFocus) row[0] = LastFocus.current; inside = it.hasFocus }
                         .focusRequester(fr).focusGroup(),
                 ) {
-                    CompositionLocalProvider(LocalAbout provides if (wide) ({ t, s -> about = t to s }) else null) {
+                    CompositionLocalProvider(LocalAbout provides if (wide) ({ t, s -> about = aboutTitle(t) to s }) else null) {
                         key(page) {
                             when (page) {
                                 SettingsPages.LIBRARY -> LibraryPage(vm)
@@ -240,6 +240,16 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
     }
 }
 
+/** Only for the test of the panel: the rows of the edition with the Quick Access Menu too. */
+internal val LocalAllRows = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * The panel "About this setting" doesn't scroll, so what stands there has to fit on the smallest screen that shows it: at most about 170 characters, and a test looks at every
+ * one. A text that comes from elsewhere (a folder, a name) can be of any length: its middle goes, because the start and the end say the most.
+ */
+internal fun elsewhere(t: String, most: Int = 84): String = if (t.length <= most) t else t.take(most / 3).trimEnd() + "…" + t.takeLast(most - most / 3 - 1).trimStart()
+private fun aboutTitle(t: String) = elsewhere(t, 34)
+
 /** The one row for Hearth's own update: it checks, says that there is a new version, and shows its download. */
 @Composable
 private fun UpdateRow(vm: AppViewModel) {
@@ -263,16 +273,23 @@ private fun Note(text: String) {
     }
 }
 
+/** The heading over the accent colours names the one with the focus, else the chosen one. Flare changes more than the accent, so it says so. */
+@Composable
+internal fun AccentTitle(chosen: Int, focused: Int?) {
+    val name = accentNames[(focused ?: chosen).coerceIn(0, accentNames.lastIndex)]
+    SectionTitle("Accent colour · " + name + if (name == "Flare") ", with grey surfaces" else "")
+}
+
 /** The accent colours as round buttons, [columns] beside each other: one row of them from [from] on, or with [from] left out all of them. */
 @Composable
-internal fun AccentRow(vm: AppViewModel, columns: Int, from: Int? = null, modifier: Modifier = Modifier) {
+internal fun AccentRow(vm: AppViewModel, columns: Int, focus: androidx.compose.runtime.MutableState<Int?>, from: Int? = null, modifier: Modifier = Modifier) {
     val d by vm.data.collectAsState()
     val p = LocalPal.current
     val about = LocalAbout.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         accentColors.indices.chunked(columns).filter { from == null || it.first() == from }.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in row) FocusBox({ vm.set { x -> x.copy(accent = i) }; vm.syncSticks() }, Modifier, CircleShape, onFocus = { about?.invoke("Accent colour", "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it.") }) {
+                for (i in row) FocusBox({ vm.byHand("accent"); vm.set { x -> x.copy(accent = i) }; vm.syncSticks() }, Modifier.onFocusChanged { if (it.isFocused) focus.value = i else if (focus.value == i) focus.value = null }, CircleShape, onFocus = { about?.invoke("Accent colour", "Tints the glow of the focused item, the embers and the main buttons. The whole look follows it.") }) {
                     Box(Modifier.padding(7.dp).size(38.dp).clip(CircleShape).background(accentColors[i]), contentAlignment = Alignment.Center) {
                         if (d.settings.accent == i) SvgIcon(FireIcons.check, size = 20.dp, color = p.onAccent, stroke = 3f)
                     }
@@ -293,7 +310,7 @@ private fun androidx.compose.foundation.lazy.LazyListState.below(): Int = layout
 @Composable
 private fun Page(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // a focused row is scrolled in with some air above and below it
-    val fade = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
+    val fade = with(androidx.compose.ui.platform.LocalDensity.current) { FireSpec.LIST_AIR.toPx() }
     val spec = remember(fade) {
         object : androidx.compose.foundation.gestures.BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
@@ -336,9 +353,9 @@ private fun ViewsPage(vm: AppViewModel) {
         item { ToggleRow("Show Recent", "The Recent entry on the platform chooser", s.showRecent) { v -> vm.set { x -> x.copy(showRecent = v) } } }
         item { SectionTitle("Views") }
         item {
-            DropRow(vm, "Game screen style", "Classic shows lists, grids and cards. Showcase shows a large background picture and a row of covers. Showcase looks best with a SteamGridDB key", listOf("Classic", "Showcase"), s.gameStyle.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(gameStyle = i) } }
+            DropRow(vm, "Game screen style", "Classic: lists, grids and cards. Showcase: a large background picture and a row of covers, best with a SteamGridDB key", listOf("Classic", "Showcase"), s.gameStyle.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(gameStyle = i) } }
         }
-        if (s.gameStyle == 1) item { ToggleRow("Open game page first", LocalLetters.current.of("A").let { a -> "Held sideways, $a on a game opens its page. Turn off to start the game directly. Held upright everything is on one screen and $a starts the game. Hold $a for the game menu" }, s.gamePageFirst) { v -> vm.set { x -> x.copy(gamePageFirst = v) } } }
+        if (s.gameStyle == 1) item { ToggleRow("Open game page first", LocalLetters.current.of("A").let { a -> "Held sideways, $a on a game opens its page. Off: it starts the game, as it always does held upright. Hold $a for the game menu" }, s.gamePageFirst) { v -> vm.set { x -> x.copy(gamePageFirst = v) } } }
         item { ChoiceRow("Platforms", null, view, if (s.platformGrid) 1 else 0) { i -> vm.set { x -> x.copy(platformGrid = i == 1) } } }
         item {
             DropRow(vm, "Games", "The button in the bottom bar switches between them", listOf("List", "Grid", "Cards"), if (s.gameCards) 2 else if (s.gameGrid) 1 else 0) { i ->
@@ -363,13 +380,14 @@ private fun LookPage(vm: AppViewModel) {
     val classic = s.gameStyle == 0
     val ctxIcons = androidx.compose.ui.platform.LocalContext.current
     val packs = remember { app.hearth.home.IconPacks.installed(ctxIcons) }
+    val onAccent = remember { mutableStateOf<Int?>(null) }
     Page {
         item { SectionTitle("Theme") }
         names.forEachIndexed { i, (t, sub) ->
             item { SettingRow(t, sub, if (s.theme.ordinal == i) "Selected" else "☐") { vm.set { x -> x.copy(theme = ThemeMode.values()[i]) } } }
         }
-        item { SectionTitle("Accent colour  ·  " + accentNames[s.accent.coerceIn(0, accentNames.size - 1)]) }
-        accentColors.indices.chunked(6).forEach { row -> item { AccentRow(vm, 6, row.first(), Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) } }
+        item { AccentTitle(s.accent, onAccent.value) }
+        accentColors.indices.chunked(6).forEach { row -> item { AccentRow(vm, 6, onAccent, row.first(), Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) } }
         if (vm.stickLightsFound) item {
             ToggleRow("Stick lights", if (s.rootGranted) "They follow the accent colour. Off brings your own back" else "They can follow the accent colour. Needs root, see System", s.stickLights && s.rootGranted) { v -> vm.setStickLights(v) }
         }
@@ -424,7 +442,7 @@ private fun LibraryPage(vm: AppViewModel) {
     Page {
         item { SectionTitle("Folders") }
         item {
-            SettingRow("Main ROM folder", d.settings.romRoot.ifBlank { "Not set" }, "Choose") {
+            SettingRow("Main ROM folder", d.settings.romRoot.ifBlank { "Not set" }, "Choose", more = elsewhere(d.settings.romRoot).ifBlank { "Not set" }) {
                 vm.pickFolder?.invoke { path ->
                     // platforms are added for the folders that hold games
                     vm.useRoms(path)
@@ -432,7 +450,7 @@ private fun LibraryPage(vm: AppViewModel) {
             }
         }
         if (s0.suiteFolder.isNotBlank() || folders.size > 1) item {
-            SettingRow("Hearth folder", if (vm.suiteMissing) "Hearth folder not found" else s0.suiteFolder.ifBlank { "Two were found" }, if (vm.suiteMissing) "Not found" else if (folders.size > 1) "Choose" else null) {
+            SettingRow("Hearth folder", if (vm.suiteMissing) "Hearth folder not found" else s0.suiteFolder.ifBlank { "Two were found" }, if (vm.suiteMissing) "Not found" else if (folders.size > 1) "Choose" else null, more = if (vm.suiteMissing) null else elsewhere(s0.suiteFolder).ifBlank { null }) {
                 vm.dialog = if (folders.size > 1) Dlg.TwoFolders
                 else if (vm.suiteMissing) Dlg.Info("Hearth folder not found", s0.suiteFolder + "\n\nIf it is on an SD card, put the card back in. Nothing was deleted, your games come back with it.")
                 else Dlg.Info("The Hearth folder", s0.suiteFolder + "\n\nAll Hearth apps use it: Roms for the games, Backups, Shared for favorites, and Saves for Cauldron.")
@@ -443,7 +461,7 @@ private fun LibraryPage(vm: AppViewModel) {
         d.systems.forEach { s ->
             item {
                 val emu = Catalog.all(d).find { it.id == s.emulatorId }
-                SettingRow(s.name, s.folder.ifBlank { "No folder" }, emu?.name) { vm.open(Screen.SystemEdit(s.id)) }
+                SettingRow(s.name, s.folder.ifBlank { "No folder" }, emu?.name, more = elsewhere(s.folder).ifBlank { "No folder" }) { vm.open(Screen.SystemEdit(s.id)) }
             }
         }
         item { SettingRow("Add a platform") { vm.dialog = Dlg.AddSystem } }
@@ -477,7 +495,7 @@ private fun BackupPage(vm: AppViewModel) {
     val files = remember(s.lastBackup, s.suiteFolder) { Backup.list(vm.suiteDir()) }
     Page {
         item { SectionTitle("Back up") }
-        item { SettingRow("Back up now", "Saved in $place", more = "Saved in $place: your settings, your library, and the pictures you chose or uploaded yourself. The pictures Hearth found by itself or imported from a folder or ES-DE are not in it.") { vm.backupNow() } }
+        item { SettingRow("Back up now", "Saved in $place", more = "Saved in $place: your settings, your library and the pictures you chose yourself. Other pictures are not in it.") { vm.backupNow() } }
         item { ToggleRow("Weekly backup", "Keeps the newest ten", s.weeklyBackup) { v -> vm.set { x -> x.copy(weeklyBackup = v) } } }
         item { ToggleRow("Include API keys", "Off by default. Anyone with the file could use them", s.backupKeys) { v -> vm.set { x -> x.copy(backupKeys = v) } } }
         item { SectionTitle("Restore") }
@@ -531,10 +549,10 @@ internal class KeyRow(val title: String, val sub: String, val state: String, val
 
 /** The key and account fields of every scraper that needs one. Used by Settings and, with [setup], by the first-run setup. */
 internal fun keyRows(vm: AppViewModel, s: app.hearth.home.Settings, setup: Boolean = false): List<KeyRow> {
-    fun row(name: String, title: String, sub: String, value: String, secret: Boolean = true, save: (app.hearth.home.Settings, String) -> app.hearth.home.Settings): KeyRow {
+    fun row(name: String, title: String, sub: String, value: String, secret: Boolean = true, kind: app.hearth.home.TextKind = app.hearth.home.TextKind.KEY, save: (app.hearth.home.Settings, String) -> app.hearth.home.Settings): KeyRow {
         val set = value.isNotBlank()
         return KeyRow(title, if (setup && set && name in s.keysFromBackup) "From your backup" else sub, if (set) "Set" else "Not set", set) {
-            vm.dialog = Dlg.Text(title, value, secret) { v -> vm.set { x -> save(x, v.trim()).let { if (v.trim() == value) it else it.copy(keysFromBackup = it.keysFromBackup - name) } } }
+            vm.dialog = Dlg.Text(title, value, secret, kind) { v -> vm.set { x -> save(x, v.trim()).let { if (v.trim() == value) it else it.copy(keysFromBackup = it.keysFromBackup - name) } } }
         }
     }
     val grid = s.steamGridKey.isNotBlank()
@@ -549,15 +567,15 @@ internal fun keyRows(vm: AppViewModel, s: app.hearth.home.Settings, setup: Boole
     }
     return listOf(
         KeyRow("SteamGridDB key", gridSub, if (!grid) "Not set" else if (s.steamGridBad) "Not accepted" else "Set", grid && !s.steamGridBad) {
-            vm.dialog = Dlg.Text("SteamGridDB key", s.steamGridKey, true) { v -> vm.saveSteamGridKey(v) }
+            vm.dialog = Dlg.Text("SteamGridDB key", s.steamGridKey, true, app.hearth.home.TextKind.KEY) { v -> vm.saveSteamGridKey(v) }
         },
         row("gamesDbKey", "TheGamesDB key", "Free from thegamesdb.net. Also used for details", s.gamesDbKey) { x, v -> x.copy(gamesDbKey = v) },
         row("igdbId", "IGDB client id", "Free Twitch developer application, dev.twitch.tv", s.igdbId, false) { x, v -> x.copy(igdbId = v) },
         row("igdbSecret", "IGDB client secret", "From the same Twitch application", s.igdbSecret) { x, v -> x.copy(igdbSecret = v) },
-        row("ssDevId", "ScreenScraper developer id", "ScreenScraper asks apps for developer credentials, see screenscraper.fr", s.ssDevId, false) { x, v -> x.copy(ssDevId = v) },
-        row("ssDevPass", "ScreenScraper developer password", "Goes with the developer id", s.ssDevPass) { x, v -> x.copy(ssDevPass = v) },
-        row("ssUser", "ScreenScraper user name", "Your free ScreenScraper account. Optional, gives more requests", s.ssUser, false) { x, v -> x.copy(ssUser = v) },
-        row("ssPass", "ScreenScraper password", "Goes with the user name. Optional", s.ssPass) { x, v -> x.copy(ssPass = v) },
+        row("ssDevId", "ScreenScraper developer id", "ScreenScraper asks apps for developer credentials, see screenscraper.fr", s.ssDevId, false, app.hearth.home.TextKind.LOGIN) { x, v -> x.copy(ssDevId = v) },
+        row("ssDevPass", "ScreenScraper developer password", "Goes with the developer id", s.ssDevPass, kind = app.hearth.home.TextKind.LOGIN) { x, v -> x.copy(ssDevPass = v) },
+        row("ssUser", "ScreenScraper user name", "Your free ScreenScraper account. Optional, gives more requests", s.ssUser, false, app.hearth.home.TextKind.LOGIN) { x, v -> x.copy(ssUser = v) },
+        row("ssPass", "ScreenScraper password", "Goes with the user name. Optional", s.ssPass, kind = app.hearth.home.TextKind.LOGIN) { x, v -> x.copy(ssPass = v) },
     )
 }
 
@@ -611,6 +629,7 @@ private fun EmulatorsPage(vm: AppViewModel) {
 
 @Composable
 private fun ControlsPage(vm: AppViewModel) {
+    val all = LocalAllRows.current
     val d by vm.data.collectAsState()
     val s = d.settings
     Page {
@@ -634,8 +653,8 @@ private fun ControlsPage(vm: AppViewModel) {
                 vm.set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
             }
         }
-        if (BuildConfig.QAM) item { ToggleRow("Quick Access Menu", "Opens with Select or with the round button at the top right. Works inside Hearth", s.qam) { v -> vm.set { x -> x.copy(qam = v) } } }
-        if (BuildConfig.QAM && s.qam) item { SettingRow("Show the menu tour", "Five cards about the Quick Access Menu") { vm.startQamTour() } }
+        if (BuildConfig.QAM || all) item { ToggleRow("Quick Access Menu", "Opens with Select or with the round button at the top right. Works inside Hearth", s.qam) { v -> vm.set { x -> x.copy(qam = v) } } }
+        if ((BuildConfig.QAM || all) && s.qam) item { SettingRow("Show the menu tour", "Five cards about the Quick Access Menu") { vm.startQamTour() } }
         item {
             val l = LocalLetters.current
             SettingRow("Button help", "What every button does") {
@@ -691,7 +710,7 @@ private fun SystemPage(vm: AppViewModel) {
             }
             val screenInfo = sz.width.value.roundToInt().toString() + " x " + sz.height.value.roundToInt() + " units, " + (if (LocalCompact.current) "compact" else "wide") +
                 " layout" + (if (upright()) ", upright" else "") + " · " + ctl + " · spec " + ScaleSpec.VERSION
-            SettingRow("Screen", screenInfo) { vm.dialog = Dlg.Info("Screen", screenInfo) }
+            SettingRow("Screen", screenInfo, more = elsewhere(screenInfo)) { vm.dialog = Dlg.Info("Screen", screenInfo) }
         }
         item {
             DropRow(

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -491,6 +492,8 @@ abstract class FirelightShotsTest {
         after: ((AppViewModel) -> Unit)? = null,
         /** As in the edition with the Quick Access Menu. */
         qam: Boolean = true,
+        /** Every row of the settings, of both editions. */
+        rows: Boolean = false,
         open: ((AppViewModel) -> Unit)? = null,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
@@ -511,7 +514,7 @@ abstract class FirelightShotsTest {
             androidx.compose.runtime.LaunchedEffect(Unit) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
             androidx.compose.runtime.CompositionLocalProvider(app.hearth.home.ui.LocalClock provides { clock },
                 app.hearth.home.ui.LocalFakeCamera provides camera?.let { it.first.dp to it.second.dp },
-                app.hearth.home.ui.LocalFakeQam provides qam,
+                app.hearth.home.ui.LocalFakeQam provides qam, app.hearth.home.ui.LocalAllRows provides rows,
             ) { AppRoot(vm) }
         }
         // the app's own short waits (the splash, the first focus) run on the main looper and on the test's clock
@@ -841,6 +844,8 @@ abstract class FirelightShotsTest {
     private fun press(k: androidx.compose.ui.input.key.Key) = rule.onRoot().performKeyInput { pressKey(k) }
     private val down = androidx.compose.ui.input.key.Key.DirectionDown
     private val enter = androidx.compose.ui.input.key.Key.Enter
+    /** What A sends. */
+    private val center = androidx.compose.ui.input.key.Key.DirectionCenter
 
     /** Closing a dialog: the focus goes straight back to the button, never by way of the first tile. */
     @Test fun dialogGivesFocusBack() = real("real_focus_after_dialog", library(), then = { vm, settle ->
@@ -1167,7 +1172,170 @@ abstract class FirelightShotsTest {
     @Test fun realSetupPlatform() = real("real_setup_platform", library()) { vm -> vm.dialog = Dlg.SetupSystem("snes") }
     @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, "The emulator did not answer.", "Standard") }
     @Test fun realSlider() = real("real_slider", library()) { vm -> vm.dialog = Dlg.Slider("Background blur", 0, 30, 12, "") {} }
-    @Test fun realText() = real("real_text", library()) { vm -> vm.dialog = Dlg.Text("Name of the game", "EarthBound") {} }
+    /** The page for a text: a name, a key and a long command, in the three shapes of a screen. "Paste" only stands there while there is text to paste. */
+    private fun text(name: String, touch: Boolean = false, after: ((AppViewModel) -> Unit)? = null) {
+        val command = "am start -n com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture -e ROM {file.path} -e LIBRETRO /data/data/com.retroarch.aarch64/cores/snes9x_libretro_android.so -e CONFIGFILE /storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg --activity-clear-task"
+        val what = name.substringAfterLast('_')
+        real(name, library { it.copy(controllerMode = if (touch) 0 else 1) }, after = { vm -> typesWithAndroid(touch); after?.invoke(vm) }) { vm ->
+            if (what != "name") copied("abc")
+            vm.byTouch = touch
+            vm.dialog = when (what) {
+                "key" -> Dlg.Text("SteamGridDB key", "0123456789abcdef0123456789abcdef", true, TextKind.KEY) {}
+                "command" -> Dlg.Text("Launch command", command, kind = TextKind.COMMAND) {}
+                else -> Dlg.Text("Name of the game", "Chrono Trigger DX", note = "Empty restores \"Chrono Trigger\"") {}
+            }
+        }
+    }
+    private fun copied(t: String?) = org.robolectric.RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java).let { if (t == null) it.clearPrimaryClip() else it.setPrimaryClip(android.content.ClipData.newPlainText("", t)) }
+    private fun shown(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(t)).fetchSemanticsNodes().size
+    @Test fun realText() = text("real_text_name") { org.junit.Assert.assertEquals("nothing to paste", 0, shown("Paste")) }
+    @Test fun realTextKey() = text("real_text_key") { org.junit.Assert.assertEquals(1, shown("Paste")); org.junit.Assert.assertEquals("the key stays hidden", 0, shown("0123456789abcdef0123456789abcdef")) }
+    @Test fun realTextCommand() = text("real_text_command")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realText43() = text("real_text_43_name")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realText43Key() = text("real_text_43_key")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realText43Command() = text("real_text_43_command")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneText() = text("real_phone_text_name")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTextKey() = text("real_phone_text_key")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTextCommand() = text("real_phone_text_command")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTextFinger() = text("real_phone_text_finger_key", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTextFingerCommand() = text("real_phone_text_finger_command", true)
+    /** A long name shows its end and the caret, and typing goes on there. The focus never leaves the page, and goes back to where it was. */
+    @Test fun textIsTyped() {
+        var saved: String? = null
+        real("real_text_long", library(), then = { vm, settle ->
+            fun pad(p: Pad) { InputBus.events.tryEmit(p); settle(200) }
+            pad(Pad.L1); press(center); settle(200); press(center); settle(200)
+            org.junit.Assert.assertEquals("Shift is for one letter, and the focus starts on 1", 1, shown("The Legend of Zelda: A Link Between Worlds and the Four Swords!1"))
+            pad(Pad.X); pad(Pad.Y)
+            repeat(12) { press(androidx.compose.ui.input.key.Key.DirectionRight); settle(80) }
+            press(center); settle(400)
+            org.junit.Assert.assertEquals("Done is at the right of the keys", "The Legend of Zelda: A Link Between Worlds and the Four Swords! ", saved)
+            org.junit.Assert.assertNull(vm.dialog)
+            saved = null
+            rule.runOnUiThread { vm.dialog = Dlg.Text("Extra as key=value", "") { saved = it } }; settle(800)
+            pad(Pad.Y); pad(Pad.START)
+            org.junit.Assert.assertEquals("no space before the first letter, and Start is Done", "", saved)
+            rule.runOnUiThread { vm.dialog = Dlg.Text("Name of the game", "The Legend of Zelda: A Link Between Worlds and the Four Swords") {} }; settle(900)
+        }) { vm -> vm.dialog = Dlg.Text("Name of the game", "The Legend of Zelda: A Link Between Worlds and the Four Swords") { saved = it } }
+    }
+    /** L2 and R2 move the caret of a command, "Paste" goes in there, and it is gone when there is nothing to paste any more: the focus stays on the page. */
+    @Test fun commandIsPastedAtTheCaret() {
+        var saved: String? = null
+        copied("b\nc")
+        real("real_text_command_pasted", library(), then = { vm, settle ->
+            fun pad(p: Pad) { InputBus.events.tryEmit(p); settle(200) }
+            pad(Pad.L2); pad(Pad.L2); pad(Pad.R2)
+            repeat(12) { press(androidx.compose.ui.input.key.Key.DirectionRight); settle(80) }
+            repeat(3) { press(androidx.compose.ui.input.key.Key.DirectionDown); settle(80) }
+            press(androidx.compose.ui.input.key.Key.DirectionRight); settle(80)
+            press(center); settle(300)
+            org.junit.Assert.assertEquals(1, shown("am b cx"))
+            copied(null); settle(400)
+            org.junit.Assert.assertEquals(0, shown("Paste"))
+            press(center); settle(300)
+            org.junit.Assert.assertEquals("the focus is on the first key", 1, shown("am b c1x"))
+            pad(Pad.START); org.junit.Assert.assertEquals("am b c1x", saved)
+            rule.runOnUiThread { vm.dialog = Dlg.Text("Launch command", "", kind = TextKind.COMMAND) {} }; settle(900)
+        }) { vm -> vm.dialog = Dlg.Text("Launch command", "am x", kind = TextKind.COMMAND) { saved = it } }
+    }
+    /** A real keyboard types into Hearth's own field, and Enter is Done. */
+    @Test fun realKeyboardTypes() {
+        var saved: String? = null
+        real("real_text_keyboard", library(), then = { _, settle ->
+            for (k in listOf(androidx.compose.ui.input.key.Key.H, androidx.compose.ui.input.key.Key.I, androidx.compose.ui.input.key.Key.Spacebar, androidx.compose.ui.input.key.Key.Backspace, androidx.compose.ui.input.key.Key.Enter)) { press(k); settle(150) }
+            org.junit.Assert.assertEquals("hi", saved)
+        }) { vm -> vm.dialog = Dlg.Text("Package", "") { saved = it } }
+    }
+    /** Held upright a touch on the field asks for Android's keyboard, with the text that is there. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneTextTouched() = real("real_phone_text_touched", library { it.copy(controllerMode = 1) }, taps = listOf(0.5f to 0.118f), after = { typesWithAndroid(true) }) { vm -> vm.byTouch = false; vm.dialog = Dlg.Text("Name of the game", "EarthBound") {} }
+    /** After a backup is restored in the setup the focus is on what comes next. */
+    private fun restoredInSetup(name: String, key: Boolean, folder: Boolean, want: String, gone: String = "/gone/Roms") {
+        val roms = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().filesDir, "Roms").apply { mkdirs() }
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("storage")
+        Backup.oldDir().deleteRecursively(); Backup.oldDir().mkdirs()
+        val f = java.io.File(Backup.oldDir(), "hearth-backup-20260101-120000.json")
+        val d = library { it.copy(romRoot = if (folder) roms.path else gone, steamGridKey = if (key) "k" else "", autoCover = false) }
+        f.writeText(kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), d))
+        real(name, AppData(settings = Settings(animations = false, controllerMode = 1, firstRunStep = 1)), then = { vm, settle ->
+            // the step's first task is done: Hearth may read the files
+            org.robolectric.RuntimeEnvironment.getApplication().let { org.robolectric.Shadows.shadowOf(it.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", android.os.Process.myUid(), it.packageName, android.app.AppOpsManager.MODE_ALLOWED) }
+            settle(2000)
+            // on the backup's card, as the player does it
+            rule.onNode(androidx.compose.ui.test.hasText("Restore a backup") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(300)
+            press(center); settle(700)
+            org.junit.Assert.assertTrue("the question is open", vm.dialog is Dlg.Confirm)
+            // the red button asks for a yes: it is the one at the right
+            press(androidx.compose.ui.input.key.Key.DirectionRight); settle(100); press(center)
+            for (i in 1..60) { settle(50); Thread.sleep(20); if (vm.restoredInSetup) break }
+            org.junit.Assert.assertTrue("restored", vm.restoredInSetup)
+            settle(1500)
+            Backup.oldDir().deleteRecursively()
+        }, after = { vm ->
+            org.junit.Assert.assertEquals(if (folder) 2 else 1, vm.firstRunStep)
+            val on = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes()
+            org.junit.Assert.assertTrue("the focus is on $want: ${on.map { it.config }}", on.any { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().any { it.text == want } })
+        })
+    }
+    @Test fun restoredNextIsTheKey() = restoredInSetup("real_setup_restored", key = false, folder = true, want = "SteamGridDB key")
+    @Test fun restoredNextIsNext() = restoredInSetup("real_setup_restored_key", key = true, folder = true, want = "Next")
+    @Test fun restoredNextIsTheFolder() = restoredInSetup("real_setup_restored_folder", key = true, folder = false, want = "Games folder")
+    /** A backup from before a folder was chosen: nothing about the step changes, and the focus goes on all the same. */
+    @Test fun restoredWithoutAnyFolder() = restoredInSetup("real_setup_restored_none", key = true, folder = false, want = "Games folder", gone = "")
+    /**
+     * "About this setting" doesn't scroll: every text it can show has to fit, on the smallest screen that shows it. That is a phone 360 dp high held sideways, a
+     * little lower than a 16:9 handheld (830 x 467 units). Every row of every page gets the focus, and what stands in the panel is measured.
+     */
+    private fun panel(name: String, data: AppData, pages: IntRange = 0..7, before: (AppViewModel) -> Unit = {}) {
+        val bad = ArrayList<String>(); val seen = LinkedHashSet<String>()
+        real(name, data, rows = true, then = { vm, settle ->
+            fun look() {
+                val left = rule.onRoot().fetchSemanticsNode().size.width * 0.7f
+                for (n in rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()) {
+                    val t = n.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
+                    // the panel's own three texts stand at its left edge
+                    if (n.positionInRoot.x < left || t.length < 2 || rule.onAllNodes(androidx.compose.ui.test.hasText("ABOUT THIS SETTING"), useUnmergedTree = true).fetchSemanticsNodes().none { kotlin.math.abs(it.positionInRoot.x - n.positionInRoot.x) < 2f }) continue
+                    val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+                    n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(l)
+                    seen += t
+                    if (l.isEmpty() || l[0].didOverflowHeight || l[0].multiParagraph.height > n.size.height + 1f) bad += t.length.toString() + ": " + t
+                }
+            }
+            for (p in pages) {
+                rule.runOnUiThread { vm.settingsPage = p }; settle(500)
+                var still = 0; var last: Any? = null
+                for (i in 0..90) {
+                    look()
+                    press(down); settle(70)
+                    val now = app.hearth.home.ui.LastFocus.current
+                    if (now === last) { if (++still == 2) break } else still = 0
+                    last = now
+                }
+            }
+        }, after = {
+            org.junit.Assert.assertTrue("only ${seen.size} texts were seen", seen.size > 60)
+            org.junit.Assert.assertEquals("these do not fit", emptyList<String>(), bad.distinct())
+        }) { vm -> before(vm); vm.openSettingsPage(pages.first) }
+    }
+    private val deep = "/storage/1234-5678/" + "A folder with a long name/".repeat(9) + "Roms"
+    @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun aboutThisSettingFits() = panel("real_set_small", library { it.copy(suiteFolder = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().filesDir, "Hearth").apply { mkdirs() }.path) })
+    @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun aboutThisSettingFitsWithEverything() = panel(
+        "real_set_small_all",
+        library { it.copy(gameStyle = 1, qam = true, romRoot = deep, suiteFolder = deep, stickLights = true, rootGranted = true, autoCover = true, nintendoLayout = true, confirmLetter = "B", steamGridKey = "k", steamGridBad = true, bgImage = "/x", simScreen = 0, controllerMode = 1) }.let { d ->
+            d.copy(
+                systems = d.systems.map { it.copy(name = it.name + " and everything else there ever was", folder = "$deep/${it.id}") }, meta = d.meta + d.games.values.mapNotNull { it.firstOrNull() }.associate { it.id to GameMeta(hidden = true, plays = 3) },
+                customEmulators = listOf(EmulatorDef(id = "custom-x", name = "An emulator of my own with a very long name indeed", packages = listOf("x"), custom = true)),
+            )
+        },
+    ) { vm -> lightsHere(vm); vm.update = newer }
+
+    /** The heading names the colour with the focus, else the chosen one. */
+    @Test fun realSetupLookFlare() = real("real_setup_look_flare", library { it.copy(firstRunDone = false, firstRunStep = 4, accent = 2, controllerMode = 1) }, then = { _, settle ->
+        fun title(t: String) = org.junit.Assert.assertEquals(t, 1, shown(t))
+        title("ACCENT COLOUR · BLUE")
+        repeat(2) { press(androidx.compose.ui.input.key.Key.DirectionDown); settle(300) }
+        repeat(5) { press(androidx.compose.ui.input.key.Key.DirectionRight); settle(200) }
+        title("ACCENT COLOUR · FLARE, WITH GREY SURFACES")
+    })
     @Test fun realAddPlatform() = real("real_add_platform", library()) { vm -> vm.dialog = Dlg.AddSystem }
     @Test fun realDownloadUpdate() = real("real_download_update", library()) { vm -> vm.busy = "Downloading and verifying"; vm.download = AppViewModel.Download("Version 0.3.1 is available", "Downloading from GitHub", 0.52f) }
     @Test fun realDownloadUnknown() = real("real_download_unknown", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading") }

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0-rc21
+**Firelight:** type any text with the controller. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Every text has its own page with Hearth's keys.
+- Switch: a game you have built shows only once.
+- The weekly backup only runs when something changed.
+- Texts: opened with a button, Hearth's own keys stand there, also for names, keys and launch commands. A finger on a screen held upright gets Android's keyboard.
+- "Paste" stands beside "Done" while there is text to paste. In a launch command, L2 and R2 move the cursor.
+- Search: the cursor shows, and a long text shows its end.
+- Switch: a .nutshell file and the .nup, .nsp or .xci with the same title ID are one entry, with the favorite, times played and artwork of both. The ID of an .nsp or .xci has to be in its file name. The game starts in the app that made the .nutshell file.
+- If that app is not installed, the original file starts in the platform's emulator. If you delete the original file, what Hearth knows about the game stays with the .nutshell file.
+- A .nutshell file starts in the app that made it, also when the platform has a custom launch command.
+- The backup just written always stays, also when the clock was wrong.
+- While the SD card with the Hearth folder is out, no backup is written anywhere else. Favorites and hidden games you change meanwhile are shared with Cauldron once the card is back.
+- Setup: what you set by hand stays when you restore a backup, and the focus then goes on to what comes next.
+- The heading over the accent colours names the colour, also in the setup.
+- Settings: the texts beside the page always fit, also on a small phone.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/9111f6b
+
 ## 0.3.0-rc20
 **Firelight:** the pictures you chose yourself are kept. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

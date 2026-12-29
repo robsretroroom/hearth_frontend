@@ -71,7 +71,13 @@ data class GameEntry(
     val extra: String? = null,
     /** The package of the app that wrote this file and knows the game (Skewer's .nutshell files). */
     val madeBy: String? = null,
+    /** The .nutshell files that belong to this game, when there are others than [path]: this one entry stands for all of them. See [Nutshells]. */
+    val built: List<Nutshell> = emptyList(),
 )
+
+/** A small file of an app that has the game built. [time]: when it was written. */
+@Serializable
+data class Nutshell(val path: String, val madeBy: String? = null, val time: Long = 0)
 
 @Serializable
 data class GameMeta(
@@ -221,6 +227,8 @@ data class Settings(
     val simScreen: Int = 0,
     /** Where the setup stopped, so it carries on there after a restart (for example when Hearth becomes the home app). */
     val firstRunStep: Int = 0,
+    /** What the player set by hand in the setup that is open, by the names of the settings: a backup restored in it leaves these alone. */
+    val setByHand: Set<String> = emptySet(),
     /** The artwork search that a new SteamGridDB key starts is not finished yet: it carries on at the next start. */
     val artPending: Boolean = false,
     /** New games whose search for artwork got no answer (no connection, say). They are tried again, and only they. */

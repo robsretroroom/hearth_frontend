@@ -515,7 +515,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                 if (g != null) vm.toggleFavorite(g)
             }
             Pad.START -> openMenu(vm, if (cards) Icons.cards else if (grid) Icons.apps else Icons.list, { vm.cycleGameView() }, extras)
-            Pad.SELECT -> {}
+            Pad.SELECT, Pad.L2, Pad.R2 -> {}
             Pad.L1, Pad.R1 -> {
                 if (!s.hidden) vm.stepPlatform(s.systemId, pad == Pad.R1)
             }
@@ -912,10 +912,6 @@ fun SearchScreen(vm: AppViewModel) {
     val results = remember(vm.query, d) { vm.search(vm.query) }
     val fr = rememberAutoFocus()
     var shift by remember { mutableStateOf(false) }
-    // a full QWERTY: letters, digits and every symbol key, each with its shifted partner
-    val plain = listOf("1234567890", "qwertyuiop", "asdfghjkl;", "zxcvbnm,./", "-=[]\\'`")
-    val shifted = listOf("!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL:", "ZXCVBNM<>?", "_+{}|\"~")
-    val keyRows = if (shift) shifted else plain
     // the keys sound like Ember's, quieter than anything else that is pressed
     fun key(s: FireSound, act: () -> Unit) { app.hearth.home.Sounds.play(s); act() }
     fun type(c: Char) = key(FireSound.Key) { vm.query += c; shift = false }
@@ -923,11 +919,8 @@ fun SearchScreen(vm: AppViewModel) {
     fun clear() = key(FireSound.KeyDelete) { vm.query = "" }
     fun turnShift() = key(FireSound.Key) { shift = !shift }
 
-    // Which keyboard. Without a controller a narrow screen uses Android's. Held upright a finger always gets it, also with a controller
-    // connected or built in: when it opened the search, or when it touches the field. Opened with a button, Hearth's own keys stand
-    // there, because Android's can't be used with a controller.
     var finger by remember { mutableStateOf(vm.byTouch) }
-    val touchSearch = (LocalCompact.current && !LocalController.current) || (upright() && finger)
+    val touchSearch = androidKeyboard(finger)
 
     // the search starts empty every time
     DisposableEffect(Unit) { onDispose { vm.query = "" } }
@@ -946,10 +939,7 @@ fun SearchScreen(vm: AppViewModel) {
     val pad = sidePad()
     // a screen held upright puts the results under the keys, a sideways one beside them
     val below = upright() && !touchSearch
-    // keys: 38 units from 800 units wide, else 30 with tighter gaps (the Retroid Classic and 4:3 handhelds)
-    val bigKeys = screen.width >= 800.dp
-    val keyDp = if (bigKeys) 38.dp else 30.dp
-    val keyGap = if (bigKeys) 4.dp else 2.dp
+    val (keyDp, keyGap) = keySize()
     val keysW = keyDp * 10 + keyGap * 9
     val resultsW = if (touchSearch || below) screen.width - pad * 2 else screen.width - pad * 2 - keysW - 24.dp
     val field = remember { FocusRequester() }
@@ -996,7 +986,7 @@ fun SearchScreen(vm: AppViewModel) {
             if (typed) add("Select" to "Clear")
         },
         // the field stands in the title's place; with the phone's own keyboard it is a real text field, right below
-        headerCenter = if (touchSearch) null else ({ FireField(vm.query, "Type a title", p.fire, false, Modifier.fillMaxWidth().fingerOnly(if (upright()) ({ finger = true }) else null), height = 42.dp) }),
+        headerCenter = if (touchSearch) null else ({ FireField(vm.query, "Type a title", p.fire, false, Modifier.fillMaxWidth().fingerOnly(if (upright()) ({ finger = true }) else null), height = 42.dp, typing = true) }),
         quickMenu = false,
     ) {
         if (touchSearch) {
@@ -1021,29 +1011,7 @@ fun SearchScreen(vm: AppViewModel) {
             }
         } else {
             val keyboard = @Composable {
-                Column(Modifier.width(keysW)) {
-                    // the kit's keys: five rows and a row of wide ones fit even on a short landscape screen
-                    keyRows.forEachIndexed { r, row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(keyGap), modifier = Modifier.padding(bottom = keyGap)) {
-                            row.forEachIndexed { c, ch ->
-                                FocusBox({ type(ch) }, if (r == 0 && c == 0) Modifier.focusRequester(fr) else Modifier, plain = true) {
-                                    FireKey(ch.toString(), p.fire, LocalItemFocused.current, size = keyDp, animate = LocalAnim.current)
-                                }
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(keyGap)) {
-                        val wide = keysW - keyGap * 3
-                        @Composable
-                        fun Wide(label: String, part: Float, lit: Boolean = false, onClick: () -> Unit) = FocusBox(onClick, plain = true) {
-                            FireKey(label, p.fire, LocalItemFocused.current, size = 40.dp, width = wide * part, lit = lit, animate = LocalAnim.current)
-                        }
-                        Wide("Shift", 0.2f, shift) { turnShift() }
-                        Wide("Space", 0.42f) { key(FireSound.KeySpace) { vm.query += " " } }
-                        Wide("Delete", 0.2f) { delete() }
-                        Wide("Clear", 0.18f) { clear() }
-                    }
-                }
+                HearthKeys(fr, shift, keyDp, keyGap, ::type, ::turnShift, { key(FireSound.KeySpace) { vm.query += " " } }, ::delete, ::clear)
             }
             if (below) {
                 Column(Modifier.fillMaxSize().padding(horizontal = pad), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1191,7 +1159,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
                 }
                 item {
                     SettingRow("Edit command", "For example: am start -n pkg/.Activity -e ROM {file.path}", "Edit") {
-                        vm.dialog = Dlg.Text("Launch command", LaunchEngine.specToCommand(base)) { text ->
+                        vm.dialog = Dlg.Text("Launch command", LaunchEngine.specToCommand(base), kind = app.hearth.home.TextKind.COMMAND) { text ->
                             val spec = LaunchEngine.parseCommand(text)
                             if (spec == null) vm.fail("No package found. Use -n package/activity or -p package.") else save(spec)
                         }
@@ -1329,6 +1297,10 @@ fun FirstRunScreen(vm: AppViewModel) {
                     // the focus is on what comes next, also when that changes while the step is open
                     val first = remember { cards.indexOfFirst { it.task?.next == true } }
                     LaunchedEffect(access, rootDone) { if (step == d.settings.firstRunStep && vm.dialog == null) { delay(80); runCatching { (if (done) nextFr else fr).requestFocus() } } }
+                    // a backup was restored and the step still has something to set (its folder is not here): on to that, away from the backup's card. After the
+                    // window that asked has given the focus back
+                    val restored = remember { vm.restores }
+                    LaunchedEffect(vm.restores) { if (vm.restores != restored && step == d.settings.firstRunStep) { delay(250); if (vm.dialog == null) runCatching { (if (done) nextFr else fr).requestFocus() } } }
                     SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
                     buttons { CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }
                 }
@@ -1342,7 +1314,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val moreFr = remember { FocusRequester() }
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
                     val list = rememberScrollState()
-                    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(26.dp)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
+                    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
                         keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
                         if (!more) SettingRow("More sources", "TheGamesDB, IGDB and ScreenScraper", "\u203A") { more = true }
                         else keys.drop(1).forEachIndexed { i, r -> SettingRow(r.title, r.sub, r.state, if (i == 0) Modifier.focusRequester(moreFr) else Modifier, lit = r.lit) { r.edit() } }
@@ -1379,11 +1351,12 @@ fun FirstRunScreen(vm: AppViewModel) {
                 }
                 "Look" -> {
                     Label("Make it yours", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Pick a theme and an accent. Everything else is in Settings, whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
                     SetupBody {
-                        Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
-                        Spacer(Modifier.height(14.dp))
-                        AccentRow(vm, 6)
+                        Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.byHand("theme"); vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
+                        val onAccent = remember { mutableStateOf<Int?>(null) }
+                        AccentTitle(d.settings.accent, onAccent.value)
+                        AccentRow(vm, 6, onAccent)
                     }
                     Spacer(Modifier.height(16.dp))
                     buttons { CButton("Next", { next() }, page = true) }
@@ -1452,7 +1425,7 @@ private val SETUP_BLEED = 14.dp
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.SetupBody(gap: Dp = 0.dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val state = rememberScrollState()
-    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(26.dp)) {
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) {
         Column(
             Modifier.weight(1f, fill = false)
                 // a card with the focus grows and glows over its edge, and the edge of a list would cut that off

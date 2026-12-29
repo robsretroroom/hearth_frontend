@@ -187,7 +187,7 @@ object Suite {
                 val id = Scanner.gameId(p)
                 ids[g.id] = id
                 d.meta[g.id]?.let { m -> if (id !in meta) meta[id] = m }
-                g.copy(id = id, path = p)
+                g.copy(id = id, path = p, built = g.built.map { b -> moved(b.path)?.let { b.copy(path = it) } ?: b })
             }
         }
         return d.copy(

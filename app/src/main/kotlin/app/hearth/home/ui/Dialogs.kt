@@ -50,7 +50,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,17 +67,13 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hearth.home.AppInfo
@@ -133,6 +128,9 @@ fun DialogHost(vm: AppViewModel) {
         }
         return
     }
+    // a text gets a page of its own over the screen that asked for it
+    if (dlg is Dlg.Text) { androidx.compose.runtime.key(dlg) { TextPage(vm, dlg, overlayMod) }; return }
+    if (dlg is Dlg.AddPcGame) { TextPage(vm, remember { addPcGame(vm) }, overlayMod); return }
     val screen = LocalScreenSize.current
     val dens = androidx.compose.ui.platform.LocalDensity.current
     val menu = dlg is Dlg.Pick && dlg.menu
@@ -214,25 +212,25 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.MatchSticks -> MatchSticksDialog(vm)
                 is Dlg.InstallEmulator -> InstallEmulatorDialog(vm, dlg.emulatorId)
                 is Dlg.SetupSystem -> SetupSystemDialog(vm, dlg.systemId)
-                is Dlg.Text -> TextDialog(vm, dlg.title, dlg.initial, dlg.secret, false) { dlg.onOk(it) }
                 is Dlg.Info -> InfoDialog(vm, dlg)
                 is Dlg.Licences -> LicencesDialog(vm)
-                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update, is Dlg.Changes -> {}
+                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update, is Dlg.Changes, is Dlg.Text, is Dlg.AddPcGame -> {}
                 is Dlg.EmuDetail -> EmuDetailDialog(vm, dlg.emulatorId)
                 is Dlg.LaunchMethod -> LaunchMethodDialog(vm, dlg)
                 is Dlg.LaunchHelp -> LaunchHelpDialog(vm, dlg)
                 is Dlg.Pick -> PickDialog(vm, dlg)
                 is Dlg.AddApps -> AddAppsDialog(vm)
-                is Dlg.AddPcGame -> TextDialog(vm, "Add a PC game (title,steam app id)", "", false, false) { v ->
-                    val title = v.substringBefore(',').trim()
-                    val id = v.substringAfter(',', "").trim()
-                    if (title.isBlank() || id.toIntOrNull() == null) vm.fail("Write it as Title,12345") else vm.addPcGame(title, id)
-                }
             }
         }
       }
       }
     }
+}
+
+private fun addPcGame(vm: AppViewModel) = Dlg.Text("Add a PC game", "", note = "Its title and its Steam app id: Title,12345") { v ->
+    val title = v.substringBefore(',').trim()
+    val id = v.substringAfter(',', "").trim()
+    if (title.isBlank() || id.toIntOrNull() == null) vm.fail("Write it as Title,12345") else vm.addPcGame(title, id)
 }
 
 @Composable
@@ -281,7 +279,7 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
         SettingRow(if (m?.favorite == true) "Remove from favorites" else "Add to favorites") { vm.toggleFavorite(g); vm.dialog = null }
         SettingRow("Rename", if (m?.titleOverride != null) "Shown as you named it. Also used to find artwork" else "Also used to find artwork") {
             val orig = d.games[g.systemId].orEmpty().find { it.id == g.id }?.title ?: g.title
-            vm.dialog = Dlg.Text("Name of the game (empty restores \"$orig\")", g.title) { v -> vm.renameGame(g, v) }
+            vm.dialog = Dlg.Text("Name of the game", g.title, note = "Empty restores \"$orig\"") { v -> vm.renameGame(g, v) }
         }
         val plays = m?.plays ?: 0
         if (plays > 0) SettingRow("Reset times played", if (plays == 1) "Played once" else "Played $plays times") {
@@ -485,30 +483,6 @@ private fun LongText(vm: AppViewModel, title: String, blocks: List<String>, size
         Modifier.focusRequester(fr).onPreviewKeyEvent(glide),
         page = true,
     ) }
-}
-
-@Composable
-private fun TextDialog(vm: AppViewModel, title: String, initial: String, secret: Boolean, singleLine: Boolean, onOk: (String) -> Unit) {
-    val p = LocalPal.current
-    val fr = rememberAutoFocus()
-    var text by remember { mutableStateOf(initial) }
-    androidx.compose.runtime.DisposableEffect(Unit) { app.hearth.home.Sounds.typing = true; onDispose { app.hearth.home.Sounds.typing = false } }
-    DTitle(title)
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(FireSpec.ROW_RADIUS)).background(p.text.copy(alpha = 0.08f)).border(2.dp, p.accent, RoundedCornerShape(FireSpec.ROW_RADIUS)).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        BasicTextField(
-            value = text, onValueChange = { text = it },
-            textStyle = TextStyle(color = p.text, fontSize = 16.sp),
-            cursorBrush = SolidColor(p.accent),
-            singleLine = singleLine,
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 160.dp).focusRequester(fr),
-        )
-    }
-    Spacer(Modifier.height(14.dp))
-    DButtons {
-        CButton("Cancel", { vm.dialog = null })
-        CButton("Save", { vm.dialog = null; onOk(text) }, primary = true)
-    }
 }
 
 @Composable
@@ -1118,7 +1092,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
         }
     }
     // the list fades out softly where it goes on, and what has the focus stays clear of that
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(26.dp)) {
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) {
     LazyVerticalGrid(
         GridCells.Adaptive(coverColumn(ratio, 100.dp, 140.dp, 190.dp)),
         // as high as there is room; the buttons below always stay in view

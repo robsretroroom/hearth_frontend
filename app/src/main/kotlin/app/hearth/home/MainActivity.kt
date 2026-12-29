@@ -115,6 +115,9 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_BUTTON_R1 -> Pad.R1
             KeyEvent.KEYCODE_BUTTON_START -> Pad.START
             KeyEvent.KEYCODE_BUTTON_SELECT -> Pad.SELECT
+            // only while a text is typed: they move the cursor
+            KeyEvent.KEYCODE_BUTTON_L2 -> if (dlg is Dlg.Text) Pad.L2 else null
+            KeyEvent.KEYCODE_BUTTON_R2 -> if (dlg is Dlg.Text) Pad.R2 else null
             else -> null
         }
         // the Quick Access Menu is sliding or held by a finger: Select (below) and B turn it around, everything else waits until it stands
@@ -125,12 +128,13 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (pad != null) {
-            // Select opens and closes the Quick Access Menu (when it is on). The search screen keeps Select for clearing the text.
-            if (pad == Pad.SELECT && BuildConfig.QAM && vm.data.value.settings.qam && vm.current !is Screen.Search && (vm.dialog == null || vm.qam)) {
+            // Select opens and closes the Quick Access Menu (when it is on). The search and the page for a text keep Select for clearing it.
+            if (pad == Pad.SELECT && BuildConfig.QAM && vm.data.value.settings.qam && vm.current !is Screen.Search && dlg !is Dlg.Text && (vm.dialog == null || vm.qam)) {
                 if (down && e.repeatCount == 0 && vm.dialog == null) vm.toggleQam()
                 return true
             }
-            if (down && e.repeatCount == 0) InputBus.events.tryEmit(pad)
+            // the cursor goes on while the button is held
+            if (down && (e.repeatCount == 0 || pad == Pad.L2 || pad == Pad.R2)) InputBus.events.tryEmit(pad)
             return true
         }
         if (code == confirmKey) {

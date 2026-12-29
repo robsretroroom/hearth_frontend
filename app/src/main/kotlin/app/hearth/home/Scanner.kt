@@ -41,12 +41,23 @@ object Scanner {
             if ((ext == "bin" || ext == "img") && (f.parent.orEmpty() + "/" + f.nameWithoutExtension) in cueStems) exclude.add(f.path)
         }
 
-        // Skewer and Peanuts Native write a small .nutshell file for each game they have built. Where the game's own .nup is there too, the
-        // .nup stays: it is the older one, so its favorite, times played and artwork stay with it
-        val entries = files.filter { it.extension.equals("nutshell", true) }
-        if (entries.isNotEmpty()) {
-            val dumps = files.filter { it.extension.equals("nup", true) }.mapNotNull { nupTitle(it) }.toSet()
-            for (f in entries) if (entryTitle(f)?.let { it in dumps } == true) exclude.add(f.path)
+        // Skewer and Peanuts Native write a small .nutshell file for each game they have built. With the game's original file, or a .nutshell of another
+        // app for the same game, it is one entry, and that one remembers the .nutshell files. Only the title ID counts, never the name: an update or
+        // an add-on has another one. The ID of an .nsp or .xci is in its name; what is inside can't be read
+        val built = HashMap<String, List<Nutshell>>()
+        val shells = files.filter { it.extension.equals("nutshell", true) }
+        if (shells.isNotEmpty()) {
+            val originals = files.mapNotNull { f ->
+                when (f.extension.lowercase()) { "nup" -> nupTitle(f); "nsp", "xci" -> titleInName(f); else -> null }?.let { it to f }
+            }.groupBy({ it.first }, { it.second })
+            for ((id, l) in shells.sortedBy { it.path }.groupBy { entryTitle(it) }) {
+                if (id == null) continue
+                val own = originals[id]
+                if (own == null && l.size == 1) continue
+                val mine = l.map { Nutshell(it.path, entryLines(it)?.first, it.lastModified()) }
+                for (f in own ?: l.take(1)) built[f.path] = mine
+                (if (own == null) l.drop(1) else l).forEach { exclude.add(it.path) }
+            }
         }
 
         return files.filter { it.path !in exclude }.map {
@@ -56,6 +67,7 @@ object Scanner {
                 title = if (cleanNames) clean(stem) else stem,
                 path = it.path, discs = discCount[it.path] ?: 1,
                 madeBy = if (it.extension.equals("nutshell", true)) entryLines(it)?.first else null,
+                built = built[it.path].orEmpty(),
             )
         }.sortedBy { it.title.lowercase() }
     }
