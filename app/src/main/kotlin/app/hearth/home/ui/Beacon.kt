@@ -77,11 +77,8 @@ import java.util.Date
 
 /** Simple line icons, drawn from SVG path data on a 24 by 24 grid so no icon library is needed. */
 object Icons {
-    val apps = listOf("M4 4h6.5v6.5H4z", "M13.5 4H20v6.5h-6.5z", "M4 13.5h6.5V20H4z", "M13.5 13.5H20V20h-6.5z")
     val settings = listOf("M4 7h9M17 7h3M4 17h3M11 17h9", "M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")
     val search = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4")
-    val cards = listOf("M9 5h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M3.5 8v8M20.5 8v8")
-    val list = listOf("M4 6h16M4 12h16M4 18h16")
     val calendar = listOf("M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5z", "M4 10h16M9 3v4M15 3v4")
     val tag = listOf("M4 12V5h7l9 9-7 7z", "M8.5 8.5h.01")
     val developer = listOf("M8 8l-4 4 4 4M16 8l4 4-4 4")
@@ -237,37 +234,25 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
 }
 
 /**
- * The menu behind the Start button: Settings, Switch apps (with root), Change view, the screen's own [extras]
- * (Add game, Platform settings) and Add platform.
+ * The menu behind the Start button, in the same order in every Firelight app: Settings, View with the current one, Platform settings, Add platform.
+ * What is only there in some cases (Switch apps with root, Add game, Add apps) comes below.
  */
-fun openMenu(vm: AppViewModel, viewIcon: List<String>?, onView: (() -> Unit)?, extras: List<BarAction> = emptyList()) {
-    val rootNow = vm.data.value.settings.rootGranted
+fun openMenu(vm: AppViewModel, view: ViewChoice, extras: List<BarAction> = emptyList()) {
+    val (platform, more) = extras.partition { it.label == PLATFORM_SETTINGS }
     val items = buildList {
-        add("Settings"); if (rootNow) add("Switch apps"); if (onView != null) add("Change view")
-        extras.forEach { add(it.label) }
-        add("Add platform")
-    }
-    val icons = items.map { n ->
-        when (n) {
-            "Settings" -> Icons.settings
-            "Switch apps" -> Icons.layers
-            "Change view" -> viewIcon ?: Icons.apps
-            "Add platform" -> Icons.addPlatform
-            else -> extras.firstOrNull { it.label == n }?.icon ?: Icons.more
-        }
+        add(BarAction("Settings", Icons.settings) { vm.open(Screen.Settings) })
+        add(BarAction("View", view.now.icon) { openViews(vm, view) })
+        addAll(platform)
+        add(BarAction("Add platform", Icons.addPlatform) { vm.dialog = Dlg.AddSystem })
+        if (vm.data.value.settings.rootGranted) add(BarAction("Switch apps", Icons.layers) { vm.openSwitcher() })
+        addAll(more)
     }
     // the places of an earlier screen do not count: what opened the menu reports its own again
     vm.tourTargets.clear()
-    vm.dialog = Dlg.Pick("Menu", items, -1, icons, menu = true) { i ->
-        when (val n = items[i]) {
-            "Settings" -> vm.open(Screen.Settings)
-            "Switch apps" -> vm.openSwitcher()
-            "Change view" -> onView?.invoke()
-            "Add platform" -> vm.dialog = Dlg.AddSystem
-            else -> extras.firstOrNull { it.label == n }?.onClick?.invoke()
-        }
-    }
+    vm.dialog = Dlg.Pick("Menu", items.map { it.label }, -1, items.map { it.icon }, menu = true, values = items.map { if (it.label == "View") view.now.title else null }) { items[it].onClick() }
 }
+
+internal const val PLATFORM_SETTINGS = "Platform settings"
 
 /** From the bottom of the screen to the top of the buttons in the narrow bottom bar: 16 below them, 56 high. */
 internal val MENU_BUTTON_TOP = 72.dp
@@ -275,25 +260,23 @@ internal val MENU_BUTTON_TOP = 72.dp
 class BarAction(val label: String, val icon: List<String>, val onClick: () -> Unit)
 
 /**
- * The bottom bar. On a wide screen: Apps, the view button, then the controller hints. The extras (Platform settings, Add game) live in the menu.
- * On a narrow screen the same buttons plus Search sit in one row.
- * [viewIcon] null means the screen has no view button. Search is in the top row on a wide screen.
+ * The bottom bar. On a wide screen: Apps, then the controller hints, where a finger can tap "Start Menu". The view and the extras (Platform settings,
+ * Add game) live in the menu. On a narrow screen used by touch Apps, Search and Menu fill the row. Search is in the top row on a wide screen.
  */
 @Composable
 fun MainBar(
     vm: AppViewModel, hints: List<Pair<String, String>>, inert: Set<String>,
-    viewIcon: List<String>?, onView: (() -> Unit)?, extras: List<BarAction> = emptyList(),
+    view: ViewChoice, extras: List<BarAction> = emptyList(),
     showApps: Boolean = true,
 ) {
     val compact = LocalCompact.current
     val apps = BarAction("Apps", Icons.appsStack) { vm.open(Screen.Apps) }
     // Settings, the app switcher, the view and Add platform live behind one menu: the Start button, or this button on a narrow screen.
-    val more = BarAction("Menu", Icons.more) { openMenu(vm, viewIcon, onView, extras) }
-    val view = if (viewIcon != null && onView != null) BarAction("View", viewIcon, onView) else null
+    val more = BarAction("Menu", Icons.more) { openMenu(vm, view, extras) }
     val search = BarAction("Search", Icons.search) { vm.open(Screen.Search) }
     if (compact && LocalController.current) {
         // a handheld with a small, almost square screen: icon buttons for Apps and Search, then the controller hints that fit
-        // (the menu and the view button sit behind Start)
+        // (the menu sits behind Start)
         Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showApps) HButton(apps.onClick, icon = apps.icon, size = 42.dp)
             HButton(search.onClick, Modifier.tourTarget(vm, "search"), icon = search.icon, size = 42.dp)
@@ -302,14 +285,13 @@ fun MainBar(
         }
     } else if (compact) {
         Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOfNotNull(if (showApps) apps else null, search, view).plus(more).forEach {
+            listOfNotNull(if (showApps) apps else null, search, more).forEach {
                 HButton(it.onClick, Modifier.weight(1f).tourTarget(vm, it.label.lowercase()), icon = it.icon, label = it.label, stacked = true, size = 56.dp)
             }
         }
     } else {
         Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").height(56.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showApps) HButton(apps.onClick, Modifier.tourTarget(vm, "apps"), icon = apps.icon, label = apps.label, size = 42.dp)
-            if (view != null) HButton(view.onClick, icon = view.icon, size = 42.dp)
             Spacer(Modifier.weight(1f))
             BarHints(vm, hints, inert)
         }

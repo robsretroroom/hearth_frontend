@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -210,10 +211,6 @@ val LocalController = staticCompositionLocalOf { false }
 val LocalShowsHints = staticCompositionLocalOf { true }
 /** The window size in layout units. */
 val LocalScreenSize = staticCompositionLocalOf { androidx.compose.ui.unit.DpSize(640.dp, 467.dp) }
-/** A list height in a dialog: the wanted one, but never more than fits above and below the title and buttons. */
-@Composable
-fun dlgMax(wanted: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = minOf(wanted, LocalScreenSize.current.height - 170.dp)
-
 /** Lets any screen show an on-screen back button for touch use. Null when there is nothing to go back to. */
 val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -386,7 +383,7 @@ fun HButton(
     val iconOnly = label == null && !stacked
     val sizeMod = if (iconOnly) Modifier.size(size) else Modifier.heightIn(min = size)
     FocusBox(
-        if (enabled) onClick else ({}), modifier.then(sizeMod).then(if (enabled) Modifier else Modifier.alpha(0.4f)), RoundedCornerShape(50), background = fill, onFocus = onFocus, onLongClick = onLongClick,
+        if (enabled) onClick else ({}), modifier.testTag(buttonTag(size)).then(sizeMod).then(if (enabled) Modifier else Modifier.alpha(0.4f)), RoundedCornerShape(50), background = fill, onFocus = onFocus, onLongClick = onLongClick,
     ) {
         val fg = when (kind) {
             BtnKind.Page, BtnKind.Primary, BtnKind.Danger -> fireInk(LocalItemFocused.current, p.fire.onFocus, p.onAccent, LocalAnim.current)
@@ -410,6 +407,9 @@ fun HButton(
         }
     }
 }
+
+/** Says to the tests that this is a button, and how high it has to be: no window may squash one. */
+internal fun buttonTag(height: Dp) = "button:" + height.value.toInt()
 
 /** Buttons that lead back or do nothing: they sound like B, also when A presses them. */
 private val backWords = setOf("Cancel", "Close", "Back", "Not now", "Later")
@@ -519,12 +519,10 @@ fun Segmented(
             if (anim) scroll.animateScrollTo(to) else scroll.scrollTo(to)
         }
     }
-    val soft = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(34.dp)) {
     Row(
         modifier.clip(RoundedCornerShape(50)).fireGlass(p.fire, RoundedCornerShape(50))
-            .fireSideFade({ (scroll.value / soft).coerceIn(0f, 1f) }, { ((scroll.maxValue - scroll.value) / soft).coerceIn(0f, 1f) })
-            .horizontalScroll(scroll).padding(3.dp),
+            .sideFade(scroll).horizontalScroll(scroll).padding(3.dp),
     ) {
         options.forEachIndexed { i, o ->
             val m = if (i == index && focus != null) entry(i).focusRequester(focus) else entry(i)
@@ -555,6 +553,18 @@ internal fun rememberAir(air: Dp): androidx.compose.foundation.gestures.BringInt
         }
     }
 }
+
+/** The kit's soft ends for a row that scrolls sideways; they come in over the first 12 of what lies there. */
+@Composable
+internal fun Modifier.sideFade(scroll: androidx.compose.foundation.ScrollState, reach: Dp = 34.dp): Modifier {
+    val soft = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+    return this.fireSideFade({ (scroll.value / soft).coerceIn(0f, 1f) }, { ((scroll.maxValue - scroll.value) / soft).coerceIn(0f, 1f) }, reach)
+}
+
+/** Around a list that fades (fireListFade): the row with the focus keeps clear of the fade. */
+@Composable
+internal fun Airy(content: @Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR), content = content)
 
 /** A small state: a lit ember when [ok], a coal when not, a quiet pill when it is neither. */
 @Composable
@@ -704,8 +714,9 @@ fun Frame(
             }
         }
         if (compact && hasTrailing) {
+            val actions = rememberScrollState()
             // the actions go on their own row that scrolls sideways, so nothing is cut off
-            Row(Modifier.fillMaxWidth().padding(sides).horizontalScroll(rememberScrollState()).padding(start = side, end = side, top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(sides).sideFade(actions).horizontalScroll(actions).padding(start = side, end = side, top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 trailing()
             }
         }

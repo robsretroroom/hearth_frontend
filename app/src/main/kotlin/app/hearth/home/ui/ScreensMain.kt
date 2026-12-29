@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import app.hearth.home.ui.firelight.fireBarFade
+import app.hearth.home.ui.firelight.FireSetupSpec
 import app.hearth.home.ui.firelight.fireListFade
 import androidx.compose.ui.layout.layout
 import app.hearth.home.ui.firelight.fireSetupCount
@@ -200,7 +201,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
     PadEffect(vm) {
         when (it) {
             Pad.Y -> vm.open(Screen.Search)
-            Pad.START -> openMenu(vm, if (grid) Icons.apps else Icons.list, { vm.set { s -> s.copy(platformGrid = !s.platformGrid) } })
+            Pad.START -> openMenu(vm, platformViews(vm))
             else -> {}
         }
     }
@@ -255,7 +256,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
         bar = {
             MainBar(
                 vm, hints, emptySet(),
-                if (grid) Icons.apps else Icons.list, { vm.set { s -> s.copy(platformGrid = !s.platformGrid) } },
+                platformViews(vm),
             )
         },
         bleed = sideways && tiles.isNotEmpty() && d.systems.isNotEmpty(),
@@ -503,7 +504,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
     val extras = buildList {
         if (isPc) add(BarAction("Add game", Icons.plus) { vm.dialog = Dlg.AddPcGame })
         if (sys?.id == "android") add(BarAction("Add apps", Icons.plus) { vm.dialog = Dlg.AddApps })
-        if (!special && !s.hidden) add(BarAction("Platform settings", Icons.platform) { vm.open(Screen.SystemEdit(s.systemId)) })
+        if (!special && !s.hidden) add(BarAction(PLATFORM_SETTINGS, Icons.platform) { vm.open(Screen.SystemEdit(s.systemId)) })
     }
     PadEffect(vm) { pad ->
         val g = games.getOrNull(fi)
@@ -514,7 +515,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
             Pad.Y -> {
                 if (g != null) vm.toggleFavorite(g)
             }
-            Pad.START -> openMenu(vm, if (cards) Icons.cards else if (grid) Icons.apps else Icons.list, { vm.cycleGameView() }, extras)
+            Pad.START -> openMenu(vm, gameViews(vm), extras)
             Pad.SELECT, Pad.L2, Pad.R2 -> {}
             Pad.L1, Pad.R1 -> {
                 if (!s.hidden) vm.stepPlatform(s.systemId, pad == Pad.R1)
@@ -547,7 +548,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         status = !upright(),
         hasTrailing = false,
         bar = {
-            MainBar(vm, hints, emptySet(), if (cards) Icons.cards else if (grid) Icons.apps else Icons.list, { vm.cycleGameView() }, extras)
+            MainBar(vm, hints, emptySet(), gameViews(vm), extras)
         },
     ) {
         if (games.isEmpty()) {
@@ -591,8 +592,8 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         } else {
             Row(Modifier.fillMaxSize().padding(start = sidePad(), end = sidePad(), top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 val panel = RoundedCornerShape(FireSpec.TILE_RADIUS)
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxHeight().fireGlass(p.fire, panel).clip(panel), state = listState,
+                Airy { LazyColumn(
+                    Modifier.weight(1f).fillMaxHeight().fireGlass(p.fire, panel).clip(panel).fireListFade(listState), state = listState,
                     contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(games, key = { _, g -> g.id }) { i, g ->
@@ -626,7 +627,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                             }
                         }
                     }
-                }
+                } }
                 if (!compact) {
                     // the cover of the selected game sits to the right of the list, with when and how often it was played under it
                     val shown = games.getOrNull(fi)
@@ -758,7 +759,8 @@ private fun GameCards(
         // so the deck keeps its size from game to game. A short screen keeps the smaller deck and scrolls
         val tall = upright() && maxHeight >= 620.dp
         val phoneH = minOf(if (tall) maxHeight - 390.dp else 250.dp, (maxWidth - side * 2 - 66.dp) / ratioValue(ratio)).coerceAtLeast(110.dp)
-        Column((if (tall) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(rememberScrollState())).padding(horizontal = side, vertical = 8.dp)) {
+        val page = rememberScrollState()
+        Column((if (tall) Modifier.fillMaxSize() else Modifier.fillMaxSize().fireListFade(page).verticalScroll(page)).padding(horizontal = side, vertical = 8.dp)) {
             if (tall) Spacer(Modifier.weight(1f))
             Deck(phoneH, 22.dp, Modifier.align(Alignment.CenterHorizontally))
             Spacer(if (tall) Modifier.weight(1f) else Modifier.height(14.dp))
@@ -857,7 +859,7 @@ fun AppsScreen(vm: AppViewModel) {
         when (it) {
             Pad.Y -> vm.open(Screen.Search)
             Pad.X -> focusedApp?.let { vm.dialog = Dlg.AppMenu(it) }
-            Pad.START -> openMenu(vm, if (grid) Icons.apps else Icons.list, { vm.set { x -> x.copy(appsGrid = !x.appsGrid) } })
+            Pad.START -> openMenu(vm, appViews(vm))
             else -> {}
         }
     }
@@ -870,7 +872,7 @@ fun AppsScreen(vm: AppViewModel) {
         bar = {
             MainBar(
                 vm, listOf("A" to "Open", "X" to "Options", "B" to "Back", "Start" to "Menu"), emptySet(),
-                if (grid) Icons.apps else Icons.list, { vm.set { x -> x.copy(appsGrid = !x.appsGrid) } }, showApps = false,
+                appViews(vm), showApps = false,
             )
         },
     ) {
@@ -887,7 +889,7 @@ fun AppsScreen(vm: AppViewModel) {
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize().firePanel(), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(vm.apps, key = { _, a -> a.pkg }) { i, a ->
                     FocusBox({ vm.openApp(a.pkg) }, (if (i == 0) Modifier.focusRequester(fr) else Modifier).fillMaxWidth(), onFocus = { focusedApp = a }, onLongClick = { vm.dialog = Dlg.AppMenu(a) }) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -898,7 +900,7 @@ fun AppsScreen(vm: AppViewModel) {
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -955,7 +957,7 @@ fun SearchScreen(vm: AppViewModel) {
             val groups = results.groupBy { it.systemId }.toList().sortedBy { order.indexOf(it.first).let { i -> if (i < 0) 999 else i } }
             Column(mod.fireGlass(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).clip(RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(horizontal = 10.dp)) {
                 BasicText(counted(results.size, "game").uppercase(), Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp), style = fireCaps(p.sub), maxLines = 1)
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Airy { val found = rememberLazyListState(); LazyColumn(Modifier.weight(1f).fillMaxWidth().fireListFade(found), found, contentPadding = PaddingValues(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     groups.forEach { (sid, list) ->
                         val name = d.systems.find { it.id == sid }?.name ?: sid
                         itemsIndexed(list, key = { _, g -> g.id }) { _, g ->
@@ -971,7 +973,7 @@ fun SearchScreen(vm: AppViewModel) {
                             }
                         }
                     }
-                }
+                } }
             }
         }
     }
@@ -1049,7 +1051,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
             if (id != "android") CButton("Sync · " + games.size, { vm.syncSystem(id) }, page = true)
         },
     ) {
-        LazyColumn(Modifier.fillMaxSize().firePanel(), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item { SectionTitle("Setup") }
             if (id == "android") item {
                 SettingRow("Add apps", "Choose installed apps to show as games here", games.size.toString(), Modifier.focusRequester(fr)) { vm.dialog = Dlg.AddApps }
@@ -1111,7 +1113,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
                     vm.dialog = Dlg.Confirm("Remove " + sys.name + "?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") { app.hearth.home.Sounds.play(FireSound.Back); vm.removeSystem(id) }
                 }
             }
-        }
+        } }
     }
 }
 
@@ -1140,7 +1142,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
     fun save(spec: LaunchSpec) = vm.updateSystem(id) { it.copy(customLaunch = spec) }
 
     Frame("Launch command · " + sys.name, listOf("A" to "Edit", "B" to "Back")) {
-        LazyColumn(Modifier.fillMaxSize().firePanel(), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item {
                 Segmented(listOf("Form", "Command line"), mode, { mode = it }, Modifier.padding(vertical = 6.dp), focus = fr)
             }
@@ -1202,7 +1204,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
                     vm.say("Back to the built in command")
                 }
             }
-        }
+        } }
     }
 }
 
@@ -1225,42 +1227,38 @@ fun FirstRunScreen(vm: AppViewModel) {
     val pal = LocalPal.current
     // opened from Settings, the first step leads back there
     val goesBack = step > 0 || vm.stack.size > 1
-    // the buttons under a step: Back first, then the step's own. The focus stays where each step puts it
-    val buttons = @Composable { own: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit ->
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // a step: its words with what it holds, and its buttons, Back first. The focus stays where each step puts it.
+    // [gap] stands over the buttons where they are under the step
+    val page = @Composable { gap: Dp, own: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit ->
+        SetupPage(compactScreen, fireSetupCount(step, steps.size), if (goesBack) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"), gap, {
             if (goesBack) CButton("Back", { vm.setupBack() })
             own()
-        }
+        }, words)
     }
     Column(Modifier.fillMaxSize().padding(LocalCameraSides.current)) {
       CameraStrip()
-      Row(Modifier.weight(1f).fillMaxWidth()) {
-        // the arch on the left: its flame grows with every step that is done
-        if (!compactScreen) SetupSide(steps, step)
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = if (compactScreen) 24.dp else 40.dp, end = if (compactScreen) 24.dp else 40.dp, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.Center) {
-            BasicText(fireSetupCount(step, steps.size), style = fireCaps(pal.accent), maxLines = 1)
-            Spacer(Modifier.height(8.dp))
+      Box(Modifier.weight(1f).fillMaxWidth()) {
+            // the arch on the left: its flame grows with every step that is done
+            if (!compactScreen) Box(Modifier.padding(bottom = FireSpec.BAR)) { SetupSide(steps, step) }
             when (steps[step]) {
                 "Welcome" -> {
+                    // without a controller there is no button to learn
+                    val learn = LocalController.current
+                    val known = d.settings.confirmLetter.isNotBlank()
+                    val nextFr = remember { FocusRequester() }
+                    if (learn) androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { if (vm.focusOnceChosen === nextFr) vm.focusOnceChosen = null } }
+                    page(if (learn) 16.dp else 0.dp, { CButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known || !learn) Modifier.focusRequester(fr) else Modifier), page = true) }) {
                     if (compactScreen) Mark(64.dp)
                     Label("Hearth", size = 40, weight = FontWeight.SemiBold)
                     SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), 16, 4)
-                    // without a controller there is no button to learn
-                    if (LocalController.current) {
-                        val known = d.settings.confirmLetter.isNotBlank()
-                        val nextFr = remember { FocusRequester() }
-                        androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { if (vm.focusOnceChosen === nextFr) vm.focusOnceChosen = null } }
-                        // the focus starts on it until it is learned, then on Next
-                        SetupCards(
-                            listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
-                            if (known) null else fr, 0,
-                        )
-                        buttons { CButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known) Modifier.focusRequester(fr) else Modifier), page = true) }
-                    } else buttons { CButton("Next", { next() }, Modifier.focusRequester(fr), page = true) }
+                    // the focus starts on it until it is learned, then on Next
+                    if (learn) SetupCards(
+                        listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
+                        if (known) null else fr, 0,
+                    )
+                    }
                 }
                 "Games" -> {
-                    Label("Where are your games?", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), 16, 4)
                     val root = d.settings.romRoot
                     val rootDone = root.isNotBlank() && root != vm.missingRoms
                     // a Hearth folder from an earlier install or an earlier try is offered, so it is not created twice
@@ -1301,33 +1299,34 @@ fun FirstRunScreen(vm: AppViewModel) {
                     // window that asked has given the focus back
                     val restored = remember { vm.restores }
                     LaunchedEffect(vm.restores) { if (vm.restores != restored && step == d.settings.firstRunStep) { delay(250); if (vm.dialog == null) runCatching { (if (done) nextFr else fr).requestFocus() } } }
+                    page(16.dp, { CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }) {
+                    Label("Where are your games?", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), 16, 4)
                     SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
-                    buttons { CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }
+                    }
                 }
                 "Artwork" -> {
-                    Label("Artwork and details", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), 16, 4)
                     val keys = app.hearth.home.ui.keyRows(vm, d.settings, setup = true)
                     val done = keys.any { it.lit }
                     // the other sources stand behind one row until it is pressed
                     var more by remember { mutableStateOf(false) }
                     val moreFr = remember { FocusRequester() }
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
+                    page(14.dp, { CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }) {
+                    Label("Artwork and details", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), 16, 4)
                     val list = rememberScrollState()
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
                         keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
                         if (!more) SettingRow("More sources", "TheGamesDB, IGDB and ScreenScraper", "\u203A") { more = true }
                         else keys.drop(1).forEachIndexed { i, r -> SettingRow(r.title, r.sub, r.state, if (i == 0) Modifier.focusRequester(moreFr) else Modifier, lit = r.lit) { r.edit() } }
                     } }
-                    Spacer(Modifier.height(14.dp))
-                    buttons { CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }
+                    }
                 }
                 "Extras" -> {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     var canWrite by remember { mutableStateOf(android.provider.Settings.System.canWrite(ctx)) }
                     LaunchedEffect(step) { while (true) { canWrite = android.provider.Settings.System.canWrite(ctx); delay(800) } }
-                    Label("A few extras", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
                     val menu = app.hearth.home.BuildConfig.QAM || LocalFakeQam.current
                     val cards = buildList {
                         add(SetupCard("Bring something over", "From ES-DE, Pegasus or a folder of images", FireSetupTask(vm.importedInSetup)) {
@@ -1346,10 +1345,14 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val quick = SetupCard("Quick Access Menu", if (d.settings.qam) "On. Select opens it. Press here to turn it off" else "Off. Press here to turn it on. Select then opens it", FireSetupTask(d.settings.qam)) {
                         app.hearth.home.Sounds.switched(); vm.set { x -> x.copy(qam = !x.qam) }
                     }
+                    page(16.dp, { CButton(fireSetupNext(true, done), { next() }, page = done) }) {
+                    Label("A few extras", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
                     SetupCards(if (menu) cards + quick else cards, fr, 0)
-                    buttons { CButton(fireSetupNext(true, done), { next() }, page = done) }
+                    }
                 }
                 "Look" -> {
+                    page(16.dp, { CButton("Next", { next() }, page = true) }) {
                     Label("Make it yours", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
                     SetupBody {
@@ -1358,13 +1361,14 @@ fun FirstRunScreen(vm: AppViewModel) {
                         AccentTitle(d.settings.accent, onAccent.value)
                         AccentRow(vm, 6, onAccent)
                     }
-                    Spacer(Modifier.height(16.dp))
-                    buttons { CButton("Next", { next() }, page = true) }
+                    }
                 }
                 else -> {
                     // the closing summary: what is done, and what is left for Settings. A row jumps back to its step.
                     val keyed = app.hearth.home.ui.keyRows(vm, d.settings).any { it.state == "Set" }
                     val gamesDone = d.settings.romRoot.isNotBlank() && d.settings.romRoot != vm.missingRoms && d.systems.isNotEmpty()
+                    page(10.dp, { CButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), page = true)
+                        CButton("Use Hearth as home app", { vm.openHomeSettings() }) }) {
                     Label("The fire is lit.", size = 28, weight = FontWeight.SemiBold)
                     SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
                     SetupBody {
@@ -1374,16 +1378,50 @@ fun FirstRunScreen(vm: AppViewModel) {
                         val brought = vm.importedInSetup || vm.restoredInSetup
                         SettingRow("Extras", if (vm.importedInSetup) "Brought over from another frontend" else if (brought) "Your backup is restored" else "Nothing brought over. Settings, Backup", if (brought) "Done" else "Later") { setStep(steps.indexOf("Extras")) }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    buttons {
-                        CButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), page = true)
-                        CButton("Use Hearth as home app", { vm.openHomeSettings() })
                     }
                 }
             }
-        }
       }
-      HintBar(if (goesBack) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"))
+    }
+}
+
+/**
+ * The words of a setup step and its buttons. Held sideways the buttons stand in the line of the hints, starting under the words, at the same place in
+ * every step, as in the kit's FireSetupFrame: buttons that need more room begin further left, and when both don't fit the hints give way.
+ * On a narrow screen they stand under the step, [gap] below it.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SetupPage(
+    compact: Boolean, count: String, hints: List<Pair<String, String>>, gap: Dp, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) = Column(Modifier.fillMaxSize()) {
+    val side = if (compact) 24.dp else FireSetupSpec.WORDS
+    val start = if (compact) 0.dp else FireSpec.EDGE + FireSetupSpec.PANEL_WIDTH
+    Column(Modifier.weight(1f).fillMaxWidth().padding(start = start + side, end = side, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.Center) {
+        BasicText(count, style = fireCaps(LocalPal.current.accent), maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        words()
+        if (compact) {
+            Spacer(Modifier.height(gap))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+        }
+    }
+    if (compact) HintBar(hints)
+    else androidx.compose.ui.layout.Layout(
+        listOf<@Composable () -> Unit>({ Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() } }, { HintItems(hints) }),
+        Modifier.fillMaxWidth().height(FireSpec.BAR),
+    ) { (left, right), c ->
+        val edge = 28.dp.roundToPx()
+        val b = left.map { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = (c.maxWidth - 2 * edge).coerceAtLeast(0), maxHeight = c.maxHeight)) }
+        val width = b.maxOfOrNull { it.width } ?: 0
+        val x = minOf((start + side).roundToPx(), c.maxWidth - edge - width)
+        // measured with all the room there is: this is what the hints need
+        val h = right.map { it.measure(androidx.compose.ui.unit.Constraints(maxHeight = c.maxHeight)) }
+        val need = h.maxOfOrNull { it.width } ?: 0
+        layout(c.maxWidth, c.maxHeight) {
+            b.forEach { it.place(x, (c.maxHeight - it.height) / 2) }
+            if (x + width + 20.dp.roundToPx() + need + edge <= c.maxWidth) h.forEach { it.place(c.maxWidth - edge - it.width, (c.maxHeight - it.height) / 2) }
+        }
     }
 }
 
@@ -1411,7 +1449,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.SetupCards(cards: Lis
             }
         }
     }
-    Spacer(Modifier.height(16.dp))
 }
 
 /** How far a setup step's list reaches over its own room on every side, for the glow of a card. */
@@ -1446,7 +1483,7 @@ private fun SetupSide(labels: List<String>, step: Int) {
     val f = LocalPal.current.fire
     // the kit's panel at Hearth's own size: the logo, whose flame grows with each step, and the steps as embers
     Column(
-        Modifier.padding(start = FireSpec.EDGE, top = FireSpec.EDGE, bottom = FireSpec.EDGE).width(236.dp).fillMaxHeight().fireGlass(f, RoundedCornerShape(24.dp)),
+        Modifier.padding(start = FireSpec.EDGE, top = FireSpec.EDGE, bottom = FireSpec.EDGE).width(FireSetupSpec.PANEL_WIDTH).fillMaxHeight().fireGlass(f, RoundedCornerShape(24.dp)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         FireSetupLogo(FireApp.Hearth, f, step, labels.size, animate = LocalAnim.current)

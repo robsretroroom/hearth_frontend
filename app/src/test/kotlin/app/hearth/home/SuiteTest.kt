@@ -439,6 +439,31 @@ class SuiteTest {
         vm.stopFetch()
     }
 
+    /** The view has moved to another place, but it is stored as before: what was chosen in 0.2.2 is still on, after an update and out of an older backup. */
+    @Test fun theChosenViewStays() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val d = library(roms)
+        val views = app.hearth.home.ui.GameView.values().toList()
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val olds = listOf(Triple(1, true, false), Triple(1, false, true), Triple(0, true, false), Triple(0, false, true), Triple(0, true, true), Triple(0, false, false))
+        val want = listOf("Showcase", "Showcase", "Grid", "Cards", "Cards", "List")
+        val vm = hearth(d)
+        olds.forEachIndexed { i, (style, grid, cards) ->
+            val before = d.settings.copy(gameStyle = style, gameGrid = grid, gameCards = cards, gamePageFirst = i % 2 == 0, platformGrid = i % 2 == 0, appsGrid = i % 2 == 1)
+            val text = json.encodeToString(AppData.serializer(), d.copy(settings = before))
+            // the names 0.2.2 writes
+            assertTrue(text, "\"gameStyle\":$style" in text && "\"gameGrid\":$grid" in text && "\"gameCards\":$cards" in text && "\"gamePageFirst\":" in text)
+            vm.restore(file(tmp.root, "view$i.json", text)); wait("the restore") { vm.data.value.settings.let { it.gameStyle == style && it.gameGrid == grid && it.gameCards == cards && it.platformGrid == before.platformGrid } }
+            val s = vm.data.value.settings
+            assertEquals(listOf(style, grid, cards, before.gamePageFirst, before.platformGrid, before.appsGrid), listOf(s.gameStyle, s.gameGrid, s.gameCards, s.gamePageFirst, s.platformGrid, s.appsGrid))
+            assertEquals(want[i], app.hearth.home.ui.gameView(s).title)
+        }
+        // and what is chosen now is stored in the same way
+        for (v in views) assertEquals(v, app.hearth.home.ui.gameView(app.hearth.home.ui.withGameView(Settings(), v)))
+        assertTrue("Showcase leaves the other view alone", app.hearth.home.ui.withGameView(Settings(gameGrid = true), app.hearth.home.ui.GameView.Showcase).gameGrid)
+        vm.stopFetch()
+    }
+
     /** Hearth 0.2.2 is updated: its data has none of the new settings and one that is gone. Nothing may be lost, and the setup may not start again. */
     @Test fun updatingFrom022KeepsEverything() {
         val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")

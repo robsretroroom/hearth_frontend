@@ -7,6 +7,7 @@ import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.FireEmberDot
 import java.io.File
 import app.hearth.home.ui.firelight.FirePictureTile
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
@@ -20,7 +21,7 @@ import app.hearth.home.ui.firelight.FireMenuPanel
 import app.hearth.home.ui.firelight.FireMenuScrim
 import app.hearth.home.ui.firelight.FireFocusKind
 import app.hearth.home.ui.firelight.FireBarTrack
-import app.hearth.home.ui.firelight.fireEdgeFade
+import app.hearth.home.ui.firelight.fireListFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -238,6 +240,23 @@ internal fun DTitle(text: String) {
     Label(text, Modifier.padding(bottom = 10.dp), 24, weight = FontWeight.SemiBold, maxLines = 2)
 }
 
+/**
+ * What stands between a dialog's title and its buttons. The buttons always keep their full height: this gets what they leave, scrolls when that
+ * is not enough, and fades out softly where it goes on. [room] is kept clear around it, for what grows and glows.
+ */
+@Composable
+private fun ColumnScope.DBody(gap: androidx.compose.ui.unit.Dp = 0.dp, room: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Airy { Column(Modifier.weight(1f, fill = false).fireListFade(scroll).verticalScroll(scroll).padding(room), verticalArrangement = Arrangement.spacedBy(gap), content = content) }
+}
+
+/** The same for a list that only draws what is on screen. */
+@Composable
+private fun ColumnScope.DLazy(
+    state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), gap: androidx.compose.ui.unit.Dp = 0.dp,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) = Airy { LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fireListFade(state), state, verticalArrangement = Arrangement.spacedBy(gap), content = content) }
+
 /** The name of the game or app over its small menu. */
 @Composable
 private fun MenuTitle(text: String) = Label(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), 22, weight = FontWeight.SemiBold, maxLines = 2)
@@ -248,7 +267,7 @@ private fun DButtons(content: @Composable androidx.compose.foundation.layout.Row
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = content)
 
 @Composable
-private fun AppMenuDialog(vm: AppViewModel, a: AppInfo) {
+private fun ColumnScope.AppMenuDialog(vm: AppViewModel, a: AppInfo) {
     val fr = rememberAutoFocus()
     MenuTitle(a.label)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -262,13 +281,13 @@ private fun AppMenuDialog(vm: AppViewModel, a: AppInfo) {
 }
 
 @Composable
-private fun GameMenu(vm: AppViewModel, g: GameEntry) {
+private fun ColumnScope.GameMenu(vm: AppViewModel, g: GameEntry) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     val m = d.meta[g.id]
     val emu = vm.emulatorFor(g)
     MenuTitle(g.title)
-    Column(Modifier.heightIn(max = dlgMax(420.dp)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    DBody(gap = 2.dp) {
         SettingRow("Play", modifier = Modifier.focusRequester(fr)) { vm.dialog = null; vm.play(g) }
         val isApp = g.systemId == "android"
         // the "More" link on the game page can only be tapped, so the controller gets the same text here
@@ -298,7 +317,7 @@ private fun GameMenu(vm: AppViewModel, g: GameEntry) {
 }
 
 @Composable
-private fun LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod) {
+private fun ColumnScope.LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     val g = m.game
@@ -311,7 +330,7 @@ private fun LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod) {
         size = 15, maxLines = 3,
     )
     Spacer(Modifier.height(8.dp))
-    LazyColumn(Modifier.heightIn(max = dlgMax(320.dp))) {
+    DLazy {
         if (g != null) item { SettingRow("Use the platform's method", null, if (cur == null) "Selected" else null, Modifier.focusRequester(fr)) { vm.setGameVariant(g, null); vm.dialog = null } }
         items(list, key = { it.id }) { v ->
             SettingRow(v.label, v.hint, if (curId == v.id && (g == null || cur != null)) "Selected" else null, if (g == null && v.id == list.first().id) Modifier.focusRequester(fr) else Modifier) {
@@ -326,12 +345,12 @@ private fun LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod) {
 
 /** The drop-down list: the current entry has the focus, A picks, B closes. */
 @Composable
-private fun PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
+private fun ColumnScope.PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
     val fr = rememberAutoFocus()
     if (!pick.menu) DTitle(pick.title)
-    LazyColumn(Modifier.heightIn(max = dlgMax(360.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    DLazy(gap = 2.dp) {
         itemsIndexed(pick.options) { i, name ->
-            SettingRow(name, pick.subs?.getOrNull(i), if (i == pick.selected) "✓" else null, if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
+            SettingRow(name, pick.subs?.getOrNull(i), if (i == pick.selected) "✓" else if (pick.coals) "☐" else pick.values?.getOrNull(i), if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
                 pick.next?.let { vm.focusAfterDialog(it) }
                 vm.dialog = null
                 pick.onPick(i)
@@ -342,10 +361,10 @@ private fun PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LaunchHelpDialog(vm: AppViewModel, h: Dlg.LaunchHelp) {
+private fun ColumnScope.LaunchHelpDialog(vm: AppViewModel, h: Dlg.LaunchHelp) {
     val fr = rememberAutoFocus()
     DTitle("The game did not start")
-    Column(Modifier.heightIn(max = dlgMax(260.dp)).verticalScroll(rememberScrollState())) {
+    DBody {
         SubLabel(h.message, size = 16, maxLines = 10)
         Spacer(Modifier.height(6.dp))
         SubLabel("Method tried: " + h.method, size = 15, maxLines = 2)
@@ -359,10 +378,10 @@ private fun LaunchHelpDialog(vm: AppViewModel, h: Dlg.LaunchHelp) {
 }
 
 @Composable
-private fun ConfirmDialog(vm: AppViewModel, c: Dlg.Confirm) {
+private fun ColumnScope.ConfirmDialog(vm: AppViewModel, c: Dlg.Confirm) {
     val fr = rememberAutoFocus()
     DTitle(c.title)
-    Column(Modifier.heightIn(max = dlgMax(260.dp)).verticalScroll(rememberScrollState())) { SubLabel(c.message, size = 16, maxLines = 30) }
+    DBody { SubLabel(c.message, size = 16, maxLines = 30) }
     Spacer(Modifier.height(16.dp))
     DButtons {
         // starts on the main action; on Cancel when something is lost or has to be read first
@@ -383,8 +402,8 @@ private fun UpdateDialog(vm: AppViewModel, inside: Modifier) {
     var update by remember { mutableStateOf(false) }
     FireUpdateDialog(
         vm.updateRow(), notes, LocalPal.current.fire, inside, laterFocused = later, updateFocused = update,
-        laterModifier = Modifier.kitItem({ later = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
-        updateModifier = Modifier.focusRequester(fr).kitItem({ update = it }) { vm.dialog = null; vm.installUpdate() },
+        laterModifier = Modifier.testTag(buttonTag(44.dp)).kitItem({ later = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
+        updateModifier = Modifier.testTag(buttonTag(44.dp)).focusRequester(fr).kitItem({ update = it }) { vm.dialog = null; vm.installUpdate() },
         animate = LocalAnim.current,
     )
 }
@@ -401,19 +420,19 @@ private fun ChangesDialog(vm: AppViewModel, inside: Modifier) {
     var close by remember { mutableStateOf(false) }
     FireChangesDialog(
         "Hearth", vm.installed, notes, LocalPal.current.fire, inside, closeFocused = close,
-        closeModifier = Modifier.focusRequester(fr).onPreviewKeyEvent(glide).kitItem({ close = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
+        closeModifier = Modifier.testTag(buttonTag(44.dp)).focusRequester(fr).onPreviewKeyEvent(glide).kitItem({ close = it }) { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null },
         animate = LocalAnim.current, scroll = scroll,
     )
 }
 
 @Composable
-private fun InfoDialog(vm: AppViewModel, i: Dlg.Info) {
-    androidx.compose.runtime.key(i) { LongText(vm, i.title, listOf(i.body), 16, dlgMax(300.dp)) }
+private fun ColumnScope.InfoDialog(vm: AppViewModel, i: Dlg.Info) {
+    androidx.compose.runtime.key(i) { LongText(vm, i.title, listOf(i.body), 16) }
 }
 
 /** NOTICE.md and LICENSE, copied into the app when it is built. */
 @Composable
-private fun LicencesDialog(vm: AppViewModel) {
+private fun ColumnScope.LicencesDialog(vm: AppViewModel) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val blocks = remember {
         runCatching {
@@ -422,7 +441,7 @@ private fun LicencesDialog(vm: AppViewModel) {
             }.dropLast(1)
         }.getOrElse { listOf("The licence texts could not be read. They are in the files NOTICE.md and LICENSE of the source code.") }
     }
-    LongText(vm, "Licences", blocks, if (LocalCompact.current) 12 else 13, dlgMax(680.dp))
+    LongText(vm, "Licences", blocks, if (LocalCompact.current) 12 else 13)
 }
 
 /** Opened by touch, the Close button cannot take the focus until Android leaves touch mode; without it the D-pad would not scroll. */
@@ -468,13 +487,13 @@ private fun rememberGlide(list: androidx.compose.foundation.gestures.ScrollableS
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun LongText(vm: AppViewModel, title: String, blocks: List<String>, size: Int, maxHeight: androidx.compose.ui.unit.Dp) {
+private fun ColumnScope.LongText(vm: AppViewModel, title: String, blocks: List<String>, size: Int) {
     val fr = remember { FocusRequester() }
     CloseTakesFocus(fr)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val glide = rememberGlide(list)
     DTitle(title)
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight), state = list) {
+    DLazy(list) {
         itemsIndexed(blocks) { i, b -> SubLabel(b, Modifier.padding(bottom = if (i < blocks.lastIndex) 14.dp else 0.dp), size, Int.MAX_VALUE) }
     }
     Spacer(Modifier.height(16.dp))
@@ -486,7 +505,7 @@ private fun LongText(vm: AppViewModel, title: String, blocks: List<String>, size
 }
 
 @Composable
-private fun EmulatorDialog(vm: AppViewModel, e: Dlg.Emulator) {
+private fun ColumnScope.EmulatorDialog(vm: AppViewModel, e: Dlg.Emulator) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     val rec = vm.emulatorsFor(e.systemId)
@@ -502,7 +521,7 @@ private fun EmulatorDialog(vm: AppViewModel, e: Dlg.Emulator) {
         vm.dialog = null
     }
     DTitle(if (e.gameId != null) "Emulator for this game" else "Emulator for this platform")
-    LazyColumn(Modifier.heightIn(max = dlgMax(340.dp))) {
+    DLazy {
         if (e.gameId != null) item { SettingRow(if (vm.gameById(e.gameId)?.let { vm.makerOf(it) } != null) "Use the app that made it" else "Use the platform's emulator", null, if (current == null) "Selected" else null, Modifier.focusRequester(fr)) { pick(null) } }
         items(rec, key = { it.id }) { emu -> EmuRow(vm, emu, current) { pick(emu.id) } }
         if (rest.isNotEmpty()) item { SectionTitle("Other emulators") }
@@ -550,7 +569,7 @@ internal fun emuSourceText(id: String): String? {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmuDetailDialog(vm: AppViewModel, id: String) {
+private fun ColumnScope.EmuDetailDialog(vm: AppViewModel, id: String) {
     val d by vm.data.collectAsState()
     val e = vm.allEmulators().find { it.id == id }
     if (e == null) { vm.dialog = null; return }
@@ -562,7 +581,8 @@ private fun EmuDetailDialog(vm: AppViewModel, id: String) {
         Pill(if (installed) "Installed" else "Not installed", installed)
         if (!e.verified && e.spec != null) Pill("Launch command unverified")
     }
-    Column(Modifier.heightIn(max = dlgMax(220.dp)).verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
+    Spacer(Modifier.height(10.dp))
+    DBody {
         val about = if (e.custom) "A custom emulator you added yourself." else app.hearth.home.Catalog.descriptions[e.id] ?: "An emulator."
         SubLabel(about, size = 15, maxLines = 8)
         val plays = e.systems.mapNotNull { vm.systemCfg(it)?.name }.take(8)
@@ -583,7 +603,7 @@ private fun EmuDetailDialog(vm: AppViewModel, id: String) {
 
 /** Shows what will be downloaded, from where, before anything is installed. */
 @Composable
-private fun InstallEmulatorDialog(vm: AppViewModel, id: String) {
+private fun ColumnScope.InstallEmulatorDialog(vm: AppViewModel, id: String) {
     val emu = vm.allEmulators().find { it.id == id }
     val repo = app.hearth.home.Installer.sources[id]?.repo
     val prefix = app.hearth.home.Installer.sources[id]?.assetPrefix
@@ -612,7 +632,7 @@ private fun InstallEmulatorDialog(vm: AppViewModel, id: String) {
         else -> {
             val rel = r.getOrNull()!!
             SubLabel("Latest release: " + rel.tag + if (rel.assets.size > 1) ". This release has several files, choose one." else "", size = 14, maxLines = 2)
-            LazyColumn(Modifier.heightIn(max = dlgMax(150.dp))) {
+            DLazy {
                 itemsIndexed(rel.assets) { i, a ->
                     val mb = if (a.size > 0) String.format("%.0f MB", a.size / (1024.0 * 1024.0)) else null
                     SettingRow(a.name, null, mb, if (i == 0) Modifier.focusRequester(fr) else Modifier) { vm.installFromRelease(emu, rel, a) }
@@ -626,18 +646,20 @@ private fun InstallEmulatorDialog(vm: AppViewModel, id: String) {
 
 /** First-run: makes Hearth/Roms with one empty folder per platform, on the SD card or on internal storage. Sets up no platforms or emulators. */
 @Composable
-private fun CreateFolderDialog(vm: AppViewModel) {
+private fun ColumnScope.CreateFolderDialog(vm: AppViewModel) {
     val fr = rememberAutoFocus()
     val choices = remember { vm.storageChoices() }
     var sel by remember { mutableStateOf(0) }
     DTitle("Create a Hearth folder")
-    SubLabel("Hearth makes one empty folder for each platform. Existing folders stay as they are. Nothing is copied or deleted, and no platforms or emulators are set up yet.", size = 14, maxLines = 3)
-    Spacer(Modifier.height(6.dp))
-    choices.forEachIndexed { i, (label, path) ->
-        SettingRow(label, path, if (sel == i) "✓" else null, if (i == 0) Modifier.focusRequester(fr) else Modifier) { sel = i }
+    DBody {
+        SubLabel("Hearth makes one empty folder for each platform. Existing folders stay as they are. Nothing is copied or deleted, and no platforms or emulators are set up yet.", size = 14, maxLines = 3)
+        Spacer(Modifier.height(6.dp))
+        choices.forEachIndexed { i, (label, path) ->
+            SettingRow(label, path, if (sel == i) "✓" else null, if (i == 0) Modifier.focusRequester(fr) else Modifier) { sel = i }
+        }
+        Spacer(Modifier.height(4.dp))
+        SubLabel("Folders: " + Catalog.systems.joinToString(", ") { it.folders.first() }, size = 12, maxLines = 3)
     }
-    Spacer(Modifier.height(4.dp))
-    SubLabel("Folders: " + Catalog.systems.joinToString(", ") { it.folders.first() }, size = 12, maxLines = 3)
     Spacer(Modifier.height(10.dp))
     DButtons {
         CButton("Cancel", { vm.dialog = null })
@@ -652,7 +674,7 @@ private fun CreateFolderDialog(vm: AppViewModel) {
 
 /** Hearth found more than one Hearth folder. It asks which one to keep and what happens to the games in the other one; it never chooses by itself. */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.TwoFoldersDialog(vm: AppViewModel) {
+private fun ColumnScope.TwoFoldersDialog(vm: AppViewModel) {
     val p = LocalPal.current
     val fr = rememberAutoFocus()
     val places = remember { app.hearth.home.Suite.find() }
@@ -669,7 +691,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.TwoFoldersDialog(vm: 
         return names + "\n" + app.hearth.home.counted(i.count, "game") + " · " + vm.sizeText(i.bytes)
     }
     DTitle(if (places.size == 2) "Two Hearth folders found" else places.size.toString() + " Hearth folders found")
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    DBody {
         SubLabel("Which one do you want to keep using? All your Hearth apps will use it.", size = 14, maxLines = 2)
         Spacer(Modifier.height(12.dp))
         @Composable
@@ -703,16 +725,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.TwoFoldersDialog(vm: 
 
 /** Step 1 of replacing artwork and details: what to replace, and whether the player's own pictures are included. */
 @Composable
-private fun ReplaceOptionsDialog(vm: AppViewModel) {
+private fun ColumnScope.ReplaceOptionsDialog(vm: AppViewModel) {
     val fr = rememberAutoFocus()
     var what by remember { mutableStateOf(2) }
     var mine by remember { mutableStateOf(false) }
     DTitle("Replace artwork and details")
-    SubLabel("Gets them again and swaps them for the ones Hearth has now.", size = 14, maxLines = 3)
-    Spacer(Modifier.height(8.dp))
-    Segmented(listOf("Artwork", "Details", "Both"), what, { what = it }, focus = fr)
-    Spacer(Modifier.height(6.dp))
-    SettingRow("Also replace artwork I chose myself", "Off: pictures you picked or uploaded stay as they are", if (mine) "☑" else "☐") { mine = !mine }
+    DBody {
+        SubLabel("Gets them again and swaps them for the ones Hearth has now.", size = 14, maxLines = 3)
+        Spacer(Modifier.height(8.dp))
+        Segmented(listOf("Artwork", "Details", "Both"), what, { what = it }, focus = fr)
+        Spacer(Modifier.height(6.dp))
+        SettingRow("Also replace artwork I chose myself", "Off: pictures you picked or uploaded stay as they are", if (mine) "☑" else "☐") { mine = !mine }
+    }
     Spacer(Modifier.height(10.dp))
     DButtons {
         CButton("Cancel", { vm.dialog = null })
@@ -722,7 +746,7 @@ private fun ReplaceOptionsDialog(vm: AppViewModel) {
 
 /** Step 2: the platforms that are set up, each with a checkbox. Nothing is ticked at first. */
 @Composable
-private fun ReplacePlatformsDialog(vm: AppViewModel, dlg: Dlg.ReplacePlatforms) {
+private fun ColumnScope.ReplacePlatformsDialog(vm: AppViewModel, dlg: Dlg.ReplacePlatforms) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     val systems = d.systems
@@ -731,7 +755,7 @@ private fun ReplacePlatformsDialog(vm: AppViewModel, dlg: Dlg.ReplacePlatforms) 
     SettingRow("Select all", null, if (systems.isNotEmpty() && picked.size == systems.size) "☑" else "☐", Modifier.focusRequester(fr)) {
         picked = if (picked.size == systems.size) emptySet() else systems.map { it.id }.toSet()
     }
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = dlgMax(260.dp))) {
+    DLazy {
         items(systems.size) { i ->
             val s = systems[i]
             val n = d.games[s.id]?.size ?: 0
@@ -751,7 +775,7 @@ private fun ReplacePlatformsDialog(vm: AppViewModel, dlg: Dlg.ReplacePlatforms) 
 
 /** A value picked with a slider. Left and right change it, A on Save keeps it, B cancels. A finger can drag. */
 @Composable
-private fun SliderDialog(vm: AppViewModel, d: Dlg.Slider) {
+private fun ColumnScope.SliderDialog(vm: AppViewModel, d: Dlg.Slider) {
     val p = LocalPal.current
     val fr = rememberAutoFocus()
     var v by remember { mutableStateOf(d.value) }
@@ -799,7 +823,7 @@ private fun SliderDialog(vm: AppViewModel, d: Dlg.Slider) {
 
 /** Red, green and blue of the right stick's light, until it looks like the left one. Both are white while the window is open. */
 @Composable
-private fun MatchSticksDialog(vm: AppViewModel) {
+private fun ColumnScope.MatchSticksDialog(vm: AppViewModel) {
     val fr = rememberAutoFocus()
     var t by remember { mutableStateOf(vm.data.value.settings.stickTune) }
     fun put(n: StickTune) { if (n != t) { t = n; vm.tryStick(n) } }
@@ -859,7 +883,7 @@ private fun MiddleSlider(name: String, value: Int, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun AddSystemDialog(vm: AppViewModel) {
+private fun ColumnScope.AddSystemDialog(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     val free = Catalog.systems.filter { s -> d.systems.none { it.id == s.id } }.sortedBy { it.name.lowercase() }
@@ -867,7 +891,7 @@ private fun AddSystemDialog(vm: AppViewModel) {
     if (free.isEmpty()) SubLabel("Every platform is already added.")
     // grouped by maker (A to Z, "Other" last), platforms A to Z inside each group
     val groups = free.groupBy { Catalog.maker(it) }.toSortedMap(compareBy<String>({ it == "Other" }, { it }))
-    LazyColumn(Modifier.heightIn(max = dlgMax(340.dp))) {
+    DLazy {
         var first = true
         groups.forEach { (maker, list) ->
             item(key = "h-$maker") { SectionTitle(maker) }
@@ -885,13 +909,15 @@ private fun AddSystemDialog(vm: AppViewModel) {
 }
 
 @Composable
-private fun AndroidSetupDialog(vm: AppViewModel, id: String) {
+private fun ColumnScope.AndroidSetupDialog(vm: AppViewModel, id: String) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     DTitle("Set up Android")
-    SubLabel("Apps you add here show up like games. A press on one opens the app. There is no folder and no emulator to choose.", size = 15, maxLines = 4)
-    Spacer(Modifier.height(8.dp))
-    SettingRow("Add apps", "Choose installed apps", d.games["android"].orEmpty().size.toString(), Modifier.focusRequester(fr)) { vm.dialog = Dlg.AddApps }
+    DBody {
+        SubLabel("Apps you add here show up like games. A press on one opens the app. There is no folder and no emulator to choose.", size = 15, maxLines = 4)
+        Spacer(Modifier.height(8.dp))
+        SettingRow("Add apps", "Choose installed apps", d.games["android"].orEmpty().size.toString(), Modifier.focusRequester(fr)) { vm.dialog = Dlg.AddApps }
+    }
     Spacer(Modifier.height(10.dp))
     DButtons {
         CButton("Cancel", { vm.cancelSetup(id) })
@@ -900,7 +926,7 @@ private fun AndroidSetupDialog(vm: AppViewModel, id: String) {
 }
 
 @Composable
-private fun AddAppsDialog(vm: AppViewModel) {
+private fun ColumnScope.AddAppsDialog(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshApps() }
@@ -909,7 +935,7 @@ private fun AddAppsDialog(vm: AppViewModel) {
     val chosen = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     DTitle("Add apps")
     if (free.isEmpty()) SubLabel("Every installed app is already added.")
-    LazyColumn(Modifier.heightIn(max = dlgMax(300.dp))) {
+    DLazy {
         itemsIndexed(free, key = { _, a -> a.pkg }) { i, a ->
             val on = a.pkg in chosen
             SettingRow(a.label, null, if (on) "✓" else null, if (i == 0) Modifier.focusRequester(fr) else Modifier) { if (on) chosen.remove(a.pkg) else chosen.add(a.pkg) }
@@ -927,7 +953,7 @@ private fun AddAppsDialog(vm: AppViewModel) {
  * OK keeps the platform and starts fetching artwork, Cancel (or B) forgets it again.
  */
 @Composable
-private fun SetupSystemDialog(vm: AppViewModel, id: String) {
+private fun ColumnScope.SetupSystemDialog(vm: AppViewModel, id: String) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     val sys = d.systems.find { it.id == id }
@@ -937,10 +963,7 @@ private fun SetupSystemDialog(vm: AppViewModel, id: String) {
     val isPc = id == "pc"
     val folderOk = sys.folder.isNotBlank() && java.io.File(sys.folder).let { it.isDirectory && it.canRead() }
     DTitle("Set up " + sys.name)
-    // the body scrolls inside what the screen allows, so OK and Cancel stay reachable in landscape
-    val screenH = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalView.current.height.toDp() }
-    val bodyMax = (screenH.value * 0.72f - 175f).coerceIn(90f, 360f).dp
-    LazyColumn(Modifier.heightIn(max = bodyMax)) {
+    DLazy {
         item { SectionTitle("Cover format") }
         item {
             val shapes = app.hearth.home.COVER_SHAPES
@@ -977,7 +1000,7 @@ private fun SetupSystemDialog(vm: AppViewModel, id: String) {
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
+private fun ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
     val d by vm.data.collectAsState()
     val p = LocalPal.current
     val scrapers = Scrapers.all
@@ -1091,12 +1114,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
             }
         }
     }
-    // the list fades out softly where it goes on, and what has the focus stays clear of that
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) {
+    Airy {
     LazyVerticalGrid(
         GridCells.Adaptive(coverColumn(ratio, 100.dp, 140.dp, 190.dp)),
         // as high as there is room; the buttons below always stay in view
-        Modifier.weight(1f, fill = false).heightIn(max = if (LocalCompact.current) 560.dp else 260.dp).fireEdgeFade({ gridState.above() }, { gridState.below() }), state = gridState,
+        Modifier.weight(1f, fill = false).fireListFade(gridState), state = gridState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(FireSpec.EDGE),
         horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP),
     ) {
@@ -1127,17 +1149,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverDialog(vm: AppVi
     }
 }
 
-/** How many pixels of the grid lie beyond its top and its bottom edge; past the first row it is enough to know that there are many. */
-private fun androidx.compose.foundation.lazy.grid.LazyGridState.above(): Int = if (firstVisibleItemIndex > 0) 10_000 else firstVisibleItemScrollOffset
-private fun androidx.compose.foundation.lazy.grid.LazyGridState.below(): Int = layoutInfo.let { i ->
-    val last = i.visibleItemsInfo.lastOrNull() ?: return 0
-    if (last.index < i.totalItemsCount - 1) 10_000
-    else (i.visibleItemsInfo.maxOf { it.offset.y + it.size.height } + i.afterContentPadding - i.viewportEndOffset).coerceAtLeast(0)
-}
-
 /** What the game has now: cover, wide capsule, background and logo side by side, two by two held upright. A opens the tab of that kind. */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, first: FocusRequester, open: (Int) -> Unit) {
+private fun ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, first: FocusRequester, open: (Int) -> Unit) {
     val p = LocalPal.current
     @Composable
     fun One(i: Int, modifier: Modifier, ratio: String) = Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1160,7 +1174,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.InUse(names: List<Str
         Label(names[i], size = 14, weight = FontWeight.Medium)
     }
     val wide = ratioValue("16:9")
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+    DBody(gap = FireSpec.GAP, room = FireSpec.EDGE) {
         if (upright()) {
             Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) { One(0, Modifier.weight(1f), cover); One(3, Modifier.weight(1f), "16:9") }
             Row(horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalAlignment = Alignment.Bottom) { One(1, Modifier.weight(1f), "16:9"); One(2, Modifier.weight(1f), "16:9") }

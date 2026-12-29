@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0-rc22
+**Firelight:** one place for the view of your games. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- "View" is in the Start menu, right after "Settings".
+- Setup: its buttons are always at the same place.
+- Windows: the buttons always keep their full height.
+- "View" opens a window with Grid, List, Showcase and Cards. The button in the bottom bar is gone. What you have chosen stays, also from an older backup.
+- The platforms and the apps have their own "View" in the Start menu, with Grid and List.
+- Settings, Library starts with "View" and, for Showcase, "Open game page first". Both were in Home and layout before.
+- Start menu: "Switch apps", "Add game" and "Add apps" are at the end.
+- Setup held sideways: the buttons are in the line of the hints. Where both don't fit, the hints give way.
+- Lists in windows use all the room there is.
+- Lists that go on fade out softly everywhere, and the row with the focus stands clear of that.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/320a182
+
 ## 0.3.0-rc21
 **Firelight:** type any text with the controller. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

@@ -99,7 +99,7 @@ sealed class Dlg {
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
     data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A coal on every entry that is not the current one. */ val coals: Boolean = false, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, val onPick: (Int) -> Unit) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
     object Tour : Dlg()
     /** The tour of the Quick Access Menu. */
@@ -2151,15 +2151,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val LEARN_CONFIRM_TITLE = "Confirm button"
-    }
-
-    /** List, then grid, then cards. */
-    fun cycleGameView() = set { x ->
-        when {
-            x.gameCards -> x.copy(gameCards = false, gameGrid = false)
-            x.gameGrid -> x.copy(gameCards = true)
-            else -> x.copy(gameGrid = true)
-        }
     }
 
     fun showScanReport(systemId: String) {

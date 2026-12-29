@@ -1,6 +1,7 @@
 package app.hearth.home.ui
 
 import androidx.compose.foundation.combinedClickable
+import app.hearth.home.ui.firelight.fireListFade
 import app.hearth.home.ui.firelight.FireLogoSpec
 import app.hearth.home.ui.firelight.FireGameWords
 import androidx.compose.ui.unit.sp
@@ -294,7 +295,8 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = 50.dp)
                 }
             } else if (compact) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val page = rememberScrollState()
+                Column(Modifier.fillMaxSize().fireListFade(page).verticalScroll(page).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (hero == null && cover != null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.height(170.dp))
                     Title()
                     Actions()
@@ -385,13 +387,13 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
     val extras = buildList {
         if (isPc) add(BarAction("Add game", Icons.plus) { vm.dialog = Dlg.AddPcGame })
         if (s.systemId == "android") add(BarAction("Add apps", Icons.plus) { vm.dialog = Dlg.AddApps })
-        if (!special) add(BarAction("Platform settings", Icons.platform) { vm.open(Screen.SystemEdit(s.systemId)) })
+        if (!special) add(BarAction(PLATFORM_SETTINGS, Icons.platform) { vm.open(Screen.SystemEdit(s.systemId)) })
     }
     PadEffect(vm) { pad ->
         when (pad) {
             Pad.X -> if (g != null) vm.dialog = Dlg.GameMenu(g)
             Pad.Y -> if (g != null) vm.toggleFavorite(g)
-            Pad.START -> openMenu(vm, null, null, extras)
+            Pad.START -> openMenu(vm, gameViews(vm), extras)
             Pad.L1, Pad.R1 -> {
                 vm.stepPlatform(s.systemId, pad == Pad.R1)
             }
@@ -422,7 +424,7 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
             status = !upright(),
             hasTrailing = false,
             onSearch = { vm.open(Screen.Search) },
-            bar = { MainBar(vm, hints, emptySet(), null, null, extras) },
+            bar = { MainBar(vm, hints, emptySet(), gameViews(vm), extras) },
             // the row of covers goes on to the edges, also beside the camera
             bleed = !upright() && g != null && !noArt,
         ) {
@@ -431,7 +433,7 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
                     if (!special) CButton("Scan again", { vm.rescan() }, Modifier.focusRequester(fr), page = true)
                 }
             } else if (noArt) {
-                EmptyState("Showcase looks best with artwork", "It shows a large background picture of each game. Those come from SteamGridDB, which needs a free key. You can switch to Classic in Settings, Home and layout.") {
+                EmptyState("Showcase looks best with artwork", "It shows a large background picture of each game. Those come from SteamGridDB, which needs a free key. For another look, open the menu and choose View.") {
                     CButton("Add SteamGridDB key", { vm.openSettingsPage(SettingsPages.ARTWORK) }, Modifier.focusRequester(fr), page = true)
                 }
             } else if (g != null) {
@@ -595,7 +597,8 @@ private fun ShowcasePortrait(
         val tall = this.maxHeight >= 560.dp
         val coverH = if (tall) minOf(this.maxHeight - FireLogoSpec.WORDS - 126.dp, boxW * FireLogoSpec.SHOWCASE_COVER / ratioValue(ratio)) else (this.maxHeight * 0.40f).coerceIn(190.dp, 340.dp)
         val coverW = coverH * ratioValue(ratio)
-        Column((if (tall) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(rememberScrollState())).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val page = rememberScrollState()
+        Column((if (tall) Modifier.fillMaxSize() else Modifier.fillMaxSize().fireListFade(page).verticalScroll(page)).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (tall) Spacer(Modifier.weight(1f))
             FocusBox(
                 { vm.play(g) },

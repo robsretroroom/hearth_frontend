@@ -142,7 +142,7 @@ fun FireHearthHome(
 ) {
     Column(modifier.fillMaxSize()) {
         FireHeader(side = side, right = { search(); FireStatus(time, battery, pal) }) { FireBrand(FireApp.Hearth, "Hearth", pal) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = side, vertical = FireSpec.EDGE)) {
+        Column(Modifier.weight(1f).fireBarFade().verticalScroll(rememberScrollState()).padding(horizontal = side, vertical = FireSpec.EDGE)) {
             val items = buildList {
                 if (cont != null) add(2)
                 repeat(tiles.size) { add(1) }
@@ -185,7 +185,7 @@ data class HearthGameRow(val title: String, val favorite: Boolean = false, val f
 /**
  * The games list: the logo and the platform tabs in the header; the list in a glass panel (the focused game taller,
  * its title in the serif with its facts under it); the cover of the focused game at the right with how often and when
- * it was played; the bar with Apps, the view button and the hints.
+ * it was played; the bar with Apps and the hints.
  */
 @Composable
 fun FireHearthGames(
@@ -205,7 +205,6 @@ fun FireHearthGames(
     cover: @Composable BoxScope.() -> Unit,
     barLeft: @Composable RowScope.() -> Unit = {
         FireButton("Apps", pal, false, icon = FireIcons.appsStack, height = 42.dp)
-        FireIconButton(FireIcons.list, "View", pal, false)
     },
     hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Systems"), FireHint("Start", "Menu")),
 ) {
@@ -215,8 +214,9 @@ fun FireHearthGames(
             FireTabs(tabs, activeTab, pal, focused = false, animate = animate, tabModifier = tabModifier)
         }
         Row(Modifier.weight(1f).padding(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            val list = rememberScrollState()
             Column(
-                Modifier.weight(1f).fillMaxHeight().fireGlass(pal, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(10.dp).verticalScroll(rememberScrollState()),
+                Modifier.weight(1f).fillMaxHeight().fireGlass(pal, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(10.dp).fireListFade(list).verticalScroll(list),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 games.forEachIndexed { i, g ->
@@ -326,7 +326,6 @@ fun FireHearthShowcase(
     coverArt: (@Composable BoxScope.(Int) -> Unit)? = null,
     barLeft: @Composable RowScope.() -> Unit = {
         FireButton("Apps", pal, false, icon = FireIcons.appsStack, height = 42.dp)
-        FireIconButton(FireIcons.list, "View", pal, false)
     },
     hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Systems")),
 ) {
@@ -363,7 +362,7 @@ fun FireHearthShowcase(
 
 /**
  * The apps: "Apps" with search, clock and battery; the apps as tiles, seven to a row (an icon over the name); the bar
- * with the view button and the hints. [icon] draws an app's icon (Hearth's AppIcon) by index.
+ * with the hints. [icon] draws an app's icon (Hearth's AppIcon) by index.
  */
 @Composable
 fun FireHearthApps(
@@ -378,12 +377,12 @@ fun FireHearthApps(
     animate: Boolean = true,
     itemModifier: (Int) -> Modifier = { Modifier },
     icon: @Composable BoxScope.(Int) -> Unit,
-    barLeft: @Composable RowScope.() -> Unit = { FireIconButton(FireIcons.list, "View", pal, false) },
+    barLeft: @Composable RowScope.() -> Unit = {},
     hints: List<FireHint> = listOf(FireHint("A", "Open"), FireHint("X", "Options"), FireHint("Y", "Search"), FireHint("B", "Back"), FireHint("Start", "Menu")),
 ) {
     Column(modifier.fillMaxSize()) {
         FireHeader(side = side, right = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus(time, battery, pal) }) { FireBrand(FireApp.Hearth, "Apps", pal) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = side, vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
+        Column(Modifier.weight(1f).fireBarFade().verticalScroll(rememberScrollState()).padding(horizontal = side, vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
             labels.chunked(columns).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                     row.forEachIndexed { c, label ->

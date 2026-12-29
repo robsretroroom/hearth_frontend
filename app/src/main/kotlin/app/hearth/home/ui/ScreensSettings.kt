@@ -5,7 +5,7 @@ import app.hearth.home.ui.firelight.FireSound
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusProperties
 import app.hearth.home.ui.firelight.fireBarFade
-import app.hearth.home.ui.firelight.fireEdgeFade
+import app.hearth.home.ui.firelight.fireListFade
 import app.hearth.home.ui.firelight.FireUpdateWords
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import kotlinx.coroutines.delay
@@ -102,10 +102,10 @@ object SettingsPages {
 }
 
 private val settingsCards = listOf(
-    FireCardSpec(FireIcons.folder, "Library", "Platforms, folders, sorting"),
+    FireCardSpec(FireIcons.folder, "Library", "View, folders, sorting"),
     FireCardSpec(FireIcons.image, "Artwork", "Artwork, details, keys"),
     FireCardSpec(FireIcons.chip, "Emulators", "What starts your games"),
-    FireCardSpec(FireIcons.home, "Home and layout", "Start screen, Showcase, lists"),
+    FireCardSpec(FireIcons.home, "Home and layout", "Start screen, lists"),
     FireCardSpec(FireIcons.restart, "Backup", "Save, restore, import"),
     FireCardSpec(FireIcons.theme, "Look and sound", "Theme, accent, icons, sounds"),
     FireCardSpec(FireIcons.pad, "Controls", "Buttons, quick menu"),
@@ -299,36 +299,14 @@ internal fun AccentRow(vm: AppViewModel, columns: Int, focus: androidx.compose.r
     }
 }
 
-/** How many pixels of the list lie beyond its top edge; past the first row it is enough to know that there are many. */
-private fun androidx.compose.foundation.lazy.LazyListState.above(): Int = if (firstVisibleItemIndex > 0) 10_000 else firstVisibleItemScrollOffset
-private fun androidx.compose.foundation.lazy.LazyListState.below(): Int = layoutInfo.let { i ->
-    val last = i.visibleItemsInfo.lastOrNull() ?: return 0
-    if (last.index < i.totalItemsCount - 1) 10_000 else (last.offset + last.size + i.afterContentPadding - i.viewportEndOffset).coerceAtLeast(0)
-}
-
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Page(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    // a focused row is scrolled in with some air above and below it
-    val fade = with(androidx.compose.ui.platform.LocalDensity.current) { FireSpec.LIST_AIR.toPx() }
-    val spec = remember(fade) {
-        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val end = offset + size
-                return when {
-                    size + 2 * fade > containerSize -> offset
-                    offset < fade -> offset - fade
-                    end > containerSize - fade -> end - (containerSize - fade)
-                    else -> 0f
-                }
-            }
-        }
-    }
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
+    Airy {
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
         // where the list goes on it fades out softly, as in the kit's own lists
-        Modifier.fillMaxSize().fireEdgeFade(above = { list.above() }, below = { list.below() }), list,
+        Modifier.fillMaxSize().fireListFade(list), list,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content,
     )
     }
@@ -352,16 +330,7 @@ private fun ViewsPage(vm: AppViewModel) {
         item { ToggleRow("Show Favorites", "The Favorites entry on the platform chooser. Your favorites are kept when it is hidden", s.showFavorites) { v -> vm.set { x -> x.copy(showFavorites = v) } } }
         item { ToggleRow("Show Recent", "The Recent entry on the platform chooser", s.showRecent) { v -> vm.set { x -> x.copy(showRecent = v) } } }
         item { SectionTitle("Views") }
-        item {
-            DropRow(vm, "Game screen style", "Classic: lists, grids and cards. Showcase: a large background picture and a row of covers, best with a SteamGridDB key", listOf("Classic", "Showcase"), s.gameStyle.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(gameStyle = i) } }
-        }
-        if (s.gameStyle == 1) item { ToggleRow("Open game page first", LocalLetters.current.of("A").let { a -> "Held sideways, $a on a game opens its page. Off: it starts the game, as it always does held upright. Hold $a for the game menu" }, s.gamePageFirst) { v -> vm.set { x -> x.copy(gamePageFirst = v) } } }
         item { ChoiceRow("Platforms", null, view, if (s.platformGrid) 1 else 0) { i -> vm.set { x -> x.copy(platformGrid = i == 1) } } }
-        item {
-            DropRow(vm, "Games", "The button in the bottom bar switches between them", listOf("List", "Grid", "Cards"), if (s.gameCards) 2 else if (s.gameGrid) 1 else 0) { i ->
-                vm.set { x -> x.copy(gameGrid = i == 1, gameCards = i == 2) }
-            }
-        }
         item {
             val shapes = app.hearth.home.COVER_SHAPES
             DropRow(vm, "Favorites and Recent cover shape", "One shape for the grid and card views of these lists. The list view keeps each platform's own shape", shapes, shapes.indexOf(s.favCoverShape).coerceAtLeast(0)) { i -> vm.set { x -> x.copy(favCoverShape = shapes[i]) } }
@@ -440,6 +409,13 @@ private fun LibraryPage(vm: AppViewModel) {
     val s0 = d.settings
     val folders = remember(s0.suiteFolder, vm.suiteMissing) { app.hearth.home.Suite.find() }
     Page {
+        item { SectionTitle("View") }
+        item { SettingRow("View", "How your games are shown", gameView(s0).title) { openViews(vm, gameViews(vm)) } }
+        // only Showcase opens a game's page with A, so only there it is asked
+        if (gameView(s0) == GameView.Showcase) item {
+            val a = LocalLetters.current.of("A")
+            ToggleRow("Open game page first", "$a opens the page, not the game", s0.gamePageFirst, more = "Held sideways, $a on a game opens its page. Off: it starts the game, as it always does held upright. Hold $a for the game menu") { v -> vm.set { x -> x.copy(gamePageFirst = v) } }
+        }
         item { SectionTitle("Folders") }
         item {
             SettingRow("Main ROM folder", d.settings.romRoot.ifBlank { "Not set" }, "Choose", more = elsewhere(d.settings.romRoot).ifBlank { "Not set" }) {

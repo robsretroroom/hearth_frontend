@@ -685,14 +685,17 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w720dp-h960dp-port-mdpi") fun realGamePageUpright43() = phonePage43()
     private fun phonePage43() = real("real_game_page_upright_43", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.withLogo()) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi") fun realGamePageUpright() = real("real_game_page_upright", artLibrary { it.copy(controllerMode = 2, gameStyle = 1) }.withLogo()) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneMenu() = real("real_phone_menu", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Platform settings", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneMenu() = real("real_phone_menu", artLibrary { it.copy(controllerMode = 2) }, open = snes, then = { vm, settle ->
+        app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(700)
+        org.junit.Assert.assertEquals(listOf("Settings", "View", "Platform settings", "Add platform"), (vm.dialog as Dlg.Pick).options)
+    })
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneCards() = real("real_phone_cards", artLibrary { it.copy(controllerMode = 2, gameCards = true) }, open = snes)
     // a camera in the display, held sideways: at the left, and turned the other way at the right
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realCardsCamera() = real("real_cards_camera", artLibrary { it.copy(gameCards = true) }, camera = 50 to 0, open = snes)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realShowcaseCamera() = real("real_showcase_camera", artLibrary { it.copy(gameStyle = 1) }, camera = 50 to 0, open = snes)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realQamCamera() = real("real_qam_camera", artLibrary(), camera = 0 to 50) { vm -> snes(vm); vm.qamTab = "quick"; vm.qam = true }
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realSetCamera() = real("real_set_camera", library(), camera = 50 to 0) { vm -> vm.openSettingsPage(SettingsPages.LIBRARY) }
-    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realMenuCamera() = real("real_menu_camera", library(), camera = 0 to 50) { vm -> vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Change view", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} }
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realMenuCamera() = real("real_menu_camera", library(), camera = 0 to 50) { vm -> app.hearth.home.InputBus.events.tryEmit(Pad.START) }
 
     // ---- Showcase and the game page
     private val show: (Settings) -> Settings = { it.copy(gameStyle = 1) }
@@ -1164,7 +1167,7 @@ abstract class FirelightShotsTest {
         rule.runOnUiThread { vm.dialog = Dlg.Cover(g) }; settle(900)
     }
 
-    @Test fun realMenu() = real("real_menu", library()) { vm -> vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Change view", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} }
+    @Test fun realMenu() = real("real_menu", library()) { vm -> app.hearth.home.InputBus.events.tryEmit(Pad.START) }
     @Test fun realGameMenu() = real("real_game_menu", artLibrary { it.copy(gameGrid = true) }) { vm -> snes(vm); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.dialog = Dlg.GameMenu(vm.gameById("snes-2")!!) }, 700) }
     @Test fun realPick() = real("real_pick", library()) { vm -> vm.dialog = Dlg.Pick("Sort games by", listOf("Name", "Last played", "Most played"), 1) {} }
     @Test fun realConfirm() = real("real_confirm", library()) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} }
@@ -1607,7 +1610,7 @@ abstract class FirelightShotsTest {
     // ---- the accent Flare, with grey surfaces
     private fun flare(draw: ((Settings) -> Settings) -> Unit) = draw { it.copy(accent = app.hearth.home.ui.accentNames.indexOf("Flare")) }
     private fun flareHome(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) }
-    private fun flareMenu(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Pick("Menu", listOf("Settings", "Change view", "Add platform"), -1, listOf(FireIcons.settings, FireIcons.apps, FireIcons.addPlatform), menu = true) {} } }
+    private fun flareMenu(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> app.hearth.home.InputBus.events.tryEmit(Pad.START) } }
     private fun flareQam(name: String, theme: ThemeMode) = flare { f -> menu(name, "quick", { f(it).copy(theme = theme) }) }
     private fun flareShowcase(name: String, theme: ThemeMode) = flare { f -> real(name, artLibrary { f(show(it)).copy(theme = theme) }, open = snes) }
     private fun flareGame(name: String, theme: ThemeMode) = flare { f -> real(name, artLibrary { f(show(it)).copy(theme = theme) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) } }
@@ -1646,6 +1649,174 @@ abstract class FirelightShotsTest {
     @Test fun flareLookDark() = flareLook("flare_settings_dark", ThemeMode.DARK)
     @Test fun flareLookLight() = flareLook("flare_settings_light", ThemeMode.LIGHT)
     @Test fun flareLookAmoled() = flareLook("flare_settings_amoled", ThemeMode.AMOLED)
+
+    // ---- the view of the games
+    private fun has(t: String) = androidx.compose.ui.test.hasText(t)
+    private fun tagged() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a button") { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }?.startsWith("button:") == true }).fetchSemanticsNodes()
+    private fun focusedNode() = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().maxByOrNull { it.layoutInfo.let { l -> generateSequence(l) { p -> p.parentInfo }.count() } }
+    private fun texts(n: androidx.compose.ui.semantics.SemanticsNode?) = n?.config?.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.map { it.text }.orEmpty()
+
+    /** Settings first, View second with what is on now; what is only there in some cases comes last. "View" opens its window, and a choice there counts at once and is kept. */
+    @Test fun realView() = real("real_view", artLibrary { it.copy(gameStyle = 1, gameGrid = true, rootGranted = true) }, open = snes, then = { vm, settle ->
+        fun menu(): Dlg.Pick { app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(500); return vm.dialog as Dlg.Pick }
+        val m = menu()
+        org.junit.Assert.assertEquals(listOf("Settings", "View", "Platform settings", "Add platform", "Switch apps"), m.options)
+        org.junit.Assert.assertEquals(listOf(null, "Showcase", null, null, null), m.values)
+        org.junit.Assert.assertEquals(app.hearth.home.ui.GameView.Showcase.icon, m.icons!![1])
+        for ((want, name) in listOf(3 to "Cards", 1 to "List", 0 to "Grid", 2 to "Showcase")) {
+            if (vm.dialog == null) menu()
+            press(down); settle(200); press(center); settle(700)
+            val w = vm.dialog as Dlg.Pick
+            org.junit.Assert.assertEquals("View", w.title)
+            org.junit.Assert.assertEquals(listOf("Grid", "List", "Showcase", "Cards"), w.options)
+            org.junit.Assert.assertEquals(listOf("Covers with their names", "Names, state and play time", "One row of covers over the game's picture", "One large cover with its details"), w.subs)
+            val now = w.selected
+            org.junit.Assert.assertTrue("the focus starts on the current one", w.options[now] in texts(focusedNode()))
+            val k = if (want > now) down else androidx.compose.ui.input.key.Key.DirectionUp
+            repeat(kotlin.math.abs(want - now)) { press(k); settle(150) }
+            press(center); settle(1200)
+            org.junit.Assert.assertNull(vm.dialog)
+            org.junit.Assert.assertEquals(name, app.hearth.home.ui.gameView(vm.data.value.settings).title)
+            org.junit.Assert.assertNotNull("something has the focus in $name", focusedNode())
+            org.junit.Assert.assertEquals("the same game", "snes-2", vm.focusMemory["snes"])
+        }
+        menu(); press(down); settle(200); press(center); settle(700)
+    })
+    @Test fun realViewMenu() = real("real_view_menu", artLibrary { it.copy(gameStyle = 1) }, open = snes, then = { _, settle -> app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(500); press(down); settle(300) })
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneView() = real("real_phone_view", artLibrary { it.copy(controllerMode = 2, gameCards = true) }, open = snes, then = { vm, settle ->
+        rule.runOnUiThread { app.hearth.home.ui.openViews(vm, app.hearth.home.ui.gameViews(vm)) }; settle(700)
+    })
+    /** The platforms and the apps know only two views, each their own. */
+    @Test fun viewOfPlatformsAndApps() = real("real_view_apps", artLibrary { it.copy(gameStyle = 1) }, then = { vm, settle ->
+        fun window(): Dlg.Pick { app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(500); val m = vm.dialog as Dlg.Pick; rule.runOnUiThread { vm.dialog = null; m.onPick(1) }; settle(500); return vm.dialog as Dlg.Pick }
+        fun two(w: Dlg.Pick, at: Int) { org.junit.Assert.assertEquals(listOf("Grid", "List"), w.options); org.junit.Assert.assertEquals(at, w.selected) }
+        val before = vm.data.value.settings
+        val p = window(); two(p, 0); rule.runOnUiThread { p.onPick(1); vm.dialog = null; vm.open(Screen.Apps) }; settle(900)
+        val a = window(); two(a, 0); rule.runOnUiThread { a.onPick(1) }; settle(300)
+        org.junit.Assert.assertEquals(before.copy(platformGrid = false, appsGrid = false), vm.data.value.settings)
+    })
+    /** The first group of Settings, Library. "Open game page first" is there while Showcase is on. */
+    @Test fun realSetView() = real("real_set_view", library { it.copy(gameStyle = 1) }, then = { vm, settle ->
+        org.junit.Assert.assertEquals(1, shown("Open game page first"))
+        press(center); settle(600)
+        org.junit.Assert.assertEquals(listOf("Grid", "List", "Showcase", "Cards"), (vm.dialog as Dlg.Pick).options)
+        press(androidx.compose.ui.input.key.Key.DirectionUp); settle(200); press(center); settle(700)
+        org.junit.Assert.assertEquals(0, vm.data.value.settings.gameStyle); org.junit.Assert.assertEquals(0, shown("Open game page first"))
+        org.junit.Assert.assertTrue("back on its row", "View" in texts(focusedNode()))
+        rule.runOnUiThread { vm.settingsPage = SettingsPages.VIEWS }; settle(600)
+        for (t in listOf("Game screen style", "Games", "Open game page first")) org.junit.Assert.assertEquals(t, 0, shown(t))
+        repeat(12) { press(down); settle(80) }
+        for (t in listOf("Platforms", "Apps")) org.junit.Assert.assertTrue(t, shown(t) >= 1)
+        for (t in listOf("Game screen style", "Games", "Open game page first")) org.junit.Assert.assertEquals(t, 0, shown(t))
+        rule.runOnUiThread { vm.settingsPage = SettingsPages.LIBRARY; vm.set { it.copy(gameStyle = 1) } }; settle(700)
+    }) { vm -> vm.openSettingsPage(SettingsPages.LIBRARY) }
+
+    /** Without a controller a finger finds "Menu" in the bar of every screen, in every shape, and nowhere a button "View". */
+    private fun menuByTouch(name: String) = real(name, artLibrary { it.copy(controllerMode = 2) }, then = { vm, settle ->
+        fun look(where: String) {
+            settle(900)
+            org.junit.Assert.assertEquals("$where: no View button", 0, rule.onAllNodes(has("View").and(androidx.compose.ui.test.hasClickAction())).fetchSemanticsNodes().size)
+            val menu = rule.onAllNodes(has("Menu"), useUnmergedTree = true)
+            org.junit.Assert.assertEquals("$where: Menu is there", 1, menu.fetchSemanticsNodes().size)
+            menu[0].performTouchInput { click() }; settle(600)
+            org.junit.Assert.assertTrue("$where: Menu opens it: " + vm.dialog, (vm.dialog as? Dlg.Pick)?.let { it.menu && it.options.take(2) == listOf("Settings", "View") } == true)
+            rule.runOnUiThread { vm.dialog = null }; settle(300)
+        }
+        look("the platforms")
+        rule.runOnUiThread { vm.open(Screen.Apps) }; look("the apps")
+        rule.runOnUiThread { vm.back(); snes(vm) }
+        for (v in app.hearth.home.ui.GameView.values()) { rule.runOnUiThread { app.hearth.home.ui.gameViews(vm).pick(v) }; look(v.title) }
+    })
+    @Test fun menuByTouchWide() = menuByTouch("real_touch_wide")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun menuByTouch43() = menuByTouch("real_touch_43")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun menuByTouchPhone() = menuByTouch("real_touch_phone")
+    @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun menuByTouchPhoneSideways() = menuByTouch("real_touch_phone_side")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun menuByTouchSquare() = menuByTouch("real_touch_square")
+
+    // ---- windows and the setup's buttons
+    /** Every kind of window opens on the smallest screen, and every button in it has its full height and can be seen. A new kind of window fails this until it is listed. */
+    private fun windows(name: String) {
+        val base = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().cacheDir, "windows").apply { deleteRecursively() }
+        for (x in listOf("a", "b")) for (p in listOf("snes" to "sfc", "gba" to "gba", "nes" to "nes")) java.io.File(base, "$x/Hearth/Roms/${p.first}/g.${p.second}").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(99)) }
+        val old = Suite.storages
+        Suite.storages = { listOf(Suite.Storage("primary", "Internal storage", java.io.File(base, "a")), Suite.Storage("1234-5678", "SD card", java.io.File(base, "b"))) }
+        val emu = Catalog.emulators.first { Installer.sources[it.id]?.let { x -> x.repo != null && x.assetPrefix == null } == true }
+        val repo = Installer.sources[emu.id]!!.repo!!
+        Net.testOnline = true
+        Net.testAnswer = { """[{"tag_name":"v1","assets":[${(1..9).joinToString(",") { i -> """{"name":"app-$i.apk","browser_download_url":"https://github.com/$repo/releases/download/v1/app-$i.apk","size":50000000}""" }}]}]""".toByteArray() }
+        val long = "A sentence that goes on for a while, so the text of the window is longer than a small screen. ".repeat(14)
+        try {
+            real(name, artLibrary { it.copy(rootGranted = true) }.let { it.copy(systems = it.systems + it.systems.first().copy(id = "android", name = "Android", folder = "")) }, then = { vm, settle ->
+                vm.testCandidates = { k -> hues.take(7).mapIndexed { i, _ -> CoverCandidate("file://$k$i", if (k == "cover") picture("k$i", 200, 300, hues[i]) else picture("w$i", 640, 360, hues[i]), "test") } }
+                vm.update = newer.copy(notes = (1..14).joinToString("\n") { "- $long".take(150) }); vm.installed = "0.3.0-rc20"
+                val g = vm.gameById("snes-2")!!
+                val app = vm.apps.firstOrNull() ?: AppInfo("An app", "app.one")
+                val all = listOf(
+                    Dlg.GameMenu(g), Dlg.Cover(g), Dlg.AppMenu(app), Dlg.Confirm("Remove SNES?", long) {}, Dlg.Emulator("snes", null), Dlg.Emulator("snes", g.id), Dlg.AddSystem, Dlg.CreateFolder, Dlg.TwoFolders,
+                    Dlg.ReplaceOptions, Dlg.ReplacePlatforms(2, false), Dlg.Slider("Background blur", 0, 30, 12, "") {}, Dlg.MatchSticks, Dlg.InstallEmulator(emu.id), Dlg.SetupSystem("snes"), Dlg.SetupSystem("android"),
+                    Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.Licences, Dlg.Update, Dlg.Changes, Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
+                    Dlg.Pick("Sort games by", List(20) { "Entry $it" }, 4) {}, Dlg.Tour, Dlg.QamTour, Dlg.Tip(0), Dlg.Tip(1, "snes"), Dlg.LaunchHelp(g, long, "Standard"),
+                )
+                val kinds = Dlg::class.java.declaredClasses.filter { Dlg::class.java.isAssignableFrom(it) }.map { it.simpleName }.toSet()
+                org.junit.Assert.assertEquals("windows this test does not know", emptySet<String>(), kinds - all.map { it.javaClass.simpleName }.toSet())
+                val bad = mutableListOf<String>(); var seen = 0
+                for (w in all) {
+                    val what = w.javaClass.simpleName
+                    rule.runOnUiThread { vm.dialog = null }; settle(200)
+                    rule.runOnUiThread { vm.dialog = w }; settle(700)
+                    if (w is Dlg.InstallEmulator || w is Dlg.TwoFolders) repeat(20) { Thread.sleep(20); settle(30) }
+                    if (vm.dialog != w) bad += "$what did not stay open: " + vm.dialog
+                    val screen = rule.onRoot().fetchSemanticsNode().size
+                    for (n in tagged()) {
+                        val tag = n.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
+                        val want = tag.substringAfter(':').toInt() * n.layoutInfo.density.density
+                        val t = "$what: ${texts(n)} is ${n.size.height} of ${want.toInt()} high"
+                        seen++
+                        if (n.size.height < want - 1.5f) bad += t
+                        // one in a list may be scrolled away, the others are all to be seen
+                        val inList = generateSequence(n.parent) { it.parent }.any { androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange in it.config }
+                        val b = n.boundsInRoot
+                        if (!inList && (b.height < want - 1.5f || b.bottom > screen.height + 1f || b.top < -1f)) bad += "$t, and can be seen from ${b.top} to ${b.bottom}"
+                    }
+                    // what gives way still shows a row
+                    for (n in rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes())
+                        if (n.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f && n.size.height < 48 * n.layoutInfo.density.density) bad += "$what: its list is only ${n.size.height} high"
+                }
+                org.junit.Assert.assertTrue("only $seen buttons were seen", seen > 60)
+                org.junit.Assert.assertEquals("squashed", "", bad.distinct().joinToString("\n"))
+                rule.runOnUiThread { vm.dialog = Dlg.LaunchMethod(null, "snes") }; settle(700)
+            })
+        } finally { Suite.storages = old; Net.testAnswer = null; Net.testOnline = null }
+    }
+    @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun windowsKeepTheirButtons() = windows("real_small_window")
+    @Test @Config(qualifiers = "w360dp-h640dp-port-mdpi") fun windowsKeepTheirButtonsUpright() = windows("real_small_window_upright")
+
+    /** In every step down leads from what it holds to its buttons, and up back. Back stands at the same place each time, in the line of the hints. */
+    @Test fun setupButtons() = setupLine("real_setup_line")
+    @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun setupButtonsSmall() = setupLine("real_setup_line_small")
+    private fun setupLine(name: String) = real(name, library { it.copy(firstRunDone = false, firstRunStep = 0, controllerMode = 1) }, then = { vm, settle ->
+        val up = androidx.compose.ui.input.key.Key.DirectionUp
+        val places = mutableListOf<Float>()
+        fun onButton() = focusedNode()?.let { f -> tagged().any { it.id == f.id } } == true
+        for (st in 0..5) {
+            rule.runOnUiThread { vm.firstRunStep = st }; settle(1200)
+            val h = rule.onRoot().fetchSemanticsNode().size.height
+            val b = tagged()
+            org.junit.Assert.assertTrue("step $st: its buttons", b.size >= if (st == 0) 1 else 2)
+            val den = b[0].layoutInfo.density.density
+            for (n in b) org.junit.Assert.assertTrue("step $st: ${texts(n)} is in the line of the hints and full: ${n.boundsInRoot}", n.boundsInRoot.top >= h - 56 * den && n.boundsInRoot.height >= 44 * den - 1.5f)
+            places += b.minOf { it.boundsInRoot.left }
+            // from the first thing in the step
+            repeat(12) { press(up); settle(60) }
+            org.junit.Assert.assertFalse("step $st: up leads into the step", onButton())
+            var n = 0
+            while (!onButton() && n < 14) { press(down); settle(120); n++ }
+            org.junit.Assert.assertTrue("step $st: down leads to the buttons, not " + texts(focusedNode()), onButton())
+            press(up); settle(200)
+            org.junit.Assert.assertFalse("step $st: and up back", onButton())
+        }
+        org.junit.Assert.assertEquals("at the same place: $places", 1, places.map { it.toInt() }.distinct().size)
+    })
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */
