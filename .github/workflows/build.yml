@@ -159,18 +159,19 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.13-sdk34
 
-      # Pictures of the Firelight look (FirelightShotsTest), on the run's page, to check by eye.
+      # Pictures of the Firelight look (FirelightShotsTest), on the run's page, to check by eye. A failed test fails the job; what follows still runs.
+      # When only the download of the test library was refused, run the job again.
       - name: Draw the Firelight pictures
-        continue-on-error: true
         run: gradle -Pfirelight=true testStandardDebugUnitTest --tests "app.hearth.home.*" --stacktrace
 
       # Kept only when it is complete: after a refused download there is nothing to keep.
       - name: Is the test library there
+        if: always()
         id: library
         run: ls ~/.m2/repository/org/robolectric/android-all-instrumented/*/*.jar && echo "there=yes" >> "$GITHUB_OUTPUT" || true
 
       - uses: actions/cache/save@v4
-        if: steps.library.outputs.there == 'yes' && steps.stored.outputs.cache-hit != 'true'
+        if: always() && steps.library.outputs.there == 'yes' && steps.stored.outputs.cache-hit != 'true'
         continue-on-error: true
         with:
           path: ~/.m2/repository/org/robolectric
@@ -178,6 +179,7 @@ jobs:
 
       # The same pictures in the log, one line each, for checking from where the artifact zip cannot be opened.
       - name: Firelight pictures in the log
+        if: always()
         continue-on-error: true
         run: |
           for f in app/build/screens/*.png; do echo "FIREPIC $(basename "$f") $(base64 -w0 "$f")"; done
@@ -189,10 +191,12 @@ jobs:
       # Every picture compared with its saved reference in docs/firelight-pictures: what changed, what is new, what is gone.
       # A changed picture that was not meant to change means something else moved along. See firelight_kit/FIRELIGHT.md.
       - name: Compare the Firelight pictures
+        if: always()
         continue-on-error: true
         run: python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures
 
       - uses: actions/upload-artifact@v6
+        if: always()
         continue-on-error: true
         with:
           name: hearth-firelight-pictures
