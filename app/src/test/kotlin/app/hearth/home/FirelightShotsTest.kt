@@ -1662,16 +1662,23 @@ abstract class FirelightShotsTest {
         val m = menu()
         org.junit.Assert.assertEquals(listOf("Settings", "View", "Platform settings", "Add platform", "Switch apps"), m.options)
         org.junit.Assert.assertEquals(listOf(null, "Showcase", null, null, null), m.values)
-        org.junit.Assert.assertEquals(app.hearth.home.ui.GameView.Showcase.icon, m.icons!![1])
+        org.junit.Assert.assertEquals(app.hearth.home.ui.firelight.FireView.Showcase.icon, m.icons!![1])
         for ((want, name) in listOf(3 to "Cards", 1 to "List", 0 to "Grid", 2 to "Showcase")) {
             if (vm.dialog == null) menu()
             press(down); settle(200); press(center); settle(700)
-            val w = vm.dialog as Dlg.Pick
-            org.junit.Assert.assertEquals("View", w.title)
-            org.junit.Assert.assertEquals(listOf("Grid", "List", "Showcase", "Cards"), w.options)
-            org.junit.Assert.assertEquals(listOf("Covers with their names", "Names, state and play time", "One row of covers over the game's picture", "One large cover with its details"), w.subs)
-            val now = w.selected
-            org.junit.Assert.assertTrue("the focus starts on the current one", w.options[now] in texts(focusedNode()))
+            val w = (vm.dialog as Dlg.View).choice
+            org.junit.Assert.assertEquals(listOf("Grid", "List", "Showcase", "Cards"), w.views.map { it.title })
+            for (v in w.views) org.junit.Assert.assertEquals(v.line, 1, shown(v.line))
+            org.junit.Assert.assertEquals("no buttons", 0, shown("Close") + shown("Cancel") + shown("OK"))
+            val now = w.views.indexOf(w.now)
+            org.junit.Assert.assertTrue("the focus starts on the current one", w.now.title in texts(focusedNode()))
+            // B and a tap beside it close it and change nothing
+            val s = vm.data.value.settings
+            rule.runOnUiThread { vm.back() }; settle(400); org.junit.Assert.assertNull(vm.dialog)
+            menu(); press(down); settle(200); press(center); settle(700)
+            rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.04f, height * 0.5f)) }; settle(400); org.junit.Assert.assertNull("a tap beside it", vm.dialog)
+            org.junit.Assert.assertEquals(s, vm.data.value.settings)
+            menu(); press(down); settle(200); press(center); settle(700)
             val k = if (want > now) down else androidx.compose.ui.input.key.Key.DirectionUp
             repeat(kotlin.math.abs(want - now)) { press(k); settle(150) }
             press(center); settle(1200)
@@ -1688,18 +1695,18 @@ abstract class FirelightShotsTest {
     })
     /** The platforms and the apps know only two views, each their own. */
     @Test fun viewOfPlatformsAndApps() = real("real_view_apps", artLibrary { it.copy(gameStyle = 1) }, then = { vm, settle ->
-        fun window(): Dlg.Pick { app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(500); val m = vm.dialog as Dlg.Pick; rule.runOnUiThread { vm.dialog = null; m.onPick(1) }; settle(500); return vm.dialog as Dlg.Pick }
-        fun two(w: Dlg.Pick, at: Int) { org.junit.Assert.assertEquals(listOf("Grid", "List"), w.options); org.junit.Assert.assertEquals(at, w.selected) }
+        fun window(): app.hearth.home.ui.ViewChoice { app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(500); val m = vm.dialog as Dlg.Pick; rule.runOnUiThread { vm.dialog = null; m.onPick(1) }; settle(500); org.junit.Assert.assertEquals("no words about games", 0, shown("Covers with their names")); return (vm.dialog as Dlg.View).choice }
+        fun two(w: app.hearth.home.ui.ViewChoice, at: Int) { org.junit.Assert.assertEquals(listOf("Grid", "List"), w.views.map { it.title }); org.junit.Assert.assertEquals(at, w.views.indexOf(w.now)) }
         val before = vm.data.value.settings
-        val p = window(); two(p, 0); rule.runOnUiThread { p.onPick(1); vm.dialog = null; vm.open(Screen.Apps) }; settle(900)
-        val a = window(); two(a, 0); rule.runOnUiThread { a.onPick(1) }; settle(300)
+        val p = window(); two(p, 0); rule.runOnUiThread { p.pick(p.views[1]); vm.dialog = null; vm.open(Screen.Apps) }; settle(900)
+        val a = window(); two(a, 0); rule.runOnUiThread { a.pick(a.views[1]) }; settle(300)
         org.junit.Assert.assertEquals(before.copy(platformGrid = false, appsGrid = false), vm.data.value.settings)
     })
     /** The first group of Settings, Library. "Open game page first" is there while Showcase is on. */
     @Test fun realSetView() = real("real_set_view", library { it.copy(gameStyle = 1) }, then = { vm, settle ->
         org.junit.Assert.assertEquals(1, shown("Open game page first"))
         press(center); settle(600)
-        org.junit.Assert.assertEquals(listOf("Grid", "List", "Showcase", "Cards"), (vm.dialog as Dlg.Pick).options)
+        org.junit.Assert.assertEquals(listOf("Grid", "List", "Showcase", "Cards"), (vm.dialog as Dlg.View).choice.views.map { it.title })
         press(androidx.compose.ui.input.key.Key.DirectionUp); settle(200); press(center); settle(700)
         org.junit.Assert.assertEquals(0, vm.data.value.settings.gameStyle); org.junit.Assert.assertEquals(0, shown("Open game page first"))
         org.junit.Assert.assertTrue("back on its row", "View" in texts(focusedNode()))
@@ -1716,16 +1723,17 @@ abstract class FirelightShotsTest {
         fun look(where: String) {
             settle(900)
             org.junit.Assert.assertEquals("$where: no View button", 0, rule.onAllNodes(has("View").and(androidx.compose.ui.test.hasClickAction())).fetchSemanticsNodes().size)
-            val menu = rule.onAllNodes(has("Menu"), useUnmergedTree = true)
-            org.junit.Assert.assertEquals("$where: Menu is there", 1, menu.fetchSemanticsNodes().size)
-            menu[0].performTouchInput { click() }; settle(600)
+            // the kit also measures the hints that always stay, without placing them
+            val menu = rule.onAllNodes(has("Menu"), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+            org.junit.Assert.assertEquals("$where: Menu is there", 1, menu.size)
+            rule.onRoot().performTouchInput { click(menu[0].boundsInRoot.center) }; settle(600)
             org.junit.Assert.assertTrue("$where: Menu opens it: " + vm.dialog, (vm.dialog as? Dlg.Pick)?.let { it.menu && it.options.take(2) == listOf("Settings", "View") } == true)
             rule.runOnUiThread { vm.dialog = null }; settle(300)
         }
         look("the platforms")
         rule.runOnUiThread { vm.open(Screen.Apps) }; look("the apps")
         rule.runOnUiThread { vm.back(); snes(vm) }
-        for (v in app.hearth.home.ui.GameView.values()) { rule.runOnUiThread { app.hearth.home.ui.gameViews(vm).pick(v) }; look(v.title) }
+        for (v in app.hearth.home.ui.firelight.FireView.values()) { rule.runOnUiThread { app.hearth.home.ui.gameViews(vm).pick(v) }; look(v.title) }
     })
     @Test fun menuByTouchWide() = menuByTouch("real_touch_wide")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun menuByTouch43() = menuByTouch("real_touch_43")
@@ -1750,11 +1758,12 @@ abstract class FirelightShotsTest {
                 vm.testCandidates = { k -> hues.take(7).mapIndexed { i, _ -> CoverCandidate("file://$k$i", if (k == "cover") picture("k$i", 200, 300, hues[i]) else picture("w$i", 640, 360, hues[i]), "test") } }
                 vm.update = newer.copy(notes = (1..14).joinToString("\n") { "- $long".take(150) }); vm.installed = "0.3.0-rc20"
                 val g = vm.gameById("snes-2")!!
+                val views = app.hearth.home.ui.gameViews(vm)
                 val app = vm.apps.firstOrNull() ?: AppInfo("An app", "app.one")
                 val all = listOf(
                     Dlg.GameMenu(g), Dlg.Cover(g), Dlg.AppMenu(app), Dlg.Confirm("Remove SNES?", long) {}, Dlg.Emulator("snes", null), Dlg.Emulator("snes", g.id), Dlg.AddSystem, Dlg.CreateFolder, Dlg.TwoFolders,
                     Dlg.ReplaceOptions, Dlg.ReplacePlatforms(2, false), Dlg.Slider("Background blur", 0, 30, 12, "") {}, Dlg.MatchSticks, Dlg.InstallEmulator(emu.id), Dlg.SetupSystem("snes"), Dlg.SetupSystem("android"),
-                    Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.Licences, Dlg.Update, Dlg.Changes, Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
+                    Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.Licences, Dlg.Update, Dlg.Changes, Dlg.View(views), Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
                     Dlg.Pick("Sort games by", List(20) { "Entry $it" }, 4) {}, Dlg.Tour, Dlg.QamTour, Dlg.Tip(0), Dlg.Tip(1, "snes"), Dlg.LaunchHelp(g, long, "Standard"),
                 )
                 val kinds = Dlg::class.java.declaredClasses.filter { Dlg::class.java.isAssignableFrom(it) }.map { it.simpleName }.toSet()
@@ -1794,6 +1803,65 @@ abstract class FirelightShotsTest {
     /** In every step down leads from what it holds to its buttons, and up back. Back stands at the same place each time, in the line of the hints. */
     @Test fun setupButtons() = setupLine("real_setup_line")
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun setupButtonsSmall() = setupLine("real_setup_line_small")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43() = setupLine("real_setup_line_43")
+    /** The same screen without a controller has no hints, so there the buttons stay under the step. */
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43ByTouch() = real("real_setup_43_touch", library { it.copy(firstRunDone = false, firstRunStep = 4, controllerMode = 2) }, then = { _, _ ->
+        val h = rule.onRoot().fetchSemanticsNode().size.height
+        for (n in tagged()) org.junit.Assert.assertTrue("${n.boundsInRoot}", n.boundsInRoot.bottom < h - 14 * n.layoutInfo.density.density)
+    })
+
+    // ---- the search and the bar
+    private fun pad(p: Pad) = org.junit.Assert.assertTrue(app.hearth.home.InputBus.events.tryEmit(p))
+    /** The words of the hints in the bar from left to right. */
+    private fun hintsShown(vararg words: String): List<String> = words.mapNotNull { w ->
+        val h = rule.onRoot().fetchSemanticsNode().size.height
+        rule.onAllNodes(has(w), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.top > h * 0.88f && it.boundsInRoot.width > 0 }.minByOrNull { it.boundsInRoot.left }?.let { w to it.boundsInRoot.left }
+    }.sortedBy { it.second }.map { it.first }
+
+    /** The whole search with a controller: Q first, R1 to the results, L1 back to the same key, X the options, B always out. */
+    @Test fun searchByController() = real("real_search_result", artLibrary { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        val all = arrayOf("Shift", "Results", "Type", "Delete", "Space", "Back", "Clear", "Keys", "Play", "Open", "Options")
+        org.junit.Assert.assertEquals("starts on Q", listOf("q"), texts(focusedNode()))
+        org.junit.Assert.assertEquals(listOf("Shift", "Type", "Back"), hintsShown(*all))
+        org.junit.Assert.assertEquals(1, shown("Search your games"))
+        pad(Pad.Y); settle(200); org.junit.Assert.assertEquals("no space first", "", vm.query)
+        pad(Pad.R1); settle(300); org.junit.Assert.assertEquals("nothing to go to", listOf("q"), texts(focusedNode()))
+        press(androidx.compose.ui.input.key.Key.DirectionRight); settle(100); press(androidx.compose.ui.input.key.Key.DirectionRight); settle(100); press(center); settle(400)
+        org.junit.Assert.assertEquals("e", vm.query)
+        org.junit.Assert.assertEquals(listOf("Shift", "Results", "Type", "Delete", "Space", "Back", "Clear"), hintsShown(*all))
+        pad(Pad.Y); settle(200); pad(Pad.Y); settle(200); org.junit.Assert.assertEquals("one space after a letter", "e ", vm.query)
+        pad(Pad.X); settle(200); org.junit.Assert.assertEquals("e", vm.query)
+        val names = vm.search("e").map { it.title }
+        val head = names.takeWhile { it.startsWith("e", true) }
+        org.junit.Assert.assertTrue("$names", head.isNotEmpty() && names.drop(head.size).none { it.startsWith("e", true) } && head == head.sortedBy { it.lowercase() } && names.drop(head.size).let { r -> r == r.sortedBy { it.lowercase() } })
+        pad(Pad.R1); settle(600)
+        org.junit.Assert.assertTrue("on the first result: " + texts(focusedNode()), names[0] in texts(focusedNode()))
+        org.junit.Assert.assertEquals(listOf("Keys", "Play", "Options", "Back"), hintsShown(*all))
+        pad(Pad.X); settle(500)
+        org.junit.Assert.assertEquals("X opens the options and deletes nothing", names[0] to "e", (vm.dialog as Dlg.GameMenu).game.title to vm.query)
+        rule.runOnUiThread { vm.back() }; settle(700)
+        org.junit.Assert.assertTrue("back on the result", names[0] in texts(focusedNode()))
+        pad(Pad.L1); settle(400)
+        org.junit.Assert.assertEquals("back on the same key", listOf("e"), texts(focusedNode()))
+        // A does what it does in the library, and the hint says so
+        rule.runOnUiThread { vm.set { it.copy(gameStyle = 1, gamePageFirst = true) } }; settle(300); pad(Pad.R1); settle(600)
+        org.junit.Assert.assertEquals(listOf("Keys", "Open", "Options", "Back"), hintsShown(*all))
+        press(center); settle(700); org.junit.Assert.assertTrue("" + vm.current, vm.current is Screen.Game)
+        rule.runOnUiThread { vm.back() }; settle(700)
+        rule.runOnUiThread { vm.set { it.copy(gameStyle = 0) }; vm.query = "er" }; settle(600)
+        rule.runOnUiThread { vm.back() }; settle(700); org.junit.Assert.assertFalse("B closes it at once, also with text", vm.current is Screen.Search)
+        rule.runOnUiThread { vm.open(Screen.Search); vm.query = "er" }; settle(900); pad(Pad.R1); settle(600)
+    }) { vm -> vm.open(Screen.Search) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun search43() = real("real_search_43", artLibrary { it.copy(controllerMode = 1) }) { vm -> vm.open(Screen.Search); vm.query = "er" }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneSearchEmpty() = real("real_phone_search_empty", artLibrary { it.copy(controllerMode = 2) }, then = { _, _ -> org.junit.Assert.assertEquals("no title of its own", 0, shown("Search")) }) { vm -> vm.byTouch = true; vm.open(Screen.Search) }
+
+    /** The order of every bar, also with the letters swapped; and Search is in the header of a 4:3 screen. */
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun barOrder() = real("real_bar_swapped_43", artLibrary { it.copy(controllerMode = 1, nintendoLayout = true, confirmLetter = "A") }, open = snes, then = { _, settle ->
+        val s = hintsShown("Menu", "Systems", "Favorite", "Options", "Play")
+        org.junit.Assert.assertEquals("$s", listOf("Play", "Options", "Favorite", "Systems", "Menu").filter { it in s }, s)
+        org.junit.Assert.assertTrue("Play" in s && "Menu" in s)
+        settle(100)
+    })
     private fun setupLine(name: String) = real(name, library { it.copy(firstRunDone = false, firstRunStep = 0, controllerMode = 1) }, then = { vm, settle ->
         val up = androidx.compose.ui.input.key.Key.DirectionUp
         val places = mutableListOf<Float>()

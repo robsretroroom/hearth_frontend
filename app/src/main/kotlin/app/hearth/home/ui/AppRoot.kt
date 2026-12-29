@@ -65,6 +65,8 @@ import app.hearth.home.BuildConfig
 import app.hearth.home.Screen
 import coil.compose.AsyncImage
 import java.io.File
+import app.hearth.home.ui.firelight.FireType
+import androidx.compose.ui.unit.sp
 
 /** Android's start screen for [mode]: dark brown, black on AMOLED, light with a dark logo on Light. */
 internal fun startTheme(mode: app.hearth.home.ThemeMode): Int = when (mode) {
@@ -131,7 +133,6 @@ fun AppRoot(vm: AppViewModel) {
             if (vm.suiteQuestion && vm.dialog == null) vm.dialog = app.hearth.home.Dlg.TwoFolders
         }
     }
-    LaunchedEffect(vm.suiteMissing, vm.splash) { if (vm.suiteMissing && !vm.splash) vm.fail("Hearth folder not found. Nothing was deleted", 5000) }
     // one-time tips: no artwork yet (after the covers had time to arrive), no emulator for a platform
     val tipIdle = vm.dialog == null && vm.busy == null && vm.launching == null && !vm.tourPending && !vm.setupSplash && !vm.splash
     LaunchedEffect(tipIdle, vm.emuChecked, vm.current, d.settings.tourDone, d.settings.tipArtDone, d.settings.tipEmuDone, vm.libraryEmpty()) {
@@ -231,7 +232,7 @@ fun AppRoot(vm: AppViewModel) {
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.align(Alignment.Center).size(unitsW.dp, unitsH.dp).clipToBounds().background(p.bg)) { screen() }
                         Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50)).background(p.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                            Label("Simulating " + SimScreens.names[d.settings.simScreen.coerceIn(0, SimScreens.names.lastIndex)], size = 11, color = p.onAccent)
+                            Label("Simulating " + SimScreens.names[d.settings.simScreen.coerceIn(0, SimScreens.names.lastIndex)], size = FireType.CAPS, color = p.onAccent)
                         }
                     }
                 } else screen()
@@ -284,7 +285,7 @@ private fun Splash() {
     FireBackdrop(p.fire) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Mark(96.dp)
-            Label("Hearth", size = 32, weight = FontWeight.SemiBold)
+            Label("Hearth", size = FireType.SPLASH_NAME, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -328,8 +329,8 @@ private fun Overlays(vm: AppViewModel) {
                     FireEmberDot(true, p.fire)
                     FireDownloading(dl.progress, p.fire, false, Modifier.weight(1f), LocalAnim.current) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Label(dl.name, size = 15, weight = FontWeight.SemiBold)
-                            SubLabel(dl.sub, size = 13)
+                            Label(dl.name, size = FireType.BODY, weight = FontWeight.SemiBold)
+                            SubLabel(dl.sub, size = FireType.SMALL)
                         }
                     }
                 }
@@ -346,9 +347,9 @@ private fun Overlays(vm: AppViewModel) {
                 Modifier.padding(top = LocalTopInset.current + 6.dp).height(44.dp).fireSolid(p.fire, RoundedCornerShape(50)).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Label(busy ?: "", size = 15)
+                Label(busy ?: "", size = FireType.BODY)
                 if (vm.stoppable) {
-                    Label("Stop (" + LocalLetters.current.of("B") + ")", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), 15, p.accent, FontWeight.SemiBold)
+                    Label("Stop (" + LocalLetters.current.of("B") + ")", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), FireType.BODY, p.accent, FontWeight.SemiBold)
                 }
             }
         }
@@ -359,7 +360,7 @@ private fun Overlays(vm: AppViewModel) {
         val room = LocalScreenSize.current.width - 56.dp
         Box(Modifier.fillMaxSize().padding(bottom = FireSpec.BAR + FireSpec.EDGE), contentAlignment = Alignment.BottomCenter) {
             if (text.length * 7.6f + 40f < room.value) FireMessage(text, p.fire, ok = null)
-            else Box(Modifier.padding(horizontal = 28.dp).fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp)) { Label(text, size = 15, maxLines = 4) }
+            else Box(Modifier.padding(horizontal = 28.dp).fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp)) { Label(text, size = FireType.BODY, maxLines = 4) }
         }
     }
 }

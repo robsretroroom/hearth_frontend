@@ -283,6 +283,93 @@ class SuiteTest {
         assertFalse(File(inner, "Hearth").exists())
     }
 
+    /** [s] seconds pass. What Hearth says in them, one entry for each time. */
+    private fun pass(s: Int, vm: AppViewModel, said: MutableList<String>) {
+        var last = vm.toast
+        repeat(s * 5) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(6); if (vm.toast != last) { last = vm.toast; last?.let { said += it } } }
+    }
+    /** A Hearth whose folder and games are on the card, with one game more on it than in the library, and the card is out. */
+    private fun cardLater(out: File): Pair<AppViewModel, AppData> {
+        val roms = File(card, "Hearth/Roms"); file(roms, "snes/one.sfc"); file(roms, "snes/two.sfc"); Suite.ensure(File(card, "Hearth"), roms.path)
+        val lib = library(roms)
+        val vm = hearth(lib.copy(settings = lib.settings.copy(suiteFolder = File(card, "Hearth").path, weeklyBackup = true))) { card.renameTo(out); storages(false) }
+        wait("noticing it") { vm.suiteMissing }
+        return vm to lib
+    }
+
+    /** After the lock screen or a restart Android needs a moment for the card. Hearth says nothing and goes on by itself. */
+    @Test fun cardComesLater() {
+        val out = File(tmp.root, "out"); val (vm, _) = cardLater(out); val said = mutableListOf<String>()
+        pass(5, vm, said)
+        assertTrue(vm.suiteMissing); assertFalse(vm.suiteLost); assertEquals(1, vm.data.value.games["snes"]!!.size)
+        assertTrue("no backup anywhere while it is out", Backup.inDir(Backup.oldDir()).isEmpty())
+        out.renameTo(card); storages(true)
+        val hearth = File(card, "Hearth")
+        repeat(20) { if (vm.suiteMissing || Backup.inDir(Suite.backups(hearth)).isEmpty()) pass(1, vm, said) }
+        assertFalse(vm.suiteMissing); assertFalse(vm.suiteLost)
+        assertEquals("the quiet scan", setOf("one", "two"), vm.data.value.games["snes"]!!.map { it.title }.toSet())
+        assertTrue("the shared favorites", File(hearth, "Shared/hearth-shared.json").isFile)
+        assertEquals("the weekly backup, once", 1, Backup.inDir(Suite.backups(hearth)).size)
+        pass(40, vm, said)
+        assertEquals("not a word", emptyList<String>(), said)
+        assertEquals(1, Backup.inDir(Suite.backups(hearth)).size)
+        vm.stopFetch()
+    }
+
+    /** It never comes: one message after 30 seconds, no second one, and when it does come much later all is well again. */
+    @Test fun cardNeverComes() {
+        val out = File(tmp.root, "out"); val (vm, _) = cardLater(out); val said = mutableListOf<String>()
+        pass(26, vm, said); assertEquals(emptyList<String>(), said); assertFalse(vm.suiteLost)
+        pass(60, vm, said)
+        vm.syncShared(); vm.rescan(); pass(60, vm, said)
+        assertEquals("$said", 1, said.count { it == "Hearth folder not found. Nothing was deleted" })
+        assertTrue(vm.suiteLost); assertEquals(1, vm.data.value.games["snes"]!!.size)
+        assertFalse("nothing is made instead", card.exists() || File(inner, "Hearth").exists())
+        out.renameTo(card); storages(true)
+        repeat(20) { if (vm.suiteMissing || vm.data.value.games["snes"]!!.size < 2) pass(1, vm, said) }
+        assertFalse(vm.suiteLost); assertEquals(2, vm.data.value.games["snes"]!!.size)
+        vm.stopFetch()
+    }
+
+    /** While another app is on the screen the seconds don't count, and nothing is said behind its back. */
+    @Test fun cardOutBehindAGame() {
+        val (vm, _) = cardLater(File(tmp.root, "out")); val said = mutableListOf<String>()
+        vm.hostStopped = true; pass(60, vm, said); assertEquals(emptyList<String>(), said)
+        vm.hostStopped = false; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); pass(20, vm, said); assertEquals(emptyList<String>(), said)
+        pass(25, vm, said); assertEquals(1, said.size)
+    }
+
+    /** The card goes while its folders are read, or one of them can't be read: every game stays. A file that was deleted goes as always. */
+    @Test fun aScanLosesNoGames() {
+        val roms = File(card, "Hearth/Roms"); val names = listOf("one", "two", "three", "four")
+        names.forEachIndexed { i, n -> file(roms, "snes/${if (i % 2 == 0) "a" else "b"}/$n.sfc") }
+        val lib = library(roms); val real = Scanner.list
+        val d = lib.copy(games = mapOf("snes" to names.mapIndexed { i, n -> File(roms, "snes/${if (i % 2 == 0) "a" else "b"}/$n.sfc").path.let { GameEntry(Scanner.gameId(it), "snes", n, it) } }), meta = emptyMap())
+        val vm = hearth(d); val said = mutableListOf<String>()
+        fun games() = vm.data.value.games["snes"]!!.map { it.title }.toSet()
+        fun scan() { vm.rescan(); pass(1, vm, said); wait("the scan") { vm.busy == null }; pass(1, vm, said) }
+        try {
+            scan(); assertEquals(names.toSet(), games())
+            // one folder can't be read, or the whole platform
+            Scanner.list = { f -> if (f.name == "b") null else real(f) }; scan(); assertEquals("a folder", names.toSet(), games())
+            Scanner.list = { f -> if (f.name == "snes") null else real(f) }; scan(); assertEquals("the platform", names.toSet(), games())
+            // the card goes after the first folder was read
+            val out = File(tmp.root, "out"); var gone = false
+            Scanner.list = { f -> if (f.name == "b" && !gone) { gone = true; storages(false); card.renameTo(out); null } else real(f) }
+            scan(); assertTrue(gone); assertEquals("the card", names.toSet(), games())
+            // or without a word: the folders only look empty
+            Scanner.list = { f -> if (f.path.startsWith(card.path)) emptyArray() else real(f) }
+            scan(); assertEquals("empty folders on a card that is gone", names.toSet(), games())
+            Scanner.list = real; out.renameTo(card); storages(true)
+            repeat(10) { if (vm.suiteMissing) pass(1, vm, said) }
+            scan(); assertEquals(names.toSet(), games())
+            File(roms, "snes/a/one.sfc").delete(); scan(); assertEquals("deleted by the player", names.toSet() - "one", games())
+            // the platform's folder is not there although the card is: gone only when the folder above says so
+            File(roms, "snes").renameTo(File(roms, "x")); Scanner.list = { f -> if (f.name == "Roms") null else real(f) }; scan(); assertEquals(3, games().size)
+            Scanner.list = real; scan(); assertEquals(0, games().size)
+        } finally { Scanner.list = real; vm.stopFetch() }
+    }
+
     @Test fun cardOutThroughHearth() {
         // Android takes the whole folder of the card away; the paths of the library stay as they were
         val roms = File(tmp.root, "out/Hearth/Roms")
@@ -443,7 +530,7 @@ class SuiteTest {
     @Test fun theChosenViewStays() {
         val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
         val d = library(roms)
-        val views = app.hearth.home.ui.GameView.values().toList()
+        val views = app.hearth.home.ui.firelight.FireView.values().toList()
         val json = kotlinx.serialization.json.Json { encodeDefaults = true }
         val olds = listOf(Triple(1, true, false), Triple(1, false, true), Triple(0, true, false), Triple(0, false, true), Triple(0, true, true), Triple(0, false, false))
         val want = listOf("Showcase", "Showcase", "Grid", "Cards", "Cards", "List")
@@ -460,7 +547,7 @@ class SuiteTest {
         }
         // and what is chosen now is stored in the same way
         for (v in views) assertEquals(v, app.hearth.home.ui.gameView(app.hearth.home.ui.withGameView(Settings(), v)))
-        assertTrue("Showcase leaves the other view alone", app.hearth.home.ui.withGameView(Settings(gameGrid = true), app.hearth.home.ui.GameView.Showcase).gameGrid)
+        assertTrue("Showcase leaves the other view alone", app.hearth.home.ui.withGameView(Settings(gameGrid = true), app.hearth.home.ui.firelight.FireView.Showcase).gameGrid)
         vm.stopFetch()
     }
 

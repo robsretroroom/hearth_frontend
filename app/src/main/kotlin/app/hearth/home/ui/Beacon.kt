@@ -74,6 +74,12 @@ import app.hearth.home.ui.firelight.FireStatus
 import app.hearth.home.ui.firelight.fireGlass
 import kotlinx.coroutines.delay
 import java.util.Date
+import app.hearth.home.ui.firelight.FireType
+import androidx.compose.ui.unit.sp
+import app.hearth.home.ui.firelight.FireTouchBar
+import app.hearth.home.ui.firelight.FireTouchItem
+import app.hearth.home.ui.firelight.FireBarButton
+import app.hearth.home.ui.firelight.hearth.LocalItemFocused
 
 /** Simple line icons, drawn from SVG path data on a 24 by 24 grid so no icon library is needed. */
 object Icons {
@@ -180,7 +186,8 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val anim = LocalAnim.current
     val fadePx = with(LocalDensity.current) { TABS_FADE.toPx() }
     // moves only as far as needed: the open platform always stands clear of the faded ends
-    LaunchedEffect(at, tabs.size) {
+    val room by remember(state) { androidx.compose.runtime.derivedStateOf { state.layoutInfo.viewportSize.width } }
+    LaunchedEffect(at, tabs.size, room) {
         if (at < 0) return@LaunchedEffect
         snapshotFlow { state.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
         if (state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
@@ -224,7 +231,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
                         background = if (on) p.fire.text.copy(alpha = 0.14f) else null, contentAlignment = Alignment.Center,
                         onLongClick = { if (!tab.first.startsWith("__")) vm.open(Screen.SystemEdit(tab.first)) },
                     ) {
-                        Label(tab.second, Modifier.padding(horizontal = 14.dp), 15, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                        Label(tab.second, Modifier.padding(horizontal = 14.dp), FireType.BODY, weight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                     }
                 }
             }
@@ -260,8 +267,8 @@ internal val MENU_BUTTON_TOP = 72.dp
 class BarAction(val label: String, val icon: List<String>, val onClick: () -> Unit)
 
 /**
- * The bottom bar. On a wide screen: Apps, then the controller hints, where a finger can tap "Start Menu". The view and the extras (Platform settings,
- * Add game) live in the menu. On a narrow screen used by touch Apps, Search and Menu fill the row. Search is in the top row on a wide screen.
+ * The bottom bar: Hearth's own button "Apps", then the controller hints, where a finger can tap "Start Menu". The view and the extras (Platform settings,
+ * Add game) live in the menu, the search in the header. On a phone without a controller Apps, Search and Menu fill the row instead.
  */
 @Composable
 fun MainBar(
@@ -269,49 +276,34 @@ fun MainBar(
     view: ViewChoice, extras: List<BarAction> = emptyList(),
     showApps: Boolean = true,
 ) {
-    val compact = LocalCompact.current
+    val p = LocalPal.current
+    val anim = LocalAnim.current
     val apps = BarAction("Apps", Icons.appsStack) { vm.open(Screen.Apps) }
-    // Settings, the app switcher, the view and Add platform live behind one menu: the Start button, or this button on a narrow screen.
-    val more = BarAction("Menu", Icons.more) { openMenu(vm, view, extras) }
-    val search = BarAction("Search", Icons.search) { vm.open(Screen.Search) }
-    if (compact && LocalController.current) {
-        // a handheld with a small, almost square screen: icon buttons for Apps and Search, then the controller hints that fit
-        // (the menu sits behind Start)
-        Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showApps) HButton(apps.onClick, icon = apps.icon, size = 42.dp)
-            HButton(search.onClick, Modifier.tourTarget(vm, "search"), icon = search.icon, size = 42.dp)
-            Spacer(Modifier.weight(1f))
-            BarHints(vm, hints, inert)
-        }
-    } else if (compact) {
-        Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOfNotNull(if (showApps) apps else null, search, more).forEach {
-                HButton(it.onClick, Modifier.weight(1f).tourTarget(vm, it.label.lowercase()), icon = it.icon, label = it.label, stacked = true, size = 56.dp)
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().tourTarget(vm, "bar").height(56.dp).padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showApps) HButton(apps.onClick, Modifier.tourTarget(vm, "apps"), icon = apps.icon, label = apps.label, size = 42.dp)
-            Spacer(Modifier.weight(1f))
-            BarHints(vm, hints, inert)
+    if (LocalCompact.current && !LocalController.current) {
+        // Settings, the app switcher, the view and Add platform live behind one menu: the Start button, or this button
+        val items = listOfNotNull(if (showApps) apps else null, BarAction("Search", Icons.search) { vm.open(Screen.Search) }, BarAction("Menu", Icons.more) { openMenu(vm, view, extras) })
+        var at by remember { mutableStateOf<Int?>(null) }
+        val mods = items.mapIndexed { i, b -> Modifier.tourTarget(vm, b.label.lowercase()).kitItem({ on -> if (on) at = i else if (at == i) at = null }, b.onClick) }
+        FireTouchBar(items.map { FireTouchItem(it.label, it.icon) }, p.fire, Modifier.tourTarget(vm, "bar"), at, anim) { mods[it] }
+        return
+    }
+    // the places of the hints of an earlier screen do not count for the ring round all of them
+    remember { vm.tourTargets.keys.filter { it.startsWith("hint-") }.forEach { vm.tourTargets.remove(it) } }
+    HintBar(hints, inert, modifier = Modifier.tourTarget(vm, "bar")) {
+        if (showApps) FocusBox(apps.onClick, Modifier.tourTarget(vm, "apps"), RoundedCornerShape(50), plain = true) {
+            FireBarButton(apps.label, apps.icon, p.fire, LocalItemFocused.current, animate = anim)
         }
     }
 }
 
-/** The controller hints of the bottom bar. The tour can ring them as one group; the space after the last one stays outside. */
-@Composable
-private fun BarHints(vm: AppViewModel, hints: List<Pair<String, String>>, inert: Set<String>) {
-    HintItems(hints, inert, Modifier.tourTarget(vm, "hints"))
-}
-
 /** Date, genre, developer and publisher as small label and value columns. */
 @Composable
-fun MetaColumns(items: List<Pair<String, String>>, size: Int = 16) {
+fun MetaColumns(items: List<Pair<String, String>>, size: androidx.compose.ui.unit.TextUnit = FireType.ROW) {
     val p = LocalPal.current
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         items.forEach { (k, v) ->
             Column {
-                Label(k, size = 12, color = LocalPal.current.sub)
+                Label(k, size = FireType.CAPS, color = LocalPal.current.sub)
                 Label(v, size = size, weight = FontWeight.SemiBold)
             }
         }
@@ -322,7 +314,7 @@ fun MetaColumns(items: List<Pair<String, String>>, size: Int = 16) {
 @Composable
 fun MetaLine(items: List<String>) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        items.forEach { Label(it, size = 13, color = LocalPal.current.sub, weight = FontWeight.Medium) }
+        items.forEach { Label(it, size = FireType.SMALL, color = LocalPal.current.sub, weight = FontWeight.Medium) }
     }
 }
 

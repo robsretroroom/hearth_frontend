@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import app.hearth.home.AppViewModel
 import app.hearth.home.RunningApp
 import kotlinx.coroutines.delay
+import app.hearth.home.ui.firelight.FireType
+import androidx.compose.ui.unit.sp
 
 /**
  * The app switcher, only reachable once root is granted. A row of cards, one per running app, each with its last screen
@@ -88,7 +90,7 @@ fun SwitcherScreen(vm: AppViewModel) {
         "Running apps", hints,
         headerCenter = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Label("Running apps", size = 30, weight = FontWeight.SemiBold)
+                Label("Running apps", size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
                 if (vm.runningState == 2) SubLabel(list.size.toString() + " open", maxLines = 1)
             }
         },
@@ -96,10 +98,10 @@ fun SwitcherScreen(vm: AppViewModel) {
         hasTrailing = false,
         backModifier = Modifier.focusRequester(backArrow),
         bar = {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (compact) 16.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
+            // Close all in the middle, the hints at the right
+            Box(Modifier.fillMaxWidth().heightIn(min = FireSpec.BAR), contentAlignment = Alignment.Center) {
+                HintBar(hints)
                 if (some) HButton({ vm.confirmCloseAll() }, Modifier.onFocusChanged { onCloseAll = it.hasFocus }, label = "Close all", size = 42.dp, onFocus = { kind = 2 })
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { if (LocalShowsHints.current) HintItems(hints) }
             }
         },
     ) {
@@ -124,7 +126,7 @@ fun SwitcherScreen(vm: AppViewModel) {
                             ) {
                                 Row(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SvgIcon(Icons.close, size = 18.dp)
-                                    Label("Close", size = 15, weight = FontWeight.Medium)
+                                    Label("Close", size = FireType.BODY, weight = FontWeight.Medium)
                                 }
                             }
                         }

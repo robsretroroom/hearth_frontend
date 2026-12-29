@@ -1,5 +1,6 @@
 package app.hearth.home
 
+import app.hearth.home.ui.firelight.fireSearchOrder
 import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.FireDownload
 import app.hearth.home.ui.firelight.FireUpdate
@@ -99,7 +100,9 @@ sealed class Dlg {
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
     data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A coal on every entry that is not the current one. */ val coals: Boolean = false, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(/** [selected] is the current entry, the others get a coal; -1 where nothing is chosen yet. */ val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, val onPick: (Int) -> Unit) : Dlg()
+    /** The window "View" (see Views.kt). */
+    class View(val choice: app.hearth.home.ui.ViewChoice) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
     object Tour : Dlg()
     /** The tour of the Quick Access Menu. */
@@ -121,6 +124,9 @@ private val HAND: Map<String, (Settings0) -> Any?> = mapOf(
     "steamGridKey" to { it.steamGridKey }, "gamesDbKey" to { it.gamesDbKey }, "igdbId" to { it.igdbId }, "igdbSecret" to { it.igdbSecret },
     "ssUser" to { it.ssUser }, "ssPass" to { it.ssPass }, "ssDevId" to { it.ssDevId }, "ssDevPass" to { it.ssDevPass },
 )
+
+/** So many seconds Hearth waits for the SD card before it says that the Hearth folder is missing. */
+internal const val CARD_WAIT = 30
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
@@ -363,7 +369,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val lost = checkPictures()
             if (!data.value.settings.ownMarked) store.update { if (it.settings.ownMarked) it else OwnPictures.markOld(it) }
             ensureSuite()
-            runCatching { Backup.maybeWeekly(store, suiteDir(), suiteAway()) }.getOrNull()?.takeIf { it.missing > 0 }?.let { w -> withContext(Dispatchers.Main) { fail("Weekly backup saved. " + notCopied(w.missing)) } }
+            weekly()
             refreshApps()
             if (hasStorageAccess() && (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank())) scanAll(silent = true)
             // an artwork search that was cut off by closing the app carries on; without one, only the pictures that are gone are fetched
@@ -593,19 +599,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSystem(id: String, f: (SystemCfg) -> SystemCfg) =
         store.update { d -> d.copy(systems = d.systems.map { if (it.id == id) f(it) else it }) }
 
-    /** Reads a platform's folder. For the games that are new in it artwork and details are looked for, never for the ones that were there. */
+    /**
+     * Reads a platform's folder. For the games that are new in it artwork and details are looked for, never for the ones that were there.
+     * What could not be read says nothing about its games: they stay in the library.
+     */
     suspend fun scanSystem(id: String, queueNew: Boolean = true) {
         val sys = systemCfg(id) ?: return
         // an SD card that is out is no reason to forget its games
         if (sys.folder.isNotBlank() && !withContext(Dispatchers.IO) { Suite.storageThere(sys.folder) }) return
         val clean = data.value.settings.cleanNames
-        val found = withContext(Dispatchers.IO) { Scanner.scan(sys, clean) }
+        val unread = ArrayList<File>()
+        val found = withContext(Dispatchers.IO) { Scanner.scan(sys, clean, unread) }
+        // the card may have gone while its folders were read: then what was found means nothing
+        if (sys.folder.isNotBlank() && !withContext(Dispatchers.IO) { Suite.storageThere(sys.folder) }) return
+        val kept = if (unread.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+            val ids = found.mapTo(HashSet()) { it.id }
+            // a file that is there and was not listed is part of another entry (a disc of a .m3u), so it is not kept
+            data.value.games[id].orEmpty().filter { g -> g.id !in ids && g.path.startsWith("/") && (unread.any { g.path.startsWith(it.path + "/") } || !File(g.path).exists()) }
+        }
         val before = data.value.games[id].orEmpty().mapTo(HashSet()) { it.id }
         // a game whose original file came or went is not a new one
         val shells = data.value.games[id].orEmpty().flatMapTo(HashSet()) { g -> g.built.map { it.path } + listOfNotNull(g.path.takeIf { g.madeBy != null }) }
         store.update { d ->
             val manual = d.games[id].orEmpty().filter { it.path.startsWith("manual:") || it.path.startsWith("app:") }
-            Nutshells.settle(d, id, found + manual)
+            Nutshells.settle(d, id, found + kept + manual)
         }
         // a game Hearth already knows something about was here before and only came back
         val new = found.filter { g -> g.id !in before && g.id !in data.value.meta && (g.built.map { it.path } + g.path).none { it in shells } }.mapTo(HashSet()) { it.id }
@@ -627,7 +644,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val probe = SystemCfg(id = def.id, name = def.name, folder = folder, extensions = def.exts, emulatorId = def.emulator, artRatio = "2:3", catalogId = def.id)
             val any = withContext(Dispatchers.IO) { Scanner.scan(probe, true).isNotEmpty() }
             if (!any) continue
-            store.update { it.copy(systems = it.systems + probe) }
+            store.update { d2 -> if (d2.systems.any { it.id == def.id }) d2 else d2.copy(systems = d2.systems + probe) }
             added.add(def.id)
         }
         return added
@@ -644,6 +661,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** More than one Hearth folder was found and the player has to choose: AppRoot opens the question when nothing else is open. */
     var suiteQuestion by mutableStateOf(false)
+    /** It is still missing after [CARD_WAIT] seconds, so the player is told. Before that Android may only be getting the card ready. */
+    var suiteLost by mutableStateOf(false)
+        private set
+    private var waitsForCard = false
     private val suiteLock = kotlinx.coroutines.sync.Mutex()
     private var suiteDone = ""
 
@@ -661,6 +682,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun ensureSuite() {
         if (!hasStorageAccess()) return
         suiteLock.lock()
+        val was = suiteMissing
+        val now: Boolean
         try {
             withContext(Dispatchers.IO) {
                 val s = data.value.settings
@@ -688,9 +711,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (s.suiteFolder != target.path) set { it.copy(suiteFolder = target.path) }
                     suiteMissing = false
                     suiteDone = root + "|" + target.path
-                }
+                }.onFailure { if (set != null && !set.isDirectory) suiteMissing = true }
             }
-        } finally { suiteLock.unlock() }
+        } finally { now = suiteMissing; if (!now) suiteLost = false; suiteLock.unlock() }
+        if (now) waitForCard() else if (was) cardCame()
+    }
+
+    /**
+     * After the lock screen or a restart Android takes a while to get the SD card ready. Hearth looks again every second and says nothing. Still missing
+     * after [CARD_WAIT] seconds it says so, once, and goes on looking now and then. While another app is on the screen it does neither.
+     */
+    private fun waitForCard() {
+        viewModelScope.launch {
+            if (waitsForCard) return@launch
+            waitsForCard = true
+            try {
+                var n = 0
+                while (suiteMissing) {
+                    delay(if (n < CARD_WAIT) 1000L else 5000L)
+                    if (hostStopped) { snapshotFlow { hostStopped }.first { !it }; continue }
+                    ensureSuite()
+                    if (suiteMissing && ++n == CARD_WAIT) { suiteLost = true; fail("Hearth folder not found. Nothing was deleted", 5000) }
+                }
+            } finally { waitsForCard = false }
+        }
+    }
+
+    /** The card with the Hearth folder is there now: what a start does with it, without a word. */
+    private fun cardCame() {
+        viewModelScope.launch {
+            if (data.value.systems.isNotEmpty() || data.value.settings.romRoot.isNotBlank()) scanAll(silent = true) else shareNow()
+            weekly()
+        }
+    }
+
+    private val weeklyLock = kotlinx.coroutines.sync.Mutex()
+    private suspend fun weekly() {
+        weeklyLock.lock()
+        val w = try { withContext(Dispatchers.IO) { runCatching { Backup.maybeWeekly(store, suiteDir(), suiteAway()) }.getOrNull() } } finally { weeklyLock.unlock() }
+        if (w != null && w.missing > 0) withContext(Dispatchers.Main) { fail("Weekly backup saved. " + notCopied(w.missing)) }
     }
 
     /** The games are in [path] now. When the folder they were in is not here (a backup from another device), what Hearth knows about them moves over. */
@@ -822,7 +881,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         made
     }
 
-    suspend fun scanAll(silent: Boolean = false) {
+    private val scanLock = kotlinx.coroutines.sync.Mutex()
+    /** One after the other: a card that comes back while Hearth starts would else be read twice at once. */
+    suspend fun scanAll(silent: Boolean = false) { scanLock.lock(); try { scanNow(silent) } finally { scanLock.unlock() } }
+    private suspend fun scanNow(silent: Boolean) {
         if (!silent) busy = "Scanning your ROM folders"
         val added = discoverPlatforms()
         if (!silent && added.isNotEmpty()) say("Added " + added.size + " platform" + if (added.size == 1) "" else "s")
@@ -833,7 +895,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         busy = null
         if (!silent) say("Scan finished")
-        syncShared()
+        shareNow()
     }
 
     fun rescan() { viewModelScope.launch { scanAll() } }
@@ -895,7 +957,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun search(q: String): List<GameEntry> {
         val t = q.trim().lowercase()
         if (t.isEmpty()) return emptyList()
-        return allVisible().filter { it.title.lowercase().contains(t) }.sortedBy { it.title.lowercase() }.take(80)
+        return fireSearchOrder(allVisible().filter { it.title.lowercase().contains(t) }, t) { it.title }.take(80)
     }
 
     fun toggleFavorite(g: GameEntry) { Sounds.play(if (data.value.meta[g.id]?.favorite == true) FireSound.Back else FireSound.Favorite); editMeta(g.id) { it.copy(favorite = !it.favorite, favoriteAt = System.currentTimeMillis()) }; syncShared() }
@@ -917,11 +979,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * other app changed more recently and writes Hearth's own file. While the SD card with the Hearth folder is out nothing is written: what changes then
      * is kept here with its time, and goes into both places once the card is back. Runs when Hearth opens or comes back, after a scan and after each change.
      */
-    fun syncShared() {
-        viewModelScope.launch {
-            ensureSuite()
-            takeShared(withContext(Dispatchers.IO) { runCatching { if (suiteAway()) SharedGames.sync(emptyList(), data.value, alsoRead = listOf(Backup.oldDir())) else SharedGames.sync(sharedDirs(), data.value) }.getOrDefault(emptyMap()) })
-        }
+    fun syncShared() { viewModelScope.launch { shareNow() } }
+    private suspend fun shareNow() {
+        ensureSuite()
+        takeShared(withContext(Dispatchers.IO) { runCatching { if (suiteAway()) SharedGames.sync(emptyList(), data.value, alsoRead = listOf(Backup.oldDir())) else SharedGames.sync(sharedDirs(), data.value) }.getOrDefault(emptyMap()) })
     }
     private fun takeShared(changed: Map<String, GameMeta>) {
         if (changed.isNotEmpty()) store.update { d ->

@@ -94,6 +94,9 @@ import app.hearth.home.ui.firelight.hearth.FireSurface
 import app.hearth.home.ui.firelight.hearth.LocalItemFocused
 import app.hearth.home.ui.firelight.hearth.ProvideFire
 import app.hearth.home.ui.firelight.hearth.fireItem
+import app.hearth.home.ui.firelight.FireBottomBar
+import app.hearth.home.ui.firelight.fireInOrder
+import app.hearth.home.ui.firelight.fireTitle
 
 class Pal(
     val bg: Color, val surface: Color, val surface2: Color,
@@ -227,23 +230,20 @@ fun HearthTheme(data: AppData, /** Android asks for no animations. */ still: Boo
     CompositionLocalProvider(LocalPal provides pal, LocalAnim provides (data.settings.animations && !still)) { ProvideFire(pal, content) }
 }
 
+/** Every text of Hearth: titles from [FireType.MENU_TITLE] on in the serif, everything else in the kit's plain font. */
 @Composable
 fun Label(
-    text: String, modifier: Modifier = Modifier, size: Int = 16, color: Color? = null,
-    weight: FontWeight = FontWeight.Normal, maxLines: Int = 1, shadow: androidx.compose.ui.graphics.Shadow? = null,
+    text: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = FireType.ROW, color: Color? = null,
+    weight: FontWeight = FontWeight.Medium, maxLines: Int = 1, shadow: androidx.compose.ui.graphics.Shadow? = null,
 ) {
-    // big titles in the serif
-    val serif = size >= 22 && weight >= FontWeight.SemiBold
-    Text(
-        text, modifier = modifier, color = color ?: LocalPal.current.text, fontSize = size.sp, fontWeight = weight,
-        maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-        fontFamily = if (serif) LocalFireSerif.current else null,
-        style = androidx.compose.material3.LocalTextStyle.current.let { if (shadow == null) it else it.copy(shadow = shadow) },
-    )
+    val c = color ?: LocalPal.current.text
+    val style = if (size.value >= FireType.MENU_TITLE.value && weight >= FontWeight.SemiBold) fireTitle(size, c, weight) else fireText(size, c, weight)
+    BasicText(text, modifier, style = if (shadow == null) style else style.copy(shadow = shadow), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
+/** A quiet line. */
 @Composable
-fun SubLabel(text: String, modifier: Modifier = Modifier, size: Int = 14, maxLines: Int = 2) =
+fun SubLabel(text: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = FireType.BODY, maxLines: Int = 2) =
     Label(text, modifier, size, LocalPal.current.sub, maxLines = maxLines)
 
 /** The focus target that was focused last, so closing a dialog can hand the focus back to the row that opened it. */
@@ -393,7 +393,7 @@ fun HButton(
         if (stacked) {
             Column(Modifier.align(Alignment.Center).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (icon != null) SvgIcon(icon, color = fg)
-                if (label != null) Label(label, size = 12, color = LocalPal.current.sub)
+                if (label != null) Label(label, size = FireType.CAPS, color = LocalPal.current.sub)
             }
         } else {
             Row(
@@ -401,8 +401,8 @@ fun HButton(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (icon != null) SvgIcon(icon, color = iconColor ?: fg, filled = iconFilled)
-                if (glyph != null) Label(glyph, size = 20, color = fg)
-                if (label != null) Label(label, size = 15, color = fg, weight = FontWeight.SemiBold)
+                if (glyph != null) Label(glyph, size = 20.sp, color = fg)
+                if (label != null) Label(label, size = FireType.BODY, color = fg, weight = FontWeight.SemiBold)
             }
         }
     }
@@ -452,12 +452,12 @@ fun SettingRow(
                 if (ember != null) FireEmberDot(ember, f)
                 if (icon != null) SvgIcon(icon, size = 20.dp, color = fireInk(on, f.onFocusAccent, f.text, LocalAnim.current))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Label(title, size = 16, weight = FontWeight.SemiBold)
-                    if (!sub.isNullOrBlank()) SubLabel(sub, size = 13, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
-                    if (stack) Label(shown!!, size = 14, color = fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current), maxLines = 2)
+                    Label(title, size = FireType.ROW, weight = FontWeight.SemiBold)
+                    if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
+                    if (stack) Label(shown!!, size = FireType.BODY, color = fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current), maxLines = 2)
                 }
                 if (lit) FireEmberDot(true, f)
-                if (shown != null && !stack) Label(shown, Modifier.widthIn(max = 260.dp), 15, LocalPal.current.sub, FontWeight.Medium)
+                if (shown != null && !stack) Label(shown, Modifier.widthIn(max = 260.dp), FireType.BODY, LocalPal.current.sub, FontWeight.Medium)
             }
         }
     }
@@ -469,8 +469,8 @@ fun ToggleRow(title: String, sub: String? = null, checked: Boolean, /** See [Set
     FocusBox({ onChange(!checked); app.hearth.home.Sounds.switched() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub) }, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label(title, size = 16, weight = FontWeight.SemiBold)
-                if (!sub.isNullOrBlank()) SubLabel(sub, size = 13, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
+                Label(title, size = FireType.ROW, weight = FontWeight.SemiBold)
+                if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
             }
             FireSwitch(checked, LocalPal.current.fire, onFocusFill = LocalItemFocused.current)
         }
@@ -528,7 +528,7 @@ fun Segmented(
             val m = if (i == index && focus != null) entry(i).focusRequester(focus) else entry(i)
             FocusBox({ onChange(i) }, m.heightIn(min = 40.dp), RoundedCornerShape(50), background = if (i == index) p.fire.text.copy(alpha = 0.14f) else null) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp).align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label(o, size = 15, weight = if (i == index) FontWeight.SemiBold else FontWeight.Medium)
+                    Label(o, size = FireType.BODY, weight = if (i == index) FontWeight.SemiBold else FontWeight.Medium)
                     lit?.getOrNull(i)?.let { FireEmberDot(it, p.fire, size = 7.dp) }
                 }
             }
@@ -571,11 +571,11 @@ internal fun Airy(content: @Composable () -> Unit) =
 fun Pill(text: String, ok: Boolean? = null) {
     val p = LocalPal.current
     if (ok == null) {
-        Box(Modifier.clip(RoundedCornerShape(50)).background(p.text.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 3.dp)) { Label(text, size = 13, color = p.sub) }
+        Box(Modifier.clip(RoundedCornerShape(50)).background(p.text.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 3.dp)) { Label(text, size = FireType.SMALL, color = p.sub) }
     } else {
         Row(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FireEmberDot(ok, p.fire)
-            Label(text, size = 13, color = p.sub)
+            Label(text, size = FireType.SMALL, color = p.sub)
         }
     }
 }
@@ -620,20 +620,32 @@ private fun hintAction(key: String, inert: Boolean): (() -> Unit)? {
 internal fun Modifier.fingerOnly(act: (() -> Unit)?): Modifier = if (act == null) this else
     this.focusProperties { canFocus = false }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.hintTapped(); act() }
 
+/**
+ * The hints in the order of every bar (the kit's fireInOrder). A hint keeps the role of its button here; which letter stands on that button only
+ * [HintKey] knows. [first]: which stay longest where there is no room for all, when that is not the usual order (0 always stays).
+ */
+private fun ordered(hints: List<Pair<String, String>>, first: ((String) -> Int)? = null): List<FireHint> =
+    fireInOrder(hints.map { (k, v) -> if (first == null) FireHint(k, v) else FireHint(k, v, first(k)) })
+
+/** The bar at the bottom of a screen: [left] for Hearth's own button, the hints at the right. */
 @Composable
-fun HintBar(hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), /** Which go first where they do not fit, when it is not the usual order. */ order: ((String) -> Int)? = null) {
-    val compact = LocalCompact.current
+fun HintBar(
+    hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), order: ((String) -> Int)? = null, modifier: Modifier = Modifier,
+    left: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
     if (!LocalShowsHints.current) return  // a phone held upright is used by touch: the hint keys would only take space
-    val side = if (compact) 16.dp else 28.dp
-    Row(Modifier.fillMaxWidth().height(FireSpec.BAR).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-        HintItems(hints, inert, order = order)
-    }
+    FireBottomBar(LocalPal.current.fire, ordered(hints, order), modifier, side = sidePad(), item = { HintItem(it.key, it.label, inert) }, left = left)
 }
 
-/** The hints, measured: when they do not fit, the least needed go first (Select, L1, R1, B, Y, X); A and Start stay. */
+/** The same hints for a bar that the kit draws whole (the setup's): with the letters on the buttons and what a tap on them does. */
 @Composable
-fun HintItems(hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), modifier: Modifier = Modifier, order: ((String) -> Int)? = null) {
-    FireHintRow(hints.map { (k, v) -> if (order == null) FireHint(k, v) else FireHint(k, v, order(k)) }, modifier, spacing = 12.dp) { HintItem(it.key, it.label, inert) }
+internal fun barHints(hints: List<Pair<String, String>>): List<FireHint> {
+    if (!LocalShowsHints.current) return emptyList()
+    val letters = LocalLetters.current
+    return ordered(hints).map { h ->
+        val act = hintAction(h.key, false)
+        FireHint(letters.of(h.key), h.label, h.priority, onClick = act?.let { { app.hearth.home.Sounds.hintTapped(); it() } })
+    }
 }
 
 @Composable
@@ -649,7 +661,7 @@ private fun HintItem(k: String, v: String, inert: Set<String>) {
         }
         // a label starting with ~ is shown struck through
         if (v.isNotEmpty()) BasicText(
-            v.removePrefix("~"), Modifier.padding(start = 6.dp), maxLines = 1,
+            v.removePrefix("~"), Modifier.padding(start = 8.dp), maxLines = 1,
             style = fireText(FireType.HINT, if (f.isDark) f.hintKey else f.text)
                 .copy(textDecoration = if (v.startsWith("~")) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
         )
@@ -669,7 +681,7 @@ fun Frame(
     hasTrailing: Boolean = true,
     /** Replaces the hint bar at the bottom. */
     bar: (@Composable () -> Unit)? = null,
-    /** A search button left of the clock, on wide screens. On a narrow screen search sits in the bottom bar. */
+    /** A search button left of the clock. On a narrow screen used by touch search sits in the bottom bar. */
     onSearch: (() -> Unit)? = null,
     /** The button of the Quick Access Menu. False only where Select does something else. */
     quickMenu: Boolean = true,
@@ -695,11 +707,12 @@ fun Frame(
                 Spacer(Modifier.width(12.dp))
             }
             if (headerCenter != null) Box(Modifier.weight(1f)) { headerCenter() }
-            else Label(title, Modifier.weight(1f), 30, weight = FontWeight.SemiBold)
+            else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
             if (!compact) { trailing() }
-            if (!compact && onSearch != null) {
-                if (status) Spacer(Modifier.width(12.dp))
-                HButton(onSearch, LocalTourMark.current("search"), icon = Icons.search, size = 44.dp)
+            val searches = onSearch != null && (!compact || LocalController.current)
+            if (searches) {
+                if (compact) Spacer(Modifier.width(8.dp)) else if (status) Spacer(Modifier.width(12.dp))
+                HButton(onSearch!!, LocalTourMark.current("search"), icon = Icons.search, size = 44.dp)
             }
             // the Quick Access Menu, on every screen where Select opens it: beside the search, or alone at the end on a narrow screen, where the menu comes from below
             val quick = LocalQamOpen.current

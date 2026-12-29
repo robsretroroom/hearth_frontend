@@ -62,16 +62,18 @@ import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.fireGlass
 import app.hearth.home.ui.firelight.fireText
 import app.hearth.home.ui.firelight.hearth.LocalItemFocused
+import app.hearth.home.ui.firelight.FireType
+import app.hearth.home.ui.firelight.fireSearchKey
 
 /**
  * Hearth's own keys, for the search and for every text ([TextPage]): five rows and a row of wide ones, so they fit even on a short screen held sideways.
- * [fr] is the first key. [onKeys] tells whether the focus is on one of them.
+ * [onKeys] tells whether the focus is on one of them, [onKey] on which.
  */
 @Composable
 internal fun HearthKeys(
-    fr: FocusRequester, shift: Boolean, keyDp: Dp, keyGap: Dp,
+    fr: FocusRequester, shift: Boolean, keyDp: Dp, keyGap: Dp, /** [fr] is Q, where every search starts; else the first key. */ onQ: Boolean = false,
     type: (Char) -> Unit, turnShift: () -> Unit, space: () -> Unit, delete: () -> Unit, clear: () -> Unit,
-    onKeys: ((Boolean) -> Unit)? = null,
+    onKeys: ((Boolean) -> Unit)? = null, onKey: ((FocusRequester) -> Unit)? = null,
 ) {
     val p = LocalPal.current
     val width = keyDp * 10 + keyGap * 9
@@ -79,7 +81,8 @@ internal fun HearthKeys(
         (if (shift) FireKeys.SHIFTED else FireKeys.PLAIN).forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(keyGap), modifier = Modifier.padding(bottom = keyGap)) {
                 row.forEachIndexed { c, ch ->
-                    FocusBox({ type(ch) }, if (r == 0 && c == 0) Modifier.focusRequester(fr) else Modifier, plain = true) {
+                    val own = remember { FocusRequester() }
+                    FocusBox({ type(ch) }, (if (r == (if (onQ) 1 else 0) && c == 0) Modifier.focusRequester(fr) else Modifier).focusRequester(own), onFocus = { onKey?.invoke(own) }, plain = true) {
                         FireKey(ch.toString(), p.fire, LocalItemFocused.current, size = keyDp, animate = LocalAnim.current)
                     }
                 }
@@ -88,20 +91,23 @@ internal fun HearthKeys(
         Row(horizontalArrangement = Arrangement.spacedBy(keyGap)) {
             val wide = width - keyGap * 3
             @Composable
-            fun Wide(label: String, part: Float, lit: Boolean = false, onClick: () -> Unit) = FocusBox(onClick, plain = true) {
-                FireKey(label, p.fire, LocalItemFocused.current, size = 40.dp, width = wide * part, lit = lit, animate = LocalAnim.current)
+            fun Wide(label: String, part: Float, lit: Boolean = false, onClick: () -> Unit) {
+                val own = remember { FocusRequester() }
+                FocusBox(onClick, Modifier.focusRequester(own), onFocus = { onKey?.invoke(own) }, plain = true) {
+                    FireKey(label, p.fire, LocalItemFocused.current, size = keyDp, width = wide * (part / 7f), lit = lit, animate = LocalAnim.current)
+                }
             }
-            Wide("Shift", 0.2f, shift) { turnShift() }
-            Wide("Space", 0.42f) { space() }
-            Wide("Delete", 0.2f) { delete() }
-            Wide("Clear", 0.18f) { clear() }
+            Wide("Shift", 1.4f, shift) { turnShift() }
+            Wide("Space", 3f) { space() }
+            Wide("Delete", 1.4f) { delete() }
+            Wide("Clear", 1.2f) { clear() }
         }
     }
 }
 
-/** 38 units from 800 units wide, else 30 with tighter gaps (the Retroid Classic and 4:3 handhelds): the key and the gap. */
+/** The key and the gap, the same in every app: smaller ones below 800 units wide (the Retroid Classic and 4:3 handhelds). */
 @Composable
-internal fun keySize(): Pair<Dp, Dp> = if (LocalScreenSize.current.width >= 800.dp) 38.dp to 4.dp else 30.dp to 2.dp
+internal fun keySize(): Pair<Dp, Dp> = LocalScreenSize.current.width.let { w -> fireSearchKey(w) to if (w < 800.dp) FireKeys.GAP_SMALL else FireKeys.GAP }
 
 /**
  * Which keyboard, for every text field. Without a controller a narrow screen uses Android's. Held upright a finger always gets it, also with a
@@ -229,7 +235,7 @@ internal fun TextPage(vm: AppViewModel, t: Dlg.Text, inside: Modifier) {
             BasicTextField(
                 value = if (typed.text == at.text) typed else TextFieldValue(at.text, TextRange(at.caret)),
                 onValueChange = { v -> val n = if (command) v.copy(text = v.text.replace('\n', ' ')) else v; typed = n; at = FireLines(n.text, n.selection.end) },
-                textStyle = fireText(16.sp, p.text).let { if (command) it.copy(lineHeight = 24.sp) else it },
+                textStyle = fireText(FireType.ROW, p.text).let { if (command) it.copy(lineHeight = 24.sp) else it },
                 cursorBrush = SolidColor(p.accent), singleLine = !command,
                 visualTransformation = if (t.secret) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }),
@@ -238,7 +244,7 @@ internal fun TextPage(vm: AppViewModel, t: Dlg.Text, inside: Modifier) {
         }
         else if (command) FireLinesField(at, "", p.fire, false, touch, animate = LocalAnim.current, onPlace = if (upright()) null else ({ c -> at = at.copy(caret = c) }))
         else FireField(if (t.secret) "•".repeat(at.text.length) else at.text, "", p.fire, false, touch, icon = null, height = 42.dp, animate = LocalAnim.current, typing = true)
-        if (t.note != null) SubLabel(t.note, Modifier.padding(horizontal = 18.dp), 14, 2)
+        if (t.note != null) SubLabel(t.note, Modifier.padding(horizontal = 18.dp), FireType.BODY, 2)
         var onPaste by remember { mutableStateOf(false) }
         // there is nothing to paste any more: the button goes, but only after the focus has left it
         LaunchedEffect(canPaste) { if (!canPaste && onPaste && !runCatching { (if (android) field else fr).requestFocus() }.isSuccess) onPaste = false }
@@ -247,7 +253,7 @@ internal fun TextPage(vm: AppViewModel, t: Dlg.Text, inside: Modifier) {
             if (canPaste || onPaste) CButton("Paste", { paste() }, Modifier.onFocusChanged { onPaste = it.hasFocus })
         }
     }
-    val keys = @Composable { val (k, g) = keySize(); HearthKeys(fr, shift, k, g, ::type, ::turnShift, ::space, ::delete, ::clear) { onKeys = it } }
+    val keys = @Composable { val (k, g) = keySize(); HearthKeys(fr, shift, k, g, false, ::type, ::turnShift, ::space, ::delete, ::clear, { onKeys = it }) }
 
     FireBackdrop(p.fire) {
         // no Quick Access Menu here: Select clears the text
@@ -256,7 +262,7 @@ internal fun TextPage(vm: AppViewModel, t: Dlg.Text, inside: Modifier) {
                 Frame(
                     t.title, hints, status = true, hasTrailing = false,
                     // a long name still fits beside the clock
-                    headerCenter = if (t.title.length <= 20) null else ({ Label(t.title, size = 22, weight = androidx.compose.ui.text.font.FontWeight.SemiBold) }),
+                    headerCenter = if (t.title.length <= 20) null else ({ Label(t.title, size = FireType.SCREEN_TITLE_LONG, weight = androidx.compose.ui.text.font.FontWeight.SemiBold) }),
                     bar = { HintBar(hints, order = ::order) },
                 ) {
                     if (upright()) Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = FireSpec.EDGE), horizontalAlignment = Alignment.CenterHorizontally) {

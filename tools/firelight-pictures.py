@@ -14,8 +14,7 @@ Only the standard library: it runs on the build machine without installing anyth
 """
 import base64, os, re, shutil, struct, sys, zlib
 
-THRESHOLD = 16        # a pixel counts as changed when a colour channel moved by more than this
-MIN_CHANGED = 0.0005  # a picture counts as changed when more than this share of its pixels did (0.05 %)
+NOISE = 2  # pure drawing noise: no colour channel moved by more than this. Every other picture is named, also for a single pixel
 
 
 def read_png(path):
@@ -68,25 +67,24 @@ def compare(pics, refs):
         w, h, a = read_png(os.path.join(pics, n))
         rw, rh, b = read_png(os.path.join(refs, n))
         if (w, h) != (rw, rh):
-            changed.append((n, 1.0, f'size {rw}x{rh} -> {w}x{h}')); continue
+            changed.append((n, w * h, w * h, f'size {rw}x{rh} -> {w}x{h}')); continue
         diff = bytearray(len(a)); count = 0
         for i in range(0, len(a), 3):
-            moved = max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2])) > THRESHOLD
+            moved = max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2])) > NOISE
             if moved:
                 count += 1; diff[i:i + 3] = b'\xff\x30\x30'
             else:
                 diff[i], diff[i + 1], diff[i + 2] = a[i] // 3, a[i + 1] // 3, a[i + 2] // 3
-        share = count / (w * h)
-        if share > MIN_CHANGED:
-            changed.append((n, share, '')); out = f'/tmp/firediff_{n}'; write_png(out, w, h, diff)
+        if count:
+            changed.append((n, count, w * h, '')); out = f'/tmp/firediff_{n}'; write_png(out, w, h, diff)
         else:
             same += 1
     gone = sorted(known - set(names))
     print(f'FIRELIGHT PICTURES: {len(changed)} changed, {len(new)} new, {len(gone)} gone, {same} unchanged')
-    for n, s, note in changed: print(f'FIRECHANGE changed {n} {s * 100:.2f}% {note}')
+    for n, c, of, note in changed: print(f'FIRECHANGE changed {n} {c} pixels ({c / of * 100:.3f}%) {note}'.rstrip())
     for n in new: print(f'FIRECHANGE new {n}')
     for n in gone: print(f'FIRECHANGE gone {n}')
-    for n, _, note in changed:
+    for n, _, _, note in changed:
         if not note: print(f'FIREDIFF {n} ' + base64.b64encode(open(f'/tmp/firediff_{n}', 'rb').read()).decode())
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
@@ -94,7 +92,7 @@ def compare(pics, refs):
             s.write(f'### Firelight pictures\n\n{len(changed)} changed, {len(new)} new, {len(gone)} gone, {same} unchanged.\n\n')
             if changed or new or gone:
                 s.write('| Picture | |\n|---|---|\n')
-                for n, sh, note in changed: s.write(f'| {n} | changed, {sh * 100:.2f}% {note} |\n')
+                for n, c, of, note in changed: s.write(f'| {n} | changed, {c} pixels, {c / of * 100:.3f}% {note} |\n')
                 for n in new: s.write(f'| {n} | new |\n')
                 for n in gone: s.write(f'| {n} | gone |\n')
                 s.write('\nCheck each changed picture against its board. If the change is meant, make it the new reference '

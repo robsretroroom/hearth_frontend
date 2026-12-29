@@ -96,6 +96,8 @@ import app.hearth.home.Screen
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.io.File
+import app.hearth.home.ui.firelight.FireType
+import app.hearth.home.ui.firelight.fireGameTitle
 
 internal fun fileOf(path: String?): File? = path?.let { File(it) }?.takeIf { it.exists() }
 
@@ -203,7 +205,7 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
         }
         Frame(
             "", listOf("A" to "Play", "X" to "Options", "Y" to (if (m?.favorite == true) "~Favorite" else "Favorite"), "B" to "Back"),
-            headerCenter = { if (onArt && sys != null) FireArtLabel(p.fire) { SubLabel(sys.name, size = 15, maxLines = 1) } else SubLabel(sys?.name ?: "", size = 15, maxLines = 1) },
+            headerCenter = { if (onArt && sys != null) FireArtLabel(p.fire) { SubLabel(sys.name, size = FireType.BODY, maxLines = 1) } else SubLabel(sys?.name ?: "", size = FireType.BODY, maxLines = 1) },
             status = !upright(), hasTrailing = false, onArt = onArt,
         ) {
             val fav = m?.favorite == true
@@ -239,7 +241,7 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     }
                 }
                 else {
-                    val size = if (compact) 28 else 44
+                    val size = fireGameTitle(g.title, compact)
                     val halos = if (onArt) fireHalos(p.fire) else null
                     Box(atName) {
                         if (halos != null) Label(g.title, Modifier.clearAndSetSemantics { }, size, weight = FontWeight.SemiBold, maxLines = 2, shadow = halos.first)
@@ -261,14 +263,14 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
             fun Details(modifier: Modifier) {
                 Column(modifier) {
                     if (meta.isNotEmpty()) {
-                        if (compact) meta.forEach { (k, v) -> Label(k, size = 12, color = LocalPal.current.sub); Label(v, size = 15, maxLines = 2) } else MetaColumns(meta)
+                        if (compact) meta.forEach { (k, v) -> Label(k, size = FireType.CAPS, color = LocalPal.current.sub); Label(v, size = FireType.BODY, maxLines = 2) } else MetaColumns(meta)
                     }
-                    if (!m?.summary.isNullOrBlank()) Label(m?.summary ?: "", Modifier.padding(top = 10.dp), 15, LocalPal.current.text.copy(alpha = 0.88f), maxLines = if (compact) 6 else 3)
+                    if (!m?.summary.isNullOrBlank()) Label(m?.summary ?: "", Modifier.padding(top = 10.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.88f), maxLines = if (compact) 6 else 3)
                     // on a picture this line stands beside the hints, so it ends before them: all four take about 375
                     val most = if (onArt && !compact) LocalScreenSize.current.width - 28.dp * 2 - 400.dp else 2000.dp
                     Row(Modifier.padding(top = 10.dp).widthIn(max = most), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         FireEmberDot(last != null, p.fire)
-                        SubLabel(played, size = 13, maxLines = 1)
+                        SubLabel(played, size = FireType.SMALL, maxLines = 1)
                     }
                 }
             }
@@ -449,7 +451,7 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
 private fun LastPlayedChip(modifier: Modifier = Modifier) {
     val p = LocalPal.current
     Box(modifier.clip(RoundedCornerShape(50)).background(p.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
-        Label("Last played", size = 12, color = p.onAccent, weight = FontWeight.SemiBold)
+        Label("Last played", size = FireType.CAPS, color = p.onAccent, weight = FontWeight.SemiBold)
     }
 }
 
@@ -467,7 +469,7 @@ internal fun WidePicture(vm: AppViewModel, g: GameEntry, ratio: String, modifier
                 AsyncImage(coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(cover).allowHardware(false).transformations(BlurTransformation(20)).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 AsyncImage(cover, g.title, Modifier.fillMaxHeight().aspectRatio(ratioValue(ratio)).align(Alignment.Center), contentScale = ContentScale.Crop)
             }
-            else -> Label(g.title, Modifier.align(Alignment.Center).padding(16.dp), 20, LocalPal.current.sub, maxLines = 3)
+            else -> Label(g.title, Modifier.align(Alignment.Center).padding(16.dp), 20.sp, LocalPal.current.sub, maxLines = 3)
         }
     }
 }
@@ -501,12 +503,12 @@ private fun ShowcaseLandscape(
             Column(Modifier.padding(LocalCameraSides.current).padding(horizontal = 28.dp)) {
                 // the name in words over the whole width, a long one on two lines: the cover right below already carries the logo
                 BasicText(
-                    g.title, Modifier.padding(bottom = 6.dp), style = fireTitle(36.sp, p.fire.text).copy(lineHeight = 36.sp, letterSpacing = (-0.03).em),
+                    g.title, Modifier.padding(bottom = 6.dp), style = fireTitle(FireType.SHOWCASE_TITLE, p.fire.text).copy(lineHeight = FireType.SHOWCASE_TITLE, letterSpacing = (-0.03).em),
                     maxLines = if (boxH > 290.dp) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
-                SubLabel(info, Modifier.padding(bottom = 4.dp), 14, 1)
+                SubLabel(info, Modifier.padding(bottom = 4.dp), FireType.BODY, 1)
                 val summary = m?.summary
-                if (!summary.isNullOrBlank() && boxH > 330.dp) Label(summary, Modifier.fillMaxWidth(0.7f).padding(bottom = 8.dp), 14, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 2)
+                if (!summary.isNullOrBlank() && boxH > 330.dp) Label(summary, Modifier.fillMaxWidth(0.7f).padding(bottom = 8.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 2)
                 else Spacer(Modifier.height(6.dp))
             }
             FocusBox(

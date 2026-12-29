@@ -110,7 +110,15 @@ import app.hearth.home.Screen
 import app.hearth.home.Scanner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import java.io.File
+import app.hearth.home.ui.firelight.FireSearchScreen
+import app.hearth.home.ui.firelight.FireSearchEmpty
+import app.hearth.home.ui.firelight.fireSearchHints
+import app.hearth.home.ui.firelight.FireHint
+import app.hearth.home.ui.firelight.FireSetupBar
+import androidx.compose.runtime.rememberCoroutineScope
 
 // ======================= Platforms =======================
 
@@ -148,13 +156,13 @@ private fun ReorderScreen(vm: AppViewModel) {
                     background = p.surface, onFocus = { cur = s.id },
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(32.dp)) { if (isHeld) FireEmberDot(true, p.fire, size = 10.dp, strong = true) else Label((i + 1).toString(), size = 17, color = LocalPal.current.sub) }
+                        Box(Modifier.width(32.dp)) { if (isHeld) FireEmberDot(true, p.fire, size = 10.dp, strong = true) else Label((i + 1).toString(), size = FireType.ROW, color = LocalPal.current.sub) }
                         Column(Modifier.weight(1f)) {
                             BasicText(s.name, style = fireTitle(20.sp, LocalPal.current.text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             SubLabel(if (isHeld) "Picked up. Move it with up and down, " + LocalLetters.current.of("A") + " drops it" else (counted(d.games[s.id].orEmpty().size, "game")), maxLines = 1)
                         }
-                        Label("▲", Modifier.clip(RoundedCornerShape(50)).clickable { vm.moveSystem(s.id, -1) }.padding(horizontal = 14.dp, vertical = 8.dp), 16, LocalPal.current.sub)
-                        Label("▼", Modifier.clip(RoundedCornerShape(50)).clickable { vm.moveSystem(s.id, 1) }.padding(horizontal = 14.dp, vertical = 8.dp), 16, LocalPal.current.sub)
+                        Label("▲", Modifier.clip(RoundedCornerShape(50)).clickable { vm.moveSystem(s.id, -1) }.padding(horizontal = 14.dp, vertical = 8.dp), FireType.ROW, LocalPal.current.sub)
+                        Label("▼", Modifier.clip(RoundedCornerShape(50)).clickable { vm.moveSystem(s.id, 1) }.padding(horizontal = 14.dp, vertical = 8.dp), FireType.ROW, LocalPal.current.sub)
                     }
                 }
             }
@@ -543,7 +551,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         onSearch = { vm.open(Screen.Search) },
         headerCenter = {
             if (!s.hidden && (special || sys != null)) PlatformTabs(vm, d.systems, s.systemId)
-            else Label(title, size = 30, weight = FontWeight.SemiBold)
+            else Label(title, size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
         },
         status = !upright(),
         hasTrailing = false,
@@ -617,7 +625,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                                         if (m?.favorite == true) { FavStar(size = 15.dp); Spacer(Modifier.width(8.dp)) }
                                         BasicText(
                                             g.title, Modifier.weight(1f, fill = false).fireLongName(LocalItemFocused.current, LocalAnim.current), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            style = if (tall) fireTitle(21.sp, q.text) else fireText(17.sp, q.text),
+                                            style = if (tall) fireTitle(FireType.LIST_NAME_FOCUSED, q.text) else fireText(FireType.LIST_NAME, q.text),
                                         )
                                     }
                                     if (tall && details.isNotEmpty()) MetaLine(details)
@@ -764,22 +772,22 @@ private fun GameCards(
             if (tall) Spacer(Modifier.weight(1f))
             Deck(phoneH, 22.dp, Modifier.align(Alignment.CenterHorizontally))
             Spacer(if (tall) Modifier.weight(1f) else Modifier.height(14.dp))
-            SubLabel((at + 1).toString() + " / " + games.size, size = 13, maxLines = 1)
-            Label(g.title, size = 22, weight = FontWeight.SemiBold, maxLines = 2)
-            if (info.isNotEmpty()) SubLabel(info, Modifier.padding(top = 2.dp), 13, 2)
+            SubLabel((at + 1).toString() + " / " + games.size, size = FireType.SMALL, maxLines = 1)
+            Label(g.title, size = FireType.MENU_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+            if (info.isNotEmpty()) SubLabel(info, Modifier.padding(top = 2.dp), FireType.SMALL, 2)
             // an info grid, two columns
             val grid2 = meta.take(4).chunked(2)
             grid2.forEach { rowItems ->
                 Row(Modifier.padding(top = 8.dp)) {
                     rowItems.forEach { (k, v) ->
-                        Column(Modifier.weight(1f)) { Label(k, size = 12, color = LocalPal.current.sub); Label(v, size = 15, maxLines = 1) }
+                        Column(Modifier.weight(1f)) { Label(k, size = FireType.CAPS, color = LocalPal.current.sub); Label(v, size = FireType.BODY, maxLines = 1) }
                     }
                     if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
             if (!summary.isNullOrBlank()) {
-                Label(summary, Modifier.padding(top = 12.dp), 15, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 3)
-                Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 4.dp), 14, LocalPal.current.accent, FontWeight.SemiBold)
+                Label(summary, Modifier.padding(top = 12.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 3)
+                Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 4.dp), FireType.BODY, LocalPal.current.accent, FontWeight.SemiBold)
             }
             // Play exists only here: a phone held upright has no controller
             Row(Modifier.padding(top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -800,22 +808,22 @@ private fun GameCards(
             ) {
                 Deck(cardH, if (small) 22.dp else 30.dp, Modifier)
                 Column(Modifier.weight(1f).height(cardH)) {
-                    SubLabel((at + 1).toString() + " / " + games.size, size = 14, maxLines = 1)
-                    Label(g.title, size = if (small) 24 else 30, weight = FontWeight.SemiBold, maxLines = 2)
-                    if (info.isNotEmpty()) SubLabel(info, Modifier.padding(top = 2.dp), 14, 1)
+                    SubLabel((at + 1).toString() + " / " + games.size, size = FireType.BODY, maxLines = 1)
+                    Label(g.title, size = if (small) FireType.CARD_TITLE else FireType.SCREEN_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+                    if (info.isNotEmpty()) SubLabel(info, Modifier.padding(top = 2.dp), FireType.BODY, 1)
                     if (meta.isNotEmpty()) {
                         Spacer(Modifier.height(if (small) 6.dp else 12.dp))
-                        MetaColumns(meta, if (small) 15 else 16)
+                        MetaColumns(meta, if (small) FireType.BODY else FireType.ROW)
                     }
                     if (!summary.isNullOrBlank()) {
-                        Label(summary, Modifier.padding(top = if (small) 6.dp else 10.dp), 15, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 4)
-                        Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 2.dp), 14, LocalPal.current.accent, FontWeight.SemiBold)
+                        Label(summary, Modifier.padding(top = if (small) 6.dp else 10.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 4)
+                        Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 2.dp), FireType.BODY, LocalPal.current.accent, FontWeight.SemiBold)
                     }
                     Spacer(Modifier.weight(1f))
                     if (details.isNotEmpty()) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
                         Spacer(Modifier.height(8.dp))
-                        MetaColumns(details, 15)
+                        MetaColumns(details, FireType.BODY)
                     }
                 }
             }
@@ -895,8 +903,8 @@ fun AppsScreen(vm: AppViewModel) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             AppIcon(a.pkg, 32.dp)
                             Spacer(Modifier.width(12.dp))
-                            Label(a.label, Modifier.weight(1f).fireLongName(LocalItemFocused.current, LocalAnim.current), 18)
-                            SubLabel(a.pkg, maxLines = 1, size = 12)
+                            Label(a.label, Modifier.weight(1f).fireLongName(LocalItemFocused.current, LocalAnim.current), FireType.ROW)
+                            SubLabel(a.pkg, maxLines = 1, size = FireType.CAPS)
                         }
                     }
                 }
@@ -907,32 +915,63 @@ fun AppsScreen(vm: AppViewModel) {
 
 // ======================= Search =======================
 
+/** The search of the Firelight apps, in the kit's frame: the arrow, the field and the clock, the keys, the box with the results. The focus starts on Q. */
 @Composable
 fun SearchScreen(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val p = LocalPal.current
+    val anim = LocalAnim.current
+    val scope = rememberCoroutineScope()
     val results = remember(vm.query, d) { vm.search(vm.query) }
-    val fr = rememberAutoFocus()
+    // there is only something to play while results are on the screen
+    val found = vm.query.isNotBlank() && results.isNotEmpty()
     var shift by remember { mutableStateOf(false) }
     // the keys sound like Ember's, quieter than anything else that is pressed
     fun key(s: FireSound, act: () -> Unit) { app.hearth.home.Sounds.play(s); act() }
     fun type(c: Char) = key(FireSound.Key) { vm.query += c; shift = false }
+    // only after a letter: a title begins with none, and two in a row find nothing
+    fun space() { if (vm.query.isNotEmpty() && !vm.query.last().isWhitespace()) key(FireSound.KeySpace) { vm.query += " " } }
     fun delete() = key(FireSound.KeyDelete) { vm.query = vm.query.dropLast(1) }
     fun clear() = key(FireSound.KeyDelete) { vm.query = "" }
     fun turnShift() = key(FireSound.Key) { shift = !shift }
 
     var finger by remember { mutableStateOf(vm.byTouch) }
     val touchSearch = androidKeyboard(finger)
+    val field = remember { FocusRequester() }
+    val fr = remember { FocusRequester() }
+    // the key that had the focus last: L1 on a result goes back to it
+    var lastKey by remember { mutableStateOf(fr) }
+    val first = remember { FocusRequester() }
+    val list = rememberLazyListState()
+    var onKeys by remember { mutableStateOf(true) }
+    var on by remember { mutableStateOf<String?>(null) }
+    var backOn by remember { mutableStateOf(false) }
+    fun toKeys() { runCatching { (if (touchSearch) field else lastKey).requestFocus() } }
+    fun toResults() { scope.launch { list.scrollToItem(0); delay(20); runCatching { first.requestFocus() } } }
+    LaunchedEffect(touchSearch) { delay(if (touchSearch) 150 else 80); runCatching { (if (touchSearch) field else fr).requestFocus() } }
+    // the game with the focus is gone, for example hidden in its options: nothing else would take the focus
+    LaunchedEffect(found) { if (!found && on != null) { on = null; toKeys() } }
+
+    // A does what it does in the library: with "Open game page first" it opens the page, held upright it always plays
+    val opens = d.settings.gameStyle == 1 && d.settings.gamePageFirst && !upright()
+    fun go(g: GameEntry) { if (opens) vm.openGame(g) else vm.play(g) }
 
     // the search starts empty every time
     DisposableEffect(Unit) { onDispose { vm.query = "" } }
-    PadEffect(vm) {
+    PadEffect(vm) { pad ->
+        val g = on?.let { id -> results.find { it.id == id } }
+        if (g != null) when (pad) {
+            Pad.X -> vm.dialog = Dlg.GameMenu(g)
+            Pad.L1 -> toKeys()
+            else -> {}
+        }
         // Android's keyboard has these keys itself, and no hint names them then
-        if (!touchSearch) when (it) {
-            Pad.X -> delete()
-            Pad.Y -> { if (vm.query.isNotEmpty()) key(FireSound.KeySpace) { vm.query += " " } }
+        else if (!touchSearch) when (pad) {
+            Pad.X -> if (vm.query.isNotEmpty()) delete()
+            Pad.Y -> space()
             Pad.L1 -> turnShift()
-            Pad.SELECT -> clear()
+            Pad.R1 -> if (found) toResults()
+            Pad.SELECT -> if (vm.query.isNotEmpty()) clear()
             else -> {}
         }
     }
@@ -942,91 +981,67 @@ fun SearchScreen(vm: AppViewModel) {
     // a screen held upright puts the results under the keys, a sideways one beside them
     val below = upright() && !touchSearch
     val (keyDp, keyGap) = keySize()
-    val keysW = keyDp * 10 + keyGap * 9
-    val resultsW = if (touchSearch || below) screen.width - pad * 2 else screen.width - pad * 2 - keysW - 24.dp
-    val field = remember { FocusRequester() }
-    // there is only something to play while results are on the screen
-    val found = vm.query.isNotBlank() && results.isNotEmpty()
-    val results2 = @Composable { mod: Modifier ->
-        if (vm.query.isBlank()) {
-            EmptyState("Search every platform", if (touchSearch) "Type a title above." else if (below) "Pick letters above. Results show up here." else "Pick letters on the left. Results show up here.")
-        } else if (results.isEmpty()) {
-            EmptyState("Nothing found", "No game title contains \"" + vm.query + "\".")
-        } else {
-            val order = d.systems.map { it.id }
-            val groups = results.groupBy { it.systemId }.toList().sortedBy { order.indexOf(it.first).let { i -> if (i < 0) 999 else i } }
-            Column(mod.fireGlass(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).clip(RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(horizontal = 10.dp)) {
-                BasicText(counted(results.size, "game").uppercase(), Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp), style = fireCaps(p.sub), maxLines = 1)
-                Airy { val found = rememberLazyListState(); LazyColumn(Modifier.weight(1f).fillMaxWidth().fireListFade(found), found, contentPadding = PaddingValues(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    groups.forEach { (sid, list) ->
-                        val name = d.systems.find { it.id == sid }?.name ?: sid
-                        itemsIndexed(list, key = { _, g -> g.id }) { _, g ->
-                            FocusBox({ vm.openGame(g) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), onLongClick = { vm.dialog = Dlg.GameMenu(g) }, contentAlignment = Alignment.CenterStart) {
-                                val q = LocalPal.current
-                                Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    if (resultsW >= 220.dp) CoverArt(remember(d.meta[g.id]?.cover) { vm.coverOf(g) }, g.title, d.systems.find { it.id == g.systemId }?.artRatio ?: "3:4", Modifier.height(46.dp), radius = 8.dp)
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        BasicText(g.title, Modifier.fireLongName(LocalItemFocused.current, LocalAnim.current), style = fireText(FireType.ROW, q.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        BasicText(name, style = fireText(FireType.SMALL, q.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
+    val resultsW = if (touchSearch || below) screen.width - pad * 2 else screen.width - pad * 2 - (keyDp * 10 + keyGap * 9) - FireSpec.GAP
+    val hints = when {
+        on != null -> fireSearchHints(typed = true, found = true, onResult = true, open = if (opens) "Open" else "Play")
+        touchSearch -> listOf(FireHint("B", "Back"))
+        else -> fireSearchHints(vm.query.isNotEmpty(), found, onResult = false)
+    }.map { it.key to it.label }
+    val empty = when {
+        vm.query.isBlank() -> FireSearchEmpty("Search your games", if (touchSearch) "Type a title above." else if (below) "Pick letters above. Results show up here." else "Pick letters on the left. Results show up here.")
+        results.isEmpty() -> FireSearchEmpty("Nothing found", "No game title contains \"" + vm.query.trim() + "\".")
+        else -> null
+    }
+    Column(Modifier.fillMaxSize()) {
+        CameraStrip()
+        FireSearchScreen(
+            FireApp.Hearth, vm.query, "Type a title", counted(results.size, "game"), p.fire, Modifier.weight(1f).padding(LocalCameraSides.current),
+            keys = !touchSearch, upright = below, side = pad, animate = anim, typing = onKeys, empty = empty,
+            // held upright the time and the battery are in the strip beside the camera
+            headerRight = { if (!upright()) StatusBar() },
+            keyGrid = { HearthKeys(fr, shift, keyDp, keyGap, onQ = true, ::type, ::turnShift, ::space, { if (vm.query.isNotEmpty()) delete() }, ::clear, { onKeys = it }) { lastKey = it } },
+            backFocused = backOn, backModifier = Modifier.kitItem({ backOn = it }) { vm.back() },
+            fieldModifier = Modifier.fingerOnly(if (upright()) ({ finger = true }) else null),
+            field = if (!touchSearch) null else ({ m -> SearchTextField(vm, m.focusRequester(field)) }),
+            bar = { HintBar(hints) },
+        ) {
+            Airy { LazyColumn(Modifier.fillMaxSize().fireListFade(list), list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(results, key = { _, g -> g.id }) { i, g ->
+                    val sys = d.systems.find { it.id == g.systemId }
+                    FocusBox(
+                        { go(g) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = g.id else if (on == g.id) on = null },
+                        onLongClick = { vm.dialog = Dlg.GameMenu(g) }, contentAlignment = Alignment.CenterStart,
+                    ) {
+                        val q = LocalPal.current
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (resultsW >= 220.dp) CoverArt(remember(d.meta[g.id]?.cover) { vm.coverOf(g) }, g.title, sys?.artRatio ?: "3:4", Modifier.height(46.dp), radius = 8.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                BasicText(g.title, Modifier.fireLongName(LocalItemFocused.current, anim), style = fireText(FireType.ROW, q.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                BasicText(sys?.name ?: g.systemId, style = fireText(FireType.SMALL, q.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                } }
-            }
+                }
+            } }
         }
     }
+}
 
-    Frame(
-        "Search", if (touchSearch) listOfNotNull(if (found) "A" to "Play" else null, "B" to "Back") else buildList {
-            // Delete, Space and Clear only do something once there is text
-            val typed = vm.query.isNotEmpty()
-            add("A" to (if (found) "Type or play" else "Type"))
-            if (typed) { add("X" to "Delete"); add("Y" to "Space") }
-            add("B" to "Back"); add("L1" to "Shift")
-            if (typed) add("Select" to "Clear")
-        },
-        // the field stands in the title's place; with the phone's own keyboard it is a real text field, right below
-        headerCenter = if (touchSearch) null else ({ FireField(vm.query, "Type a title", p.fire, false, Modifier.fillMaxWidth().fingerOnly(if (upright()) ({ finger = true }) else null), height = 42.dp, typing = true) }),
-        quickMenu = false,
-    ) {
-        if (touchSearch) {
-            // on a phone the system keyboard is the better tool
-            LaunchedEffect(Unit) { delay(150); runCatching { field.requestFocus() } }
-            Column(Modifier.fillMaxSize().padding(horizontal = pad)) {
-                Box(Modifier.fillMaxWidth().fireGlass(p.fire, RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 13.dp)) {
-                    if (vm.query.isEmpty()) Label("Type a title", size = 18, color = LocalPal.current.sub)
-                    // the cursor stands after what was already typed with Hearth's own keys
-                    fun atEnd(t: String) = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
-                    var typed by remember { mutableStateOf(atEnd(vm.query)) }
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = if (typed.text == vm.query) typed else atEnd(vm.query), onValueChange = { typed = it; vm.query = it.text },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 18.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
-                        modifier = Modifier.fillMaxWidth().focusRequester(field),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.weight(1f).fillMaxWidth()) { results2(Modifier.fillMaxSize()) }
-            }
-        } else {
-            val keyboard = @Composable {
-                HearthKeys(fr, shift, keyDp, keyGap, ::type, ::turnShift, { key(FireSound.KeySpace) { vm.query += " " } }, ::delete, ::clear)
-            }
-            if (below) {
-                Column(Modifier.fillMaxSize().padding(horizontal = pad), horizontalAlignment = Alignment.CenterHorizontally) {
-                    keyboard()
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.weight(1f).fillMaxWidth()) { results2(Modifier.fillMaxSize()) }
-                }
-            } else {
-                Row(Modifier.fillMaxSize().padding(start = pad, end = pad, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    keyboard()
-                    Box(Modifier.weight(1f).fillMaxHeight()) { results2(Modifier.fillMaxSize()) }
-                }
-            }
+/** With Android's keyboard: a real text field, in the header like Hearth's own. */
+@Composable
+private fun SearchTextField(vm: AppViewModel, modifier: Modifier) {
+    val p = LocalPal.current
+    Row(modifier.fireGlass(p.fire, RoundedCornerShape(50)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SvgIcon(Icons.search, size = 18.dp, color = p.fire.sub)
+        Box(Modifier.weight(1f)) {
+            if (vm.query.isEmpty()) BasicText("Type a title", style = fireText(FireType.BODY, p.fire.sub), maxLines = 1)
+            // the cursor stands after what was already typed with Hearth's own keys
+            fun atEnd(t: String) = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
+            var typed by remember { mutableStateOf(atEnd(vm.query)) }
+            androidx.compose.foundation.text.BasicTextField(
+                value = if (typed.text == vm.query) typed else atEnd(vm.query), onValueChange = { typed = it; vm.query = it.text },
+                singleLine = true, textStyle = fireText(FireType.BODY, p.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent), modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1122,8 +1137,8 @@ private fun CheckLine(title: String, ok: Boolean, detail: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         FireEmberDot(ok, LocalPal.current.fire)
         Column {
-            Label(title, size = 16, weight = FontWeight.SemiBold)
-            SubLabel(detail, size = 13, maxLines = 2)
+            Label(title, size = FireType.ROW, weight = FontWeight.SemiBold)
+            SubLabel(detail, size = FireType.SMALL, maxLines = 2)
         }
     }
 }
@@ -1149,14 +1164,14 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
             item {
                 SubLabel(
                     "Hearth turns this into an Android intent and starts it. It is never run as a shell command, so only the options listed here are understood.",
-                    Modifier.padding(horizontal = 14.dp, vertical = 4.dp), 14, 3,
+                    Modifier.padding(horizontal = 14.dp, vertical = 4.dp), FireType.BODY, 3,
                 )
             }
             if (mode == 1) {
                 item { SectionTitle("Command") }
                 item {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).fireGlass(LocalPal.current.fire, RoundedCornerShape(FireSpec.ROW_RADIUS)).padding(14.dp)) {
-                        Label(LaunchEngine.specToCommand(base), size = 14, maxLines = 8)
+                        Label(LaunchEngine.specToCommand(base), size = FireType.BODY, maxLines = 8)
                     }
                 }
                 item {
@@ -1194,7 +1209,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
             item {
                 SubLabel(
                     "{file.path} {file.uri} {file.name} {file.stem} {rom.dir} {core} {disc.m3u} {pkg} {game.id} {game.source} {game.extra} {game.title}",
-                    Modifier.padding(horizontal = 14.dp), 13, 4,
+                    Modifier.padding(horizontal = 14.dp), FireType.SMALL, 4,
                 )
             }
             item { SectionTitle("Reset") }
@@ -1249,8 +1264,8 @@ fun FirstRunScreen(vm: AppViewModel) {
                     if (learn) androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { if (vm.focusOnceChosen === nextFr) vm.focusOnceChosen = null } }
                     page(if (learn) 16.dp else 0.dp, { CButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known || !learn) Modifier.focusRequester(fr) else Modifier), page = true) }) {
                     if (compactScreen) Mark(64.dp)
-                    Label("Hearth", size = 40, weight = FontWeight.SemiBold)
-                    SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    Label("Hearth", size = 40.sp, weight = FontWeight.SemiBold)
+                    SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     // the focus starts on it until it is learned, then on Next
                     if (learn) SetupCards(
                         listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
@@ -1300,8 +1315,8 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val restored = remember { vm.restores }
                     LaunchedEffect(vm.restores) { if (vm.restores != restored && step == d.settings.firstRunStep) { delay(250); if (vm.dialog == null) runCatching { (if (done) nextFr else fr).requestFocus() } } }
                     page(16.dp, { CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }) {
-                    Label("Where are your games?", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    Label("Where are your games?", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
                     }
                 }
@@ -1313,8 +1328,8 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val moreFr = remember { FocusRequester() }
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
                     page(14.dp, { CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }) {
-                    Label("Artwork and details", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), 16, 4)
+                    Label("Artwork and details", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     val list = rememberScrollState()
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
                         keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
@@ -1346,15 +1361,15 @@ fun FirstRunScreen(vm: AppViewModel) {
                         app.hearth.home.Sounds.switched(); vm.set { x -> x.copy(qam = !x.qam) }
                     }
                     page(16.dp, { CButton(fireSetupNext(true, done), { next() }, page = done) }) {
-                    Label("A few extras", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    Label("A few extras", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupCards(if (menu) cards + quick else cards, fr, 0)
                     }
                 }
                 "Look" -> {
                     page(16.dp, { CButton("Next", { next() }, page = true) }) {
-                    Label("Make it yours", size = 28, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    Label("Make it yours", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupBody {
                         Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.byHand("theme"); vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
                         val onAccent = remember { mutableStateOf<Int?>(null) }
@@ -1369,8 +1384,8 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val gamesDone = d.settings.romRoot.isNotBlank() && d.settings.romRoot != vm.missingRoms && d.systems.isNotEmpty()
                     page(10.dp, { CButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), page = true)
                         CButton("Use Hearth as home app", { vm.openHomeSettings() }) }) {
-                    Label("The fire is lit.", size = 28, weight = FontWeight.SemiBold)
-                    SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), 16, 2)
+                    Label("The fire is lit.", size = 28.sp, weight = FontWeight.SemiBold)
+                    SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupBody {
                         val files = vm.hasStorageAccess()
                         SettingRow("Games", if (!files) "File access is missing. Settings, System" else if (gamesDone) "Games folder found, " + app.hearth.home.counted(d.systems.size, "platform") else "No games found yet. Settings, Library", if (gamesDone && files) "Done" else "Later") { setStep(steps.indexOf("Games")) }
@@ -1386,42 +1401,42 @@ fun FirstRunScreen(vm: AppViewModel) {
 }
 
 /**
- * The words of a setup step and its buttons. Held sideways the buttons stand in the line of the hints, starting under the words, at the same place in
- * every step, as in the kit's FireSetupFrame: buttons that need more room begin further left, and when both don't fit the hints give way.
- * On a narrow screen they stand under the step, [gap] below it.
+ * The words of a setup step and its buttons. Held sideways, and on a 4:3 screen while the hints show, the buttons stand in the line of the hints, starting
+ * under the words, at the same place in every step (the kit's FireSetupBar). On a phone, and on a narrow screen without hints, they stand under the step,
+ * [gap] below it.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SetupPage(
     compact: Boolean, count: String, hints: List<Pair<String, String>>, gap: Dp, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) = Column(Modifier.fillMaxSize()) {
-    val side = if (compact) 24.dp else FireSetupSpec.WORDS
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val shown = barHints(hints)
+    val oneLine = !compact || (shown.isNotEmpty() && maxWidth >= FireSetupSpec.ONE_LINE)
+    val side = if (compact) FireSetupSpec.WORDS_COMPACT else FireSetupSpec.WORDS
     val start = if (compact) 0.dp else FireSpec.EDGE + FireSetupSpec.PANEL_WIDTH
-    Column(Modifier.weight(1f).fillMaxWidth().padding(start = start + side, end = side, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.Center) {
-        BasicText(count, style = fireCaps(LocalPal.current.accent), maxLines = 1)
-        Spacer(Modifier.height(8.dp))
-        words()
-        if (compact) {
-            Spacer(Modifier.height(gap))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = start + side, end = side, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.Center) {
+            BasicText(count, style = fireCaps(LocalPal.current.accent), maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            words()
+            if (!oneLine) {
+                Spacer(Modifier.height(gap))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+            }
         }
-    }
-    if (compact) HintBar(hints)
-    else androidx.compose.ui.layout.Layout(
-        listOf<@Composable () -> Unit>({ Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() } }, { HintItems(hints) }),
-        Modifier.fillMaxWidth().height(FireSpec.BAR),
-    ) { (left, right), c ->
-        val edge = 28.dp.roundToPx()
-        val b = left.map { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = (c.maxWidth - 2 * edge).coerceAtLeast(0), maxHeight = c.maxHeight)) }
-        val width = b.maxOfOrNull { it.width } ?: 0
-        val x = minOf((start + side).roundToPx(), c.maxWidth - edge - width)
-        // measured with all the room there is: this is what the hints need
-        val h = right.map { it.measure(androidx.compose.ui.unit.Constraints(maxHeight = c.maxHeight)) }
-        val need = h.maxOfOrNull { it.width } ?: 0
-        layout(c.maxWidth, c.maxHeight) {
-            b.forEach { it.place(x, (c.maxHeight - it.height) / 2) }
-            if (x + width + 20.dp.roundToPx() + need + edge <= c.maxWidth) h.forEach { it.place(c.maxWidth - edge - it.width, (c.maxHeight - it.height) / 2) }
-        }
+        if (oneLine) {
+            // The kit measures a hint no wider than the room there is, so on a tight line A would lose its word. Until it asks how much the hint
+            // needs, Hearth leaves the hints out there itself, as the guide says
+            val dens = androidx.compose.ui.platform.LocalDensity.current
+            val edge = if (compact) side else 28.dp
+            var used by remember { mutableStateOf(0.dp) }
+            val word = androidx.compose.ui.text.rememberTextMeasurer().measure(shown.firstOrNull { it.priority <= 0 }?.label.orEmpty(), fireText(FireType.HINT, LocalPal.current.text)).size.width
+            val need = FireSpec.HINT_KEY + 8.dp + with(dens) { word.toDp() }
+            val room = this@BoxWithConstraints.maxWidth - minOf(start + side, this@BoxWithConstraints.maxWidth - edge - used) - used - 20.dp - edge
+            FireSetupBar(LocalPal.current.fire, if (room >= need) shown else emptyList(), start = start + side, side = edge) {
+                Row(Modifier.onSizeChanged { used = with(dens) { it.width.toDp() } }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+            }
+        } else HintBar(hints)
     }
 }
 
@@ -1491,7 +1506,7 @@ private fun SetupSide(labels: List<String>, step: Int) {
             labels.forEachIndexed { j, name ->
                 Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.width(10.dp), contentAlignment = Alignment.Center) { FireEmberDot(j <= step, f, size = if (j == step) 10.dp else 8.dp, strong = j == step) }
-                    Label(name, size = 14, color = if (j == step) f.text else if (j < step) f.sub else f.sub.copy(alpha = 0.55f), weight = if (j == step) FontWeight.Bold else FontWeight.Medium)
+                    Label(name, size = FireType.BODY, color = if (j == step) f.text else if (j < step) f.sub else f.sub.copy(alpha = 0.55f), weight = if (j == step) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }

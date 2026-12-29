@@ -106,6 +106,8 @@ import app.hearth.home.Screen
 import app.hearth.home.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.hearth.home.ui.firelight.FireType
+import androidx.compose.ui.unit.sp
 
 /** Opens the Quick Access Menu, or null while it is switched off. */
 val LocalQamOpen = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -375,8 +377,8 @@ private fun Modifier.quickPanel(f: FirePal, sheet: Boolean): Modifier = this
 @Composable
 private fun QamHeader(title: String, sub: String, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Label(title, size = 24, weight = FontWeight.SemiBold)
-        SubLabel(sub, size = 13, maxLines = 1)
+        Label(title, size = FireType.CARD_TITLE, weight = FontWeight.SemiBold)
+        SubLabel(sub, size = FireType.SMALL, maxLines = 1)
     }
 }
 
@@ -456,8 +458,8 @@ private fun QRow(
             val c = if (danger) f.onDanger.copy(alpha = 0.88f) else fireInk(on, f.onFocusSub, f.sub, LocalAnim.current)
             Row(Modifier.widthIn(max = 170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val text = value ?: tag
-                if (text != null) Label(text, Modifier.weight(1f, fill = false), 14, c, FontWeight.Medium)
-                if (chevron) Label("\u203A", size = 18, color = c)
+                if (text != null) Label(text, Modifier.weight(1f, fill = false), FireType.HINT, c, FontWeight.Medium)
+                if (chevron) Label("\u203A", size = 18.sp, color = c)
             }
         })
     }
@@ -488,11 +490,11 @@ private fun InfoCard(title: String, value: String?, sub: String? = null, frac: F
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Label(title, Modifier.weight(1f), 14, weight = FontWeight.SemiBold)
-            if (value != null) Label(value, Modifier.padding(start = 8.dp), 14, LocalPal.current.sub, FontWeight.SemiBold)
+            Label(title, Modifier.weight(1f), FireType.HINT, weight = FontWeight.SemiBold)
+            if (value != null) Label(value, Modifier.padding(start = 8.dp), FireType.HINT, LocalPal.current.sub, FontWeight.SemiBold)
         }
         if (frac != null) FireBarTrack(frac, p.fire, LocalPal.current.sub.copy(alpha = 0.25f))
-        if (sub != null) Label(sub, size = 12, color = LocalPal.current.sub, maxLines = 2)
+        if (sub != null) Label(sub, size = FireType.CAPS, color = LocalPal.current.sub, maxLines = 2)
     }
     }
 }
@@ -597,8 +599,8 @@ private fun SliderRow(vm: AppViewModel, title: String, icon: List<String>, value
                 SvgIcon(icon, size = 20.dp, color = fireInk(focused, p.fire.onFocusAccent, p.text, LocalAnim.current), stroke = 2f)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Label(title, size = 14, weight = FontWeight.SemiBold)
-                        Label(if (editing) "$value%  ·  " + LocalLetters.current.of("A") + " to confirm" else "$value%", size = 14, color = if (editing) LocalPal.current.accent else LocalPal.current.sub, weight = FontWeight.SemiBold)
+                        Label(title, size = FireType.HINT, weight = FontWeight.SemiBold)
+                        Label(if (editing) "$value%  ·  " + LocalLetters.current.of("A") + " to confirm" else "$value%", size = FireType.HINT, color = if (editing) LocalPal.current.accent else LocalPal.current.sub, weight = FontWeight.SemiBold)
                     }
                     Row(
                         Modifier.fillMaxWidth().height(22.dp)
@@ -784,7 +786,7 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
         if (cur.systemId != "android") item { QRow("Rescan this platform", "Look for new games in its folder", icon = QIcons.rescan) { close(); vm.rescanSystem(cur.systemId) } }
         item { QRow("Platform settings", null, sys.name, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(cur.systemId)) } }
     } else {
-        item { SubLabel("Open a platform or a game to see its options here.", Modifier.padding(10.dp), 15, 3) }
+        item { SubLabel("Open a platform or a game to see its options here.", Modifier.padding(10.dp), FireType.BODY, 3) }
     }
 }
 
@@ -792,14 +794,14 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
 
 private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
     when (vm.runningState) {
-        1 -> item { SubLabel("Looking for running apps", Modifier.padding(10.dp), 15, 2) }
+        1 -> item { SubLabel("Looking for running apps", Modifier.padding(10.dp), FireType.BODY, 2) }
         3 -> {
-            item { SubLabel("Root did not answer. Check Magisk and try again.", Modifier.padding(10.dp), 15, 3) }
+            item { SubLabel("Root did not answer. Check Magisk and try again.", Modifier.padding(10.dp), FireType.BODY, 3) }
             item { QRow("Refresh", icon = QIcons.reboot) { vm.loadRunning() } }
         }
         else -> {
             if (vm.running.isEmpty()) {
-                item { SubLabel("No other apps are running.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 15, 2) }
+                item { SubLabel("No other apps are running.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), FireType.BODY, 2) }
                 item { QRow("Refresh", icon = QIcons.reboot) { vm.loadRunning() } }
             }
             vm.running.forEach { a ->
@@ -810,8 +812,8 @@ private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 AppIcon(a.pkg, 36.dp)
                                 Column(Modifier.weight(1f)) {
-                                    Label(a.label, size = 15, weight = FontWeight.SemiBold)
-                                    Label(a.memory + "  ·  " + a.ago, size = 12, color = LocalPal.current.sub)
+                                    Label(a.label, size = FireType.BODY, weight = FontWeight.SemiBold)
+                                    Label(a.memory + "  ·  " + a.ago, size = FireType.CAPS, color = LocalPal.current.sub)
                                 }
                             }
                         }
@@ -839,8 +841,8 @@ private fun DownloadCard(d: AppViewModel.Download, onFocus: () -> Unit) {
             FireEmberDot(true, p.fire)
             FireDownloading(d.progress, p.fire, LocalItemFocused.current, Modifier.weight(1f), LocalAnim.current) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Label(d.name, size = 14, weight = FontWeight.SemiBold)
-                    SubLabel(d.sub, size = 12)
+                    Label(d.name, size = FireType.HINT, weight = FontWeight.SemiBold)
+                    SubLabel(d.sub, size = FireType.CAPS)
                 }
             }
         }
@@ -895,7 +897,7 @@ private fun DismissRow(title: String, value: String?, sub: String, kind: String,
 
 private fun LazyListScope.notificationsTab(access: Boolean, ctx: Context, close: () -> Unit, onItem: (String, String?) -> Unit) {
     if (!access) {
-        item { SubLabel("Hearth only reads them to show them here. Nothing is stored or sent anywhere.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 13, 3) }
+        item { SubLabel("Hearth only reads them to show them here. Nothing is stored or sent anywhere.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), FireType.SMALL, 3) }
         item {
             StepCard(1, "Allow restricted settings", "Android 13 and newer block this for apps that are not from Google Play. In App info, open the three-dot menu.", "App info") {
                 startIntent(ctx, Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
@@ -912,7 +914,7 @@ private fun LazyListScope.notificationsTab(access: Boolean, ctx: Context, close:
     val list = Notifs.items
     if (media != null) item(key = "media") { MediaCard(media, onItem) }
     if (list.isEmpty() && media == null) {
-        item { SubLabel("No notifications right now. New ones from your other apps show up here.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), 14, 3) }
+        item { SubLabel("No notifications right now. New ones from your other apps show up here.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), FireType.HINT, 3) }
     }
     list.forEach { n -> item(key = n.key) { NotifRow(n, close, onItem) } }
     if (list.isNotEmpty()) item(key = "clear") {
@@ -927,10 +929,10 @@ private fun StepCard(n: Int, title: String, text: String, button: String, onClic
         Modifier.fillMaxWidth().fireGlass(p.fire, RoundedCornerShape(18.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Label(n.toString(), Modifier.padding(horizontal = 6.dp), 22, p.accent, FontWeight.SemiBold)
+        Label(n.toString(), Modifier.padding(horizontal = 6.dp), FireType.MENU_TITLE, p.accent, FontWeight.SemiBold)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Label(title, size = 15, weight = FontWeight.SemiBold)
-            Label(text, size = 12, color = LocalPal.current.sub, maxLines = 4)
+            Label(title, size = FireType.BODY, weight = FontWeight.SemiBold)
+            Label(text, size = FireType.CAPS, color = LocalPal.current.sub, maxLines = 4)
         }
         CButton(button, onClick)
     }
@@ -949,11 +951,11 @@ private fun NotifRow(n: NItem, close: () -> Unit, onItem: (String, String?) -> U
                 AppIcon(n.pkg, 32.dp)
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Label(n.app, Modifier.weight(1f), 11, LocalPal.current.sub)
-                        Label(shortAgo(n.whenMs), Modifier.padding(start = 8.dp), 11, LocalPal.current.sub)
+                        Label(n.app, Modifier.weight(1f), FireType.CAPS, LocalPal.current.sub)
+                        Label(shortAgo(n.whenMs), Modifier.padding(start = 8.dp), FireType.CAPS, LocalPal.current.sub)
                     }
-                    Label(if (n.hidden) "Contents hidden" else n.title, size = 14, weight = FontWeight.SemiBold)
-                    if (!n.hidden && n.text.isNotBlank()) Label(n.text, size = 13, color = LocalPal.current.sub, maxLines = 2)
+                    Label(if (n.hidden) "Contents hidden" else n.title, size = FireType.HINT, weight = FontWeight.SemiBold)
+                    if (!n.hidden && n.text.isNotBlank()) Label(n.text, size = FireType.SMALL, color = LocalPal.current.sub, maxLines = 2)
                 }
             }
         }
@@ -979,17 +981,17 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
             }
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Label(m.app, Modifier.weight(1f), 11, LocalPal.current.sub)
-                    Label(if (m.playing) "Now playing" else "Paused", Modifier.padding(start = 8.dp), 11, LocalPal.current.sub)
+                    Label(m.app, Modifier.weight(1f), FireType.CAPS, LocalPal.current.sub)
+                    Label(if (m.playing) "Now playing" else "Paused", Modifier.padding(start = 8.dp), FireType.CAPS, LocalPal.current.sub)
                 }
-                Label(m.title, size = 14, weight = FontWeight.SemiBold)
-                if (m.artist.isNotBlank()) Label(m.artist, size = 12, color = LocalPal.current.sub)
+                Label(m.title, size = FireType.HINT, weight = FontWeight.SemiBold)
+                if (m.artist.isNotBlank()) Label(m.artist, size = FireType.CAPS, color = LocalPal.current.sub)
             }
         }
         if (m.dur > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label(clock(pos), size = 10, color = LocalPal.current.sub)
+            Label(clock(pos), size = 10.sp, color = LocalPal.current.sub)
             FireBarTrack(pos.toFloat() / m.dur, p.fire, p.text.copy(alpha = 0.16f), Modifier.weight(1f), height = 4.dp)
-            Label(clock(m.dur), size = 10, color = LocalPal.current.sub)
+            Label(clock(m.dur), size = 10.sp, color = LocalPal.current.sub)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             HButton({ Notifs.previous() }, icon = FireIcons.previous, size = 40.dp, onFocus = { onItem("media", null) })

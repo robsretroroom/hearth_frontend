@@ -85,6 +85,9 @@ import app.hearth.home.Screen
 import kotlin.math.roundToInt
 import app.hearth.home.ThemeMode
 import app.hearth.home.Updater
+import app.hearth.home.ui.firelight.FireType
+import androidx.compose.ui.unit.sp
+import app.hearth.home.ui.firelight.FireView
 
 /** The pages of Settings, in the order of their cards: Hearth's own first, then the three every app of the suite has. */
 object SettingsPages {
@@ -189,8 +192,8 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
         "Settings", listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back", "L1/R1" to "Page"), status = true, hasTrailing = false,
         headerCenter = {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Label(settingsCards[page].title, size = 30, weight = FontWeight.SemiBold)
-                if (wide) SubLabel("Settings", Modifier.padding(bottom = 5.dp), size = 15, maxLines = 1)
+                Label(settingsCards[page].title, size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
+                if (wide) SubLabel("Settings", Modifier.padding(bottom = 5.dp), size = FireType.BODY, maxLines = 1)
             }
         },
     ) {
@@ -269,7 +272,7 @@ private fun UpdateRow(vm: AppViewModel) {
 private fun Note(text: String) {
     val about = LocalAbout.current
     FocusBox({}, Modifier.fillMaxWidth(), onFocus = { about?.invoke("", null) }, readOnly = true) {
-        SubLabel(text, Modifier.padding(horizontal = 16.dp, vertical = 9.dp), 14, 6)
+        SubLabel(text, Modifier.padding(horizontal = 16.dp, vertical = 9.dp), FireType.BODY, 6)
     }
 }
 
@@ -412,7 +415,7 @@ private fun LibraryPage(vm: AppViewModel) {
         item { SectionTitle("View") }
         item { SettingRow("View", "How your games are shown", gameView(s0).title) { openViews(vm, gameViews(vm)) } }
         // only Showcase opens a game's page with A, so only there it is asked
-        if (gameView(s0) == GameView.Showcase) item {
+        if (gameView(s0) == FireView.Showcase) item {
             val a = LocalLetters.current.of("A")
             ToggleRow("Open game page first", "$a opens the page, not the game", s0.gamePageFirst, more = "Held sideways, $a on a game opens its page. Off: it starts the game, as it always does held upright. Hold $a for the game menu") { v -> vm.set { x -> x.copy(gamePageFirst = v) } }
         }
@@ -426,9 +429,9 @@ private fun LibraryPage(vm: AppViewModel) {
             }
         }
         if (s0.suiteFolder.isNotBlank() || folders.size > 1) item {
-            SettingRow("Hearth folder", if (vm.suiteMissing) "Hearth folder not found" else s0.suiteFolder.ifBlank { "Two were found" }, if (vm.suiteMissing) "Not found" else if (folders.size > 1) "Choose" else null, more = if (vm.suiteMissing) null else elsewhere(s0.suiteFolder).ifBlank { null }) {
+            SettingRow("Hearth folder", if (vm.suiteLost) "Hearth folder not found" else s0.suiteFolder.ifBlank { "Two were found" }, if (vm.suiteLost) "Not found" else if (folders.size > 1) "Choose" else null, more = if (vm.suiteLost) null else elsewhere(s0.suiteFolder).ifBlank { null }) {
                 vm.dialog = if (folders.size > 1) Dlg.TwoFolders
-                else if (vm.suiteMissing) Dlg.Info("Hearth folder not found", s0.suiteFolder + "\n\nIf it is on an SD card, put the card back in. Nothing was deleted, your games come back with it.")
+                else if (vm.suiteLost) Dlg.Info("Hearth folder not found", s0.suiteFolder + "\n\nIf it is on an SD card, put the card back in. Nothing was deleted, your games come back with it.")
                 else Dlg.Info("The Hearth folder", s0.suiteFolder + "\n\nAll Hearth apps use it: Roms for the games, Backups, Shared for favorites, and Saves for Cauldron.")
             }
         }
@@ -475,7 +478,7 @@ private fun BackupPage(vm: AppViewModel) {
         item { ToggleRow("Weekly backup", "Keeps the newest ten", s.weeklyBackup) { v -> vm.set { x -> x.copy(weeklyBackup = v) } } }
         item { ToggleRow("Include API keys", "Off by default. Anyone with the file could use them", s.backupKeys) { v -> vm.set { x -> x.copy(backupKeys = v) } } }
         item { SectionTitle("Restore") }
-        if (files.isEmpty()) item { SubLabel("No backups found in $place.", Modifier.padding(horizontal = 14.dp), 15) }
+        if (files.isEmpty()) item { SubLabel("No backups found in $place.", Modifier.padding(horizontal = 14.dp), FireType.BODY) }
         files.forEach { f ->
             item {
                 SettingRow(f.name.removePrefix("hearth-backup-").removeSuffix(".json"), null, "Restore") {
@@ -484,7 +487,7 @@ private fun BackupPage(vm: AppViewModel) {
             }
         }
         item { SectionTitle("From other frontends") }
-        item { SubLabel("Scan your platforms first so Hearth knows your games.", Modifier.padding(horizontal = 14.dp), 14, 2) }
+        item { SubLabel("Scan your platforms first so Hearth knows your games.", Modifier.padding(horizontal = 14.dp), FireType.BODY, 2) }
         item { SettingRow("ES-DE", "Pick the ES-DE folder. Favorites and covers come over") { vm.pickFolder?.invoke { vm.importFrom("esde", it) } } }
         item { SettingRow("Pegasus", "Pick the folder with metadata.pegasus.txt. Launch commands come over") { vm.pickFolder?.invoke { vm.importFrom("pegasus", it) } } }
         item { SettingRow("Folder of images", "Pictures named like the games become covers") { vm.pickFolder?.invoke { vm.importFrom("media", it) } } }

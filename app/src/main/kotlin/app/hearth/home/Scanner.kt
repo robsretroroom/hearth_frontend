@@ -15,17 +15,40 @@ object Scanner {
     fun clean(name: String): String =
         name.replace(Regex("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]"), "").replace('_', ' ').trim().ifBlank { name }
 
-    fun scan(sys: SystemCfg, cleanNames: Boolean): List<GameEntry> {
+    /** What is in a folder; null when it can't be read. The tests put their own answer here. */
+    internal var list: (File) -> Array<File>? = { it.listFiles() }
+
+    /** The files below [root], [depth] folders deep. What can't be read goes to [unread]. */
+    internal fun files(root: File, depth: Int, unread: MutableCollection<File>?, enter: (File) -> Boolean = { true }): List<File> {
+        val out = ArrayList<File>()
+        fun into(dir: File, left: Int) {
+            val kids = list(dir)
+            if (kids == null) { unread?.add(dir); return }
+            for (f in kids) when {
+                f.isDirectory -> if (left > 1 && enter(f)) into(f, left - 1)
+                f.isFile -> out += f
+                // it was in the list a moment ago and can't be looked at now
+                else -> unread?.add(f)
+            }
+        }
+        into(root, depth)
+        return out
+    }
+
+    /** The games in the folder of [sys]. [unread] gets every folder that could not be read: about the games in it this list says nothing. */
+    fun scan(sys: SystemCfg, cleanNames: Boolean, unread: MutableCollection<File>? = null): List<GameEntry> {
         val root = File(sys.folder)
-        if (sys.folder.isBlank() || !root.isDirectory) return emptyList()
-        if (sys.catalogId == "pc" || sys.id == "pc") return GameNativeExport.scan(root)
+        if (sys.folder.isBlank()) return emptyList()
+        if (!root.isDirectory) {
+            // it is only gone for good when the folder above can be read and it is not in there
+            if (root.parentFile?.let { list(it) }?.none { it.name == root.name } != true) unread?.add(root)
+            return emptyList()
+        }
+        if (sys.catalogId == "pc" || sys.id == "pc") return GameNativeExport.scan(root, unread)
         // a saved system keeps its own copy of the list, so formats added later are merged in from the catalog
         val exts = (sys.extensions + (Catalog.system(sys.catalogId)?.exts ?: emptyList())).map { it.lowercase().trimStart('.') }.toSet()
-        val files = root.walkTopDown()
-            .maxDepth(4)
-            .onEnter { it == root || (!it.name.startsWith(".") && it.name.lowercase() !in skipDirs) }
-            .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in exts }
-            .toList()
+        val files = files(root, 4, unread) { !it.name.startsWith(".") && it.name.lowercase() !in skipDirs }
+            .filter { !it.name.startsWith(".") && it.extension.lowercase() in exts }
 
         val exclude = HashSet<String>()
         val discCount = HashMap<String, Int>()

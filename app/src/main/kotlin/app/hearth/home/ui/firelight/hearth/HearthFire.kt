@@ -72,6 +72,8 @@ import app.hearth.home.ui.firelight.fireFocus
 import app.hearth.home.ui.firelight.fireGlass
 import app.hearth.home.ui.firelight.fireText
 import app.hearth.home.ui.firelight.fireTitle
+import app.hearth.home.ui.firelight.FireBarButton
+import app.hearth.home.ui.firelight.fireInOrder
 
 // Hearth's own Firelight parts: the screens only Hearth has, drawn exactly as the canvas "Firelight — all four apps"
 // shows them. Not shared with the other apps. Each layout only draws: Hearth passes its data, which item is focused,
@@ -137,7 +139,7 @@ fun FireHearthHome(
         FireButton("+ Add platform", pal, false, height = 40.dp)
         FireButton("Reorder", pal, false, height = 40.dp)
     },
-    barLeft: @Composable RowScope.() -> Unit = { FireButton("Apps", pal, false, icon = FireIcons.appsStack, height = 42.dp) },
+    barLeft: @Composable RowScope.() -> Unit = { FireBarButton("Apps", FireIcons.appsStack, pal, false) },
     hints: List<FireHint> = listOf(FireHint("A", "Open"), FireHint("Y", "Search"), FireHint("B", "Library"), FireHint("Start", "Menu")),
 ) {
     Column(modifier.fillMaxSize()) {
@@ -175,7 +177,7 @@ fun FireHearthHome(
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), content = under)
-        FireBottomBar(pal, hints, side = side, left = barLeft)
+        FireBottomBar(pal, fireInOrder(hints), side = side, left = barLeft)
     }
 }
 
@@ -204,7 +206,7 @@ fun FireHearthGames(
     tabModifier: (Int) -> Modifier = { Modifier },
     cover: @Composable BoxScope.() -> Unit,
     barLeft: @Composable RowScope.() -> Unit = {
-        FireButton("Apps", pal, false, icon = FireIcons.appsStack, height = 42.dp)
+        FireBarButton("Apps", FireIcons.appsStack, pal, false)
     },
     hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Systems"), FireHint("Start", "Menu")),
 ) {
@@ -235,14 +237,14 @@ fun FireHearthGames(
                     ) {
                         if (on) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                BasicText(g.title, style = fireTitle(21.sp, pal.onFocus), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                BasicText(g.title, style = fireTitle(FireType.LIST_NAME_FOCUSED, pal.onFocus), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     g.facts.forEach { BasicText(it, style = fireText(FireType.SMALL, pal.onFocusSub), maxLines = 1) }
                                 }
                             }
                         } else {
                             if (g.favorite) FireIcon(FireIcons.star, androidx.compose.ui.graphics.Color(0xFFFFC56B), size = 15.dp, stroke = 1.2f, filled = true)
-                            BasicText(g.title, style = fireText(17.sp, pal.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(g.title, style = fireText(FireType.LIST_NAME, pal.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -257,7 +259,7 @@ fun FireHearthGames(
                 }
             }
         }
-        FireBottomBar(pal, hints, left = barLeft)
+        FireBottomBar(pal, fireInOrder(hints), left = barLeft)
     }
 }
 
@@ -280,7 +282,7 @@ fun FireHearthQuick(
             FireQuickTabs(HearthQuickTabs, HearthQuickTabNames, activeTab, pal)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (activeTab == 0) 14.dp else 10.dp), content = content)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                FireHints(listOf(FireHint("A", "Select"), FireHint("L1/R1", "Tab"), FireHint("B", "Close")), pal)
+                FireHints(fireInOrder(listOf(FireHint("A", "Select"), FireHint("L1/R1", "Tab"), FireHint("B", "Close"))), pal)
             }
         }
     }
@@ -325,7 +327,7 @@ fun FireHearthShowcase(
     tabModifier: (Int) -> Modifier = { Modifier },
     coverArt: (@Composable BoxScope.(Int) -> Unit)? = null,
     barLeft: @Composable RowScope.() -> Unit = {
-        FireButton("Apps", pal, false, icon = FireIcons.appsStack, height = 42.dp)
+        FireBarButton("Apps", FireIcons.appsStack, pal, false)
     },
     hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Systems")),
 ) {
@@ -356,7 +358,7 @@ fun FireHearthShowcase(
                 }
             }
         }
-        FireBottomBar(pal, hints, left = barLeft)
+        FireBottomBar(pal, fireInOrder(hints), left = barLeft)
     }
 }
 
@@ -394,7 +396,7 @@ fun FireHearthApps(
                 }
             }
         }
-        FireBottomBar(pal, hints, side = side, left = barLeft)
+        FireBottomBar(pal, fireInOrder(hints), side = side, left = barLeft)
     }
 }
 
@@ -452,7 +454,7 @@ fun FireHearthSwitcher(
                 }
             }
         }
-        FireBottomBar(pal, hints, left = { FireButton("Close all", pal, false, height = 42.dp) })
+        FireBottomBar(pal, fireInOrder(hints), left = { FireButton("Close all", pal, false, height = 42.dp) })
     }
 }
 

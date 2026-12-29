@@ -69,6 +69,8 @@ import app.hearth.home.InputBus
 import app.hearth.home.Installer
 import app.hearth.home.Pad
 import app.hearth.home.QAM_TOUR_STEPS
+import app.hearth.home.ui.firelight.FireType
+import androidx.compose.ui.unit.sp
 
 private const val TOUR_STEPS = 5
 
@@ -131,7 +133,7 @@ private fun TourLibrary(systems: List<TourSystem>, demo: Boolean, sel: Int, show
             HintKey("L1", true, dim = true)
             systems.forEachIndexed { i, sys ->
                 Box(Modifier.clip(RoundedCornerShape(50)).background(if (i == sel) p.text.copy(alpha = 0.14f) else Color.Transparent).padding(horizontal = 12.dp, vertical = 7.dp)) {
-                    Label(sys.name + " (" + sys.count + ")", size = 15, color = if (i == sel) LocalPal.current.text else LocalPal.current.sub, weight = if (i == sel) FontWeight.SemiBold else FontWeight.Normal)
+                    Label(sys.name + " (" + sys.count + ")", size = FireType.BODY, color = if (i == sel) LocalPal.current.text else LocalPal.current.sub, weight = if (i == sel) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
             HintKey("R1", true, dim = true)
@@ -148,7 +150,7 @@ private fun TourLibrary(systems: List<TourSystem>, demo: Boolean, sel: Int, show
                             Box(Modifier.fillMaxWidth().aspectRatio(0.8f).fireFocus(focusFirst && i == 0, FireFocusKind.Grow, 10.dp, p.fire, false).clip(RoundedCornerShape(10.dp))) {
                                 FireMissingCover(g, p.fire, Modifier.fillMaxSize(), showTitle = false)
                             }
-                            SubLabel(g, size = 11, maxLines = 1)
+                            SubLabel(g, size = FireType.CAPS, maxLines = 1)
                         } else Spacer(Modifier.fillMaxWidth().aspectRatio(0.8f))
                     }
                 }
@@ -207,7 +209,11 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
         }
     }
     // what each card talks about: with a controller the hints, by touch the buttons
-    val at = { key: String -> vm.tourTargets[key] }
+    val at = { key: String ->
+        // the hints are ringed as one group
+        if (key == "hints") vm.tourTargets.filterKeys { it.startsWith("hint-") }.values.reduceOrNull { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+        else vm.tourTargets[key]
+    }
     val keys = when (step) {
         1 -> listOf("tile")
         2 -> if (compact) listOf("add", "apps", "search", if (at("menu") != null) "menu" else "hint-Start")
@@ -268,7 +274,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel(
                         if (empty) "Your library is empty, so the games in this tour are samples. They are not real. Hearth starts your emulators and has no games of its own."
                         else "Five short cards show the buttons that matter. You can see this tour again in Settings, System.",
-                        size = 15, maxLines = 6,
+                        size = FireType.BODY, maxLines = 6,
                     )
                 }
                 1 -> {
@@ -276,7 +282,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel(
                         if (empty || marks.isEmpty()) "Each platform you add is listed on this screen with its game count. Open one to see its games."
                         else "Each entry is a platform with its game count. " + (if (compact) "Tap one" else "Press " + LocalLetters.current.of("A") + " on one") + " to open its games.",
-                        size = 15, maxLines = 6,
+                        size = FireType.BODY, maxLines = 6,
                     )
                 }
                 2 -> {
@@ -284,7 +290,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel(
                         if (compact) "The marked buttons open your apps, search every platform and open the menu with Settings. Add platform sets up a new one."
                         else LocalLetters.current.of("Y") + " searches every platform at once. Start opens the menu with Settings and the app switcher. Add platform sets up a new one.",
-                        size = 15, maxLines = 6,
+                        size = FireType.BODY, maxLines = 6,
                     )
                 }
                 3 -> {
@@ -292,7 +298,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel(
                         if (compact) tapSays(d.settings, upright()) + ". Hold it for its menu: artwork, rename and emulator."
                         else LocalLetters.current.of("A") + " plays it. " + LocalLetters.current.of("X") + " opens its menu: artwork, rename and emulator. " + LocalLetters.current.of("Y") + " marks a favorite. L1 and R1 jump to the next platform.",
-                        size = 15, maxLines = 7,
+                        size = FireType.BODY, maxLines = 7,
                     )
                     if (empty) TourLibrary(DEMO_SYSTEMS, true, demoSel, showGames = true, focusFirst = true)
                 }
@@ -301,12 +307,12 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                         DTitle("Now add your games")
                         SubLabel(
                             "Put your ROMs in one folder per platform, for example " + (d.settings.romRoot.ifBlank { "Hearth/Roms" }) + "/SNES. Hearth finds them the next time it opens. Hearth does not include games.",
-                            size = 15, maxLines = 8,
+                            size = FireType.BODY, maxLines = 8,
                         )
                     } else {
                         DTitle("You are set")
-                        SubLabel("Settings has the rest. If a game does not start, Settings, System has Copy launch log, and the tour can be replayed there.", size = 15, maxLines = 6)
-                        if (BuildConfig.QAM) SubLabel("The Quick Access Menu has volume, Wi-Fi and running apps. Turn it on in Settings.", size = 15, maxLines = 3)
+                        SubLabel("Settings has the rest. If a game does not start, Settings, System has Copy launch log, and the tour can be replayed there.", size = FireType.BODY, maxLines = 6)
+                        if (BuildConfig.QAM) SubLabel("The Quick Access Menu has volume, Wi-Fi and running apps. Turn it on in Settings.", size = FireType.BODY, maxLines = 3)
                     }
                 }
             }
@@ -391,7 +397,7 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel(
                         if (touch) "The round button at the top right opens it."
                         else "Select opens it on every Hearth screen. By touch, the round button at the top right does.",
-                        size = 15, maxLines = 6,
+                        size = FireType.BODY, maxLines = 6,
                     )
                 }
                 1 -> {
@@ -399,23 +405,23 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel(
                         if (touch) "Each round button is a tab. Tap one to switch."
                         else "Each round button is a tab. L1 and R1 switch between them. " + LocalLetters.current.of("B") + " goes back to them from a list.",
-                        size = 15, maxLines = 6,
+                        size = FireType.BODY, maxLines = 6,
                     )
                 }
                 2 -> {
                     DTitle("Quick settings")
-                    SubLabel("Volume, brightness, Wi-Fi, Bluetooth, rotation lock and the theme, without leaving the screen you are on.", size = 15, maxLines = 6)
+                    SubLabel("Volume, brightness, Wi-Fi, Bluetooth, rotation lock and the theme, without leaving the screen you are on.", size = FireType.BODY, maxLines = 6)
                 }
                 3 -> {
                     DTitle("This game")
-                    SubLabel("Options for the game you have focused. On the platform list this tab has the platform's settings instead.", size = 15, maxLines = 6)
+                    SubLabel("Options for the game you have focused. On the platform list this tab has the platform's settings instead.", size = FireType.BODY, maxLines = 6)
                 }
                 else -> {
                     DTitle("Closing it")
                     SubLabel(
                         (if (touch) "Tap outside the menu to close it." else LocalLetters.current.of("B") + " closes it from the tabs, Select from everywhere.") +
                             " You can see this tour again in Settings, Controls.",
-                        size = 15, maxLines = 6,
+                        size = FireType.BODY, maxLines = 6,
                     )
                 }
             }
@@ -469,8 +475,8 @@ fun TipBanner(vm: AppViewModel, tip: Dlg.Tip, cardMod: Modifier) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label(title, size = 16, weight = FontWeight.SemiBold)
-                SubLabel(body, size = 14, maxLines = 3)
+                Label(title, size = FireType.ROW, weight = FontWeight.SemiBold)
+                SubLabel(body, size = FireType.BODY, maxLines = 3)
             }
             CButton("Later", { vm.closeTip(tip) })
             CButton(actionLabel, action, Modifier.focusRequester(fr), page = true)

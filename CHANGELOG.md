@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0-rc23
+**Firelight:** Hearth waits for the SD card, and the search is easier with a controller. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Hearth waits for a slow SD card.
+- A scan never loses games.
+- Search: R1 goes to the results, L1 back.
+- After the lock screen or a restart Hearth notices by itself when the SD card is ready. "Hearth folder not found" only comes when the card is still missing after 30 seconds, and only once.
+- When the card comes, Hearth looks for new games, takes over the shared favorites and writes the weekly backup if one is due.
+- If the storage goes away during a scan, or a folder can't be read, every game stays in the library.
+- Search starts on Q. On a result A does what it does in the library, X opens the options and B closes the search. Titles that begin with your letters come first.
+- With Android's keyboard you type in the header too.
+- The window "View" has no buttons: choosing closes it.
+- Every bar shows its buttons in the same order, with more room between them. On a 4:3 screen Search is at the top.
+- Setup on a 4:3 screen: the buttons are in the line of the hints.
+- Lists to choose from mark every entry that isn't the current one with a coal.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/0871756
+
 ## 0.3.0-rc22
 **Firelight:** one place for the view of your games. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
