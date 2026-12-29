@@ -29,8 +29,10 @@ class SuiteTest {
     @Before fun setUp() {
         inner = tmp.newFolder("inner"); card = tmp.newFolder("card")
         storages(true)
+        // never the real internet: a slow answer from there would fail a test that is fine
+        Net.testOnline = true; Net.testAnswer = { throw java.io.IOException("no internet in the tests") }
     }
-    @After fun tearDown() { Suite.storages = before }
+    @After fun tearDown() { Suite.storages = before; Net.testAnswer = null; Net.testOnline = null }
 
     private fun storages(cardIn: Boolean) {
         Suite.storages = { listOfNotNull(Suite.Storage("primary", "Internal storage", inner), if (cardIn) Suite.Storage("1234-5678", "SD card", card) else null) }
