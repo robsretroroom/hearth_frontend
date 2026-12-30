@@ -14,6 +14,12 @@ It waits for kit 40, and starts when Paul says "start".
     can't help. The same window after a start from Roost.
   - The game stays in the library and doesn't count as played.
   - Tests: file there, file gone, a shortcut without its file, no file access, each from Hearth and from Roost.
+- **New icons for three tabs of the quick menu** (Paul picked set A from a picture): Quick settings two switches, Activity a pulse, Shortcuts a jump arrow. This
+  game, Running apps and Notifications stay. They should come with kit 40: Paul asks the guide chat. The drawings, on the 24 grid:
+  - switches: `M6 3.2h12a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 1 0-7z`, `M6 13.8h12a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 1 0-7z`,
+    `M17.3 6.7a.7 .7 0 1 0 1.4 0a.7 .7 0 1 0-1.4 0`, `M5.3 17.3a.7 .7 0 1 0 1.4 0a.7 .7 0 1 0-1.4 0`
+  - pulse: `M2.5 12h4l3-8 5 16 3-8h4`
+  - jump arrow: `M14.5 4.5l6 6-6 6`, `M20.5 10.5H10a6.5 6.5 0 0 0-6.5 6.5v2.5`
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
