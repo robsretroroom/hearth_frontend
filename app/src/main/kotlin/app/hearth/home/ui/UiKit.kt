@@ -96,6 +96,7 @@ import app.hearth.home.ui.firelight.hearth.ProvideFire
 import app.hearth.home.ui.firelight.hearth.fireItem
 import app.hearth.home.ui.firelight.FireBottomBar
 import app.hearth.home.ui.firelight.fireInOrder
+import app.hearth.home.ui.firelight.fireNarrow
 import app.hearth.home.ui.firelight.fireTitle
 
 class Pal(
@@ -333,14 +334,17 @@ fun FocusBox(
     }
 }
 
-/** Focus, clicks and sounds of [FocusBox] for a part inside one of the kit's own layouts, which draws its focus itself: [focused] tells it. */
+/**
+ * Focus, clicks and sounds of [FocusBox] for a part inside one of the kit's own layouts, which draws its focus itself: [focused] tells it.
+ * [quiet]: A does nothing on it, so its press has no sound of its own.
+ */
 @Composable
-internal fun Modifier.kitItem(focused: (Boolean) -> Unit, onClick: () -> Unit): Modifier {
+internal fun Modifier.kitItem(focused: (Boolean) -> Unit, quiet: Boolean = false, onClick: () -> Unit): Modifier {
     val own = remember { androidx.compose.ui.focus.FocusRequester() }
     return this.focusRequester(own).onFocusChanged {
         focused(it.isFocused)
         if (it.isFocused) { LastFocus.current = own; LastFocus.readOnly = false; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
-    }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.tap(FireSound.Select) { onClick() } }
+    }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.tap(if (quiet) null else FireSound.Select) { onClick() } }
 }
 
 /** Page is the main action of a page (Play, Next), Primary that of a dialog: both in the accent. Focused, all but Red turn cream. */
@@ -452,7 +456,7 @@ fun SettingRow(
                 if (ember != null) FireEmberDot(ember, f)
                 if (icon != null) SvgIcon(icon, size = 20.dp, color = fireInk(on, f.onFocusAccent, f.text, LocalAnim.current))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Label(title, size = FireType.ROW, weight = FontWeight.SemiBold)
+                    Label(title, size = FireType.ROW, weight = FontWeight.SemiBold, maxLines = if (fireNarrow()) 2 else 1) // a long name takes a second line on a narrow screen
                     if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
                     if (stack) Label(shown!!, size = FireType.BODY, color = fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current), maxLines = 2)
                 }
@@ -469,7 +473,7 @@ fun ToggleRow(title: String, sub: String? = null, checked: Boolean, /** See [Set
     FocusBox({ onChange(!checked); app.hearth.home.Sounds.switched() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub) }, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label(title, size = FireType.ROW, weight = FontWeight.SemiBold)
+                Label(title, size = FireType.ROW, weight = FontWeight.SemiBold, maxLines = if (fireNarrow()) 2 else 1) // a long name takes a second line on a narrow screen
                 if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
             }
             FireSwitch(checked, LocalPal.current.fire, onFocusFill = LocalItemFocused.current)

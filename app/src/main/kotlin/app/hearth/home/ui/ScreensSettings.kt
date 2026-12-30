@@ -32,6 +32,8 @@ import app.hearth.home.ui.firelight.FireIcons
 import app.hearth.home.ui.firelight.FireCardSpec
 import app.hearth.home.ui.firelight.FireCard
 import app.hearth.home.ui.firelight.FireAboutPanel
+import app.hearth.home.ui.firelight.FireAboutWords
+import app.hearth.home.ui.firelight.FireApp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -659,8 +661,8 @@ private fun SystemPage(vm: AppViewModel) {
         item { ToggleRow(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, vm.testVersions(s)) { v -> vm.setTestVersions(v) } }
         item { SettingRow("What changed", "In version " + BuildConfig.VERSION_NAME) { vm.dialog = Dlg.Changes } }
         item {
-            SettingRow("GitHub repository", "owner/name that publishes releases", Updater.repo(s)) {
-                vm.dialog = Dlg.Text("GitHub repository", Updater.repo(s)) { v -> vm.set { x -> x.copy(repo = v.trim()) }; vm.forgetUpdate() }
+            SettingRow("Updates from", "owner/name that publishes releases", Updater.repo(s)) {
+                vm.dialog = Dlg.Text("Updates from", Updater.repo(s)) { v -> vm.set { x -> x.copy(repo = v.trim()) }; vm.forgetUpdate() }
             }
         }
         item { SectionTitle("Access") }
@@ -700,12 +702,14 @@ private fun SystemPage(vm: AppViewModel) {
         item { SettingRow("Copy launch log", "For bug reports. Contains game titles and emulator names") { vm.copyLog() } }
         item { SettingRow("Diagnostics", "Emulators found, folders, permissions") { vm.dialog = Dlg.Info("Diagnostics", vm.diagnostics()) } }
         item { SectionTitle("About") }
-        item { Note("Hearth is a launcher. It does not include any games, firmware or keys. Bring your own files.") }
+        // the kit's three rows, the same in every app
+        item { SettingRow(FireAboutWords.about(FireApp.Hearth), FireAboutWords.version(vm.installed), "\u203A") { vm.dialog = Dlg.About } }
+        item { SettingRow(FireAboutWords.SOURCE, "github.com/" + Updater.SOURCE, "\u203A") { vm.openPage("https://github.com/" + Updater.SOURCE) } }
         item {
             val row = remember { androidx.compose.ui.focus.FocusRequester() }
-            SettingRow("Licences", "The full licence text and notices", modifier = Modifier.focusRequester(row)) {
-                LastFocus.current = row // a tap does not focus the row, and closing the pop-up must come back here
-                vm.dialog = Dlg.Licences
+            SettingRow(FireAboutWords.LICENCES, FireAboutWords.LICENCES_SUB, "\u203A", modifier = Modifier.focusRequester(row)) {
+                LastFocus.current = row // a tap does not focus the row, and closing the page must come back here
+                vm.dialog = Dlg.Licences()
             }
         }
     }

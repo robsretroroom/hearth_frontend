@@ -79,6 +79,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hearth.home.AppInfo
+import app.hearth.home.ui.firelight.FireAboutDialog
+import app.hearth.home.ui.firelight.FireApp
 import app.hearth.home.AppViewModel
 import app.hearth.home.CoverCandidate
 import app.hearth.home.Dlg
@@ -133,6 +135,7 @@ fun DialogHost(vm: AppViewModel) {
     }
     // a text gets a page of its own over the screen that asked for it
     if (dlg is Dlg.Text) { androidx.compose.runtime.key(dlg) { TextPage(vm, dlg, overlayMod) }; return }
+    if (dlg is Dlg.Licences) { LicencesPage(vm, dlg, overlayMod); return }
     if (dlg is Dlg.AddPcGame) { TextPage(vm, remember { addPcGame(vm) }, overlayMod); return }
     val screen = LocalScreenSize.current
     val dens = androidx.compose.ui.platform.LocalDensity.current
@@ -179,6 +182,7 @@ fun DialogHost(vm: AppViewModel) {
         }
         if (dlg is Dlg.Update) { UpdateDialog(vm, inside); return@CompositionLocalProvider }
         if (dlg is Dlg.View) { ViewWindow(vm, dlg.choice, inside); return@CompositionLocalProvider }
+        if (dlg is Dlg.About) { AboutDialog(vm, inside); return@CompositionLocalProvider }
         if (dlg is Dlg.Changes) { ChangesDialog(vm, inside); return@CompositionLocalProvider }
         val shape = RoundedCornerShape(if (popup) 18.dp else FireSpec.CARD_RADIUS)
         val w = 320.dp
@@ -197,7 +201,7 @@ fun DialogHost(vm: AppViewModel) {
             }
         }
         Column(
-            (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.Licences || dlg is Dlg.TwoFolders) 640.dp else 520.dp).fillMaxWidth())
+            (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.TwoFolders) 640.dp else 520.dp).fillMaxWidth())
                 .heightIn(max = if (popup) screen.height - FireSpec.BAR - FireSpec.EDGE * 2 else screen.height - 16.dp - LocalTopInset.current * 2)
                 .clip(shape).fireSolid(p.fire, shape).then(inside).padding(if (popup) 10.dp else 22.dp),
         ) {
@@ -217,8 +221,7 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.InstallEmulator -> InstallEmulatorDialog(vm, dlg.emulatorId)
                 is Dlg.SetupSystem -> SetupSystemDialog(vm, dlg.systemId)
                 is Dlg.Info -> InfoDialog(vm, dlg)
-                is Dlg.Licences -> LicencesDialog(vm)
-                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update, is Dlg.Changes, is Dlg.View, is Dlg.Text, is Dlg.AddPcGame -> {}
+                is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update, is Dlg.Changes, is Dlg.View, is Dlg.Text, is Dlg.Licences, is Dlg.About, is Dlg.AddPcGame -> {}
                 is Dlg.EmuDetail -> EmuDetailDialog(vm, dlg.emulatorId)
                 is Dlg.LaunchMethod -> LaunchMethodDialog(vm, dlg)
                 is Dlg.LaunchHelp -> LaunchHelpDialog(vm, dlg)
@@ -365,7 +368,7 @@ private fun ColumnScope.PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
 @Composable
 private fun ColumnScope.LaunchHelpDialog(vm: AppViewModel, h: Dlg.LaunchHelp) {
     val fr = rememberAutoFocus()
-    DTitle("The game did not start")
+    DTitle(app.hearth.home.NOT_STARTED)
     DBody {
         SubLabel(h.message, size = FireType.ROW, maxLines = 10)
         Spacer(Modifier.height(6.dp))
@@ -388,8 +391,8 @@ private fun ColumnScope.ConfirmDialog(vm: AppViewModel, c: Dlg.Confirm) {
     DButtons {
         // starts on the main action; on Cancel when something is lost or has to be read first
         val main = !c.danger && !c.careful
-        CButton("Cancel", { vm.dialog = null }, if (main) Modifier else Modifier.focusRequester(fr))
-        HButton({ vm.dialog = null; c.action() }, if (main) Modifier.focusRequester(fr) else Modifier, label = "Confirm", size = 44.dp, kind = if (c.red) BtnKind.Red else if (c.danger) BtnKind.Danger else BtnKind.Primary)
+        CButton(c.no, { vm.dialog = null }, if (main) Modifier else Modifier.focusRequester(fr))
+        HButton({ vm.dialog = null; c.action() }, if (main) Modifier.focusRequester(fr) else Modifier, label = c.yes, size = 44.dp, kind = if (c.red) BtnKind.Red else if (c.danger) BtnKind.Danger else BtnKind.Primary)
     }
 }
 
@@ -432,18 +435,16 @@ private fun ColumnScope.InfoDialog(vm: AppViewModel, i: Dlg.Info) {
     androidx.compose.runtime.key(i) { LongText(vm, i.title, listOf(i.body), FireType.ROW) }
 }
 
-/** NOTICE.md and LICENSE, copied into the app when it is built. */
+/** The kit's window "About Hearth". Up and down scroll it from Close, which keeps the focus. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun ColumnScope.LicencesDialog(vm: AppViewModel) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val blocks = remember {
-        runCatching {
-            listOf("NOTICE.md", "LICENSE").flatMap { name ->
-                licenceParagraphs(ctx.assets.open("licences/$name").bufferedReader().use { it.readText() }) + ""
-            }.dropLast(1)
-        }.getOrElse { listOf("The licence texts could not be read. They are in the files NOTICE.md and LICENSE of the source code.") }
-    }
-    LongText(vm, "Licences", blocks, if (LocalCompact.current) FireType.CAPS else FireType.SMALL)
+private fun AboutDialog(vm: AppViewModel, inside: Modifier) {
+    val fr = remember { FocusRequester() }
+    CloseTakesFocus(fr)
+    val scroll = rememberScrollState()
+    FireAboutDialog(
+        FireApp.Hearth, vm.installed, "A game launcher and home app. It brings no games, firmware or keys: bring your own files.", LocalPal.current.fire, inside, scroll = scroll,
+    ) { CButton("Close", { vm.dialog = null }, Modifier.focusRequester(fr).onPreviewKeyEvent(rememberGlide(scroll)), page = true) }
 }
 
 /** Opened by touch, the Close button cannot take the focus until Android leaves touch mode; without it the D-pad would not scroll. */
@@ -458,13 +459,12 @@ private fun CloseTakesFocus(fr: FocusRequester) {
     }
 }
 
-/** D-pad up and down for a text that scrolls while the focus stays on Close: every press adds a step and the text glides there, so a held button scrolls evenly. With the animations off it jumps. */
+/** Moves a text by so much: every press adds to it and the text glides there, so a held button scrolls evenly. With the animations off it jumps. */
 @Composable
-private fun rememberGlide(list: androidx.compose.foundation.gestures.ScrollableState): (androidx.compose.ui.input.key.KeyEvent) -> Boolean {
-    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+internal fun rememberGlider(list: androidx.compose.foundation.gestures.ScrollableState): (Float) -> Unit {
     val anim = LocalAnim.current
     val steps = remember { kotlinx.coroutines.channels.Channel<Float>(kotlinx.coroutines.channels.Channel.UNLIMITED) }
-    LaunchedEffect(anim) {
+    LaunchedEffect(anim, list) {
         for (first in steps) {
             var left = first
             while (left != 0f) {
@@ -475,10 +475,19 @@ private fun rememberGlide(list: androidx.compose.foundation.gestures.ScrollableS
             }
         }
     }
+    return remember(steps) { { by: Float -> steps.trySend(by); Unit } }
+}
+
+/** D-pad up and down for a text that scrolls while the focus stays on its button. */
+@Composable
+private fun rememberGlide(list: androidx.compose.foundation.gestures.ScrollableState): (androidx.compose.ui.input.key.KeyEvent) -> Boolean = scrollKeys(rememberGlider(list))
+@Composable
+internal fun scrollKeys(glide: (Float) -> Unit): (androidx.compose.ui.input.key.KeyEvent) -> Boolean {
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
     return { e ->
         val up = e.key == androidx.compose.ui.input.key.Key.DirectionUp
         val down = e.key == androidx.compose.ui.input.key.Key.DirectionDown
-        if ((up || down) && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { app.hearth.home.Sounds.silent(); steps.trySend(if (down) step else -step) }
+        if ((up || down) && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { app.hearth.home.Sounds.silent(); glide(if (down) step else -step) }
         up || down
     }
 }

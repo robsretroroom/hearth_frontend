@@ -1175,6 +1175,71 @@ abstract class FirelightShotsTest {
     @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn the Switch button off?", "The button disappears. You can grant root again here at any time.", danger = false) {} }
     @Test fun realSetupPlatform() = real("real_setup_platform", library()) { vm -> vm.dialog = Dlg.SetupSystem("snes") }
     @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, "The emulator did not answer.", "Standard") }
+    /** The game's file is not there: only Close, no other method. */
+    @Test fun realFileGone() = real("real_file_gone", library()) { vm -> vm.dialog = Dlg.Info(NOT_STARTED, LaunchEngine.FILE_GONE, bad = true) }
+    @Test fun realUpdateAnyway() = real("real_update_anyway", library()) { vm ->
+        vm.openSettingsPage(SettingsPages.SYSTEM)
+        vm.dialog = Dlg.Confirm("Update without a backup?", "Hearth makes a backup before every update, but the Hearth folder was not found. If it is on an SD card, check that the card is in.", danger = false, careful = true, yes = "Update anyway", no = "Not now") {}
+    }
+
+    // ---- About and the licences
+    /** Down to the end of System: its last three rows are the kit's. */
+    @Test fun realSetAbout() = real("real_set_about", library(), then = { _, settle -> repeat(25) { press(down); settle(60) }; settle(500) }) { vm -> vm.openSettingsPage(SettingsPages.SYSTEM) }
+    @Test fun realAbout() = real("real_about", library()) { vm -> vm.installed = "0.3.0"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.About }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneAbout() = real("real_phone_about", library { it.copy(controllerMode = 2) }) { vm -> vm.installed = "0.3.0"; vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.About }
+    private fun button(p: Pad) { rule.runOnUiThread { app.hearth.home.InputBus.events.tryEmit(p) } }
+    /** How far the licence's text is scrolled: it is the last thing drawn that scrolls, after the page behind and the list. */
+    private fun scrolled() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes()
+        .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange] }.last().value()
+    /** Beside the list the text follows the focus, L1 and R1 scroll it, A does nothing and B goes back to the row in System. */
+    @Test fun realLicences() = real("real_licences", library(), then = { vm, settle ->
+        repeat(25) { press(down); settle(60) }; settle(300)
+        press(enter); settle(900)
+        val page = vm.dialog as Dlg.Licences
+        press(down); settle(400)
+        org.junit.Assert.assertTrue("Fraunces is there", rule.onAllNodes(androidx.compose.ui.test.hasText("Copyright 2020 The Fraunces Project Authors")).fetchSemanticsNodes().isNotEmpty())
+        press(enter); settle(300); org.junit.Assert.assertTrue(vm.dialog === page && page.open == null)
+        press(androidx.compose.ui.input.key.Key.DirectionUp); settle(300)
+        button(Pad.R1); settle(600); org.junit.Assert.assertTrue("R1 scrolls", scrolled() > 100f)
+        button(Pad.L1); settle(600); org.junit.Assert.assertEquals("L1 goes back", 0f, scrolled(), 1f)
+        button(Pad.R1); settle(500); press(down); settle(400); org.junit.Assert.assertEquals("a new text starts at its top", 0f, scrolled(), 1f)
+        val row = app.hearth.home.ui.LastFocus.current
+        rule.runOnUiThread { vm.back() }; settle(600)
+        org.junit.Assert.assertNull(vm.dialog); org.junit.Assert.assertTrue("still in System", vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM); org.junit.Assert.assertNotSame(row, app.hearth.home.ui.LastFocus.current)
+        press(enter); settle(900); org.junit.Assert.assertTrue("the focus was on its row", vm.dialog is Dlg.Licences)
+        press(down); settle(400)
+    }) { vm -> vm.openSettingsPage(SettingsPages.SYSTEM) }
+    /** On a narrow screen the list first; A opens a text, the D-pad scrolls it, B goes back to its row and then to System. */
+    private fun narrowLicences(name: String, touch: Boolean, text: Boolean, change: (Settings) -> Settings) = real(name, library(change), then = { vm, settle ->
+        val page = vm.dialog as Dlg.Licences
+        if (touch) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("SIL Open Font License 1.1"), useUnmergedTree = true)[0].performTouchInput { click() }; settle(700); org.junit.Assert.assertEquals(1, page.open)
+            rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Back")).fetchSemanticsNodes().first().boundsInRoot.center.let { c -> rule.onRoot().performTouchInput { click(c) } }; settle(700)
+            org.junit.Assert.assertNull("back to the list", page.open); org.junit.Assert.assertSame("and only that far", page, vm.dialog)
+        } else { press(down); settle(200) }
+        rule.runOnUiThread { page.open = 1 }; settle(900)
+        press(down); settle(500); org.junit.Assert.assertTrue("the D-pad scrolls", scrolled() > 20f)
+        press(androidx.compose.ui.input.key.Key.DirectionUp); settle(500); org.junit.Assert.assertEquals(0f, scrolled(), 1f)
+        button(Pad.R1); settle(600); org.junit.Assert.assertTrue("R1 scrolls", scrolled() > 100f); button(Pad.L1); settle(600); org.junit.Assert.assertEquals(0f, scrolled(), 1f)
+        if (!text) { rule.runOnUiThread { vm.back() }; settle(700); org.junit.Assert.assertNull(page.open); org.junit.Assert.assertSame(page, vm.dialog); press(enter); settle(700); org.junit.Assert.assertEquals("the focus was on its row", 1, page.open); rule.runOnUiThread { vm.back() }; settle(700) }
+    }) { vm -> vm.openSettingsPage(SettingsPages.SYSTEM); vm.dialog = Dlg.Licences() }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realLicences43() = narrowLicences("real_licences_43", false, false) { it }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneLicence() = narrowLicences("real_phone_licence", true, true) { it.copy(controllerMode = 2) }
+    /** The simulated screen is narrow, the real one is not: the kit goes by the simulated one. */
+    @Test fun realLicencesSimulated() = narrowLicences("real_licences_simulated", false, false) { it.copy(simScreen = 2) }
+    /** Each part NOTICE.md names is a row with its owner and a full text, and the other way round. */
+    @Test fun licencesAreComplete() {
+        val all = app.hearth.home.ui.licences(org.robolectric.RuntimeEnvironment.getApplication())
+        org.junit.Assert.assertEquals("Hearth", all[0].name)
+        val notice = org.robolectric.RuntimeEnvironment.getApplication().assets.open("licences/NOTICE.md").bufferedReader().use { it.readText() }
+        val named = notice.substringAfter("THIRD-PARTY SOFTWARE").substringBefore("ISC LICENSE (LUCIDE)").replace(Regex("\\s+"), " ")
+        for (l in all.drop(1)) org.junit.Assert.assertTrue(l.name, l.name.substringBefore(" (").let { n -> n in named || n.removePrefix("Bluetooth icon from ") in named })
+        org.junit.Assert.assertEquals("rows and entries: Kotlin's three and OkHttp and Okio stand together there", Regex(" - ").findAll(named).count() + 3, all.size - 1)
+        for (l in all) { org.junit.Assert.assertTrue(l.name + " has an owner", l.owner.isNotBlank()); org.junit.Assert.assertTrue(l.name + ": " + l.text.length, l.text.length > 700 && "could not be read" !in l.text) }
+        fun text(n: String) = all.first { it.name == n }.text
+        org.junit.Assert.assertTrue("OTHER DEALINGS IN THE FONT SOFTWARE" in text("Fraunces")); org.junit.Assert.assertTrue("END OF TERMS AND CONDITIONS" in text("Coil")); org.junit.Assert.assertTrue("Exhibit B" in text("Public Suffix List"))
+        org.junit.Assert.assertTrue("GNU GENERAL PUBLIC LICENSE" in text("Hearth")); org.junit.Assert.assertFalse("APACHE" in text("Bluetooth icon from Lucide"))
+    }
     @Test fun realSlider() = real("real_slider", library()) { vm -> vm.dialog = Dlg.Slider("Background blur", 0, 30, 12, "") {} }
     /** The page for a text: a name, a key and a long command, in the three shapes of a screen. "Paste" only stands there while there is text to paste. */
     private fun text(name: String, touch: Boolean = false, after: ((AppViewModel) -> Unit)? = null) {
@@ -1778,7 +1843,7 @@ abstract class FirelightShotsTest {
                 val all = listOf(
                     Dlg.GameMenu(g), Dlg.Cover(g), Dlg.AppMenu(app), Dlg.Confirm("Remove SNES?", long) {}, Dlg.Emulator("snes", null), Dlg.Emulator("snes", g.id), Dlg.AddSystem, Dlg.CreateFolder, Dlg.TwoFolders,
                     Dlg.ReplaceOptions, Dlg.ReplacePlatforms(2, false), Dlg.Slider("Background blur", 0, 30, 12, "") {}, Dlg.MatchSticks, Dlg.InstallEmulator(emu.id), Dlg.SetupSystem("snes"), Dlg.SetupSystem("android"),
-                    Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.Licences, Dlg.Update, Dlg.Changes, Dlg.View(views), Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
+                    Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.About, Dlg.Licences(), Dlg.Update, Dlg.Changes, Dlg.View(views), Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
                     Dlg.Pick("Sort games by", List(20) { "Entry $it" }, 4) {}, Dlg.Tour, Dlg.QamTour, Dlg.Tip(0), Dlg.Tip(1, "snes"), Dlg.LaunchHelp(g, long, "Standard"),
                 )
                 val kinds = Dlg::class.java.declaredClasses.filter { Dlg::class.java.isAssignableFrom(it) }.map { it.simpleName }.toSet()

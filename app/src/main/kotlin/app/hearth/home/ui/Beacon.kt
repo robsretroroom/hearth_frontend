@@ -283,7 +283,7 @@ fun MainBar(
         // Settings, the app switcher, the view and Add platform live behind one menu: the Start button, or this button
         val items = listOfNotNull(if (showApps) apps else null, BarAction("Search", Icons.search) { vm.open(Screen.Search) }, BarAction("Menu", Icons.more) { openMenu(vm, view, extras) })
         var at by remember { mutableStateOf<Int?>(null) }
-        val mods = items.mapIndexed { i, b -> Modifier.tourTarget(vm, b.label.lowercase()).kitItem({ on -> if (on) at = i else if (at == i) at = null }, b.onClick) }
+        val mods = items.mapIndexed { i, b -> Modifier.tourTarget(vm, b.label.lowercase()).kitItem({ on -> if (on) at = i else if (at == i) at = null }, onClick = b.onClick) }
         FireTouchBar(items.map { FireTouchItem(it.label, it.icon) }, p.fire, Modifier.tourTarget(vm, "bar"), at, anim) { mods[it] }
         return
     }

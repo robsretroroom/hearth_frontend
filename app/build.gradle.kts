@@ -13,7 +13,7 @@ apply(from = rootProject.file("firelight_kit/firelight.gradle"))
 // The build workflow reads it from this line for the release title.
 val updateName = "Firelight"
 
-/** Puts NOTICE.md, LICENSE and CHANGELOG.md into the app: Licences and "What changed" always show the texts of this repository. */
+/** Puts NOTICE.md, LICENSE, the other licences and CHANGELOG.md into the app: Licences and "What changed" always show the texts of this repository. */
 abstract class CopyLicenceTexts : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
@@ -35,7 +35,8 @@ abstract class CopyLicenceTexts : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<CopyLicenceTexts>("copyLicenceTexts" + variant.name.replaceFirstChar { it.uppercase() }) {
-            texts.from(rootProject.file("NOTICE.md"), rootProject.file("LICENSE"), rootProject.file("CHANGELOG.md"))
+            texts.from(rootProject.file("NOTICE.md"), rootProject.file("LICENSE"), rootProject.file("CHANGELOG.md"),
+                rootProject.file("docs/FRAUNCES-OFL.txt"), rootProject.file("docs/licences/MPL-2.0.txt"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, CopyLicenceTexts::outDir)
     }
@@ -54,8 +55,8 @@ android {
         applicationId = "app.hearth.home"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "52").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc25"
+        versionCode = (System.getenv("VERSION_CODE") ?: "53").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc26"
         if (firelight) {
             applicationIdSuffix = ".firelight"
             versionName = "0.2.9.9"

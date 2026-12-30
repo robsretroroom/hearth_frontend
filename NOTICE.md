@@ -23,7 +23,12 @@ Under the Apache License 2.0 (full text below):
 - Accompanist, The Android Open Source Project
 - Guava (ListenableFuture), The Guava Authors
 
-Under the Mozilla Public License 2.0:
+Under the SIL Open Font License 1.1 (full text in
+docs/FRAUNCES-OFL.txt):
+- Fraunces, The Fraunces Project Authors
+
+Under the Mozilla Public License 2.0 (full text in
+docs/licences/MPL-2.0.txt):
 - Public Suffix List, included in OkHttp
   https://publicsuffix.org/list/public_suffix_list.dat
   https://mozilla.org/MPL/2.0/

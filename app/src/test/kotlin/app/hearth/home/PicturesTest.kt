@@ -340,6 +340,55 @@ class PicturesTest {
         assertEquals("the pictures it names stay too", 1, keptPictures().size)
     }
 
+    /** Before an update, by the rules of the weekly one, but always due and also with the weekly one off. */
+    @Test fun backupBeforeAnUpdate() {
+        Backup.oldDir().deleteRecursively()
+        val now = System.currentTimeMillis(); val s = Store(context).apply { replace(library(GameMeta(plays = 1))) }
+        val dir = File(tmp.root, "update/Hearth"); Suite.ensure(dir, "")
+        fun all() = Backup.inDir(File(dir, "Backups")).size
+        assertFalse("the weekly one is off", s.state.value.settings.weeklyBackup)
+        org.junit.Assert.assertNotNull("the first", Backup.beforeUpdate(s, dir, now)); assertEquals("it counts for the weekly one", now, s.state.value.settings.lastBackup)
+        assertNull("nothing changed", Backup.beforeUpdate(s, dir, now + 5000)); assertEquals(1, all()); assertEquals(now, s.state.value.settings.lastBackup)
+        for (i in 1..12) { s.update { it.copy(meta = mapOf(id to GameMeta(plays = 1 + i))) }; org.junit.Assert.assertNotNull("changed", Backup.beforeUpdate(s, dir, now + i * 5000L)) }
+        assertEquals("among the ten", 10, all())
+        // without a Hearth folder: where "Back up now" saves
+        s.update { it.copy(meta = mapOf(id to GameMeta(plays = 99))) }
+        val w = Backup.beforeUpdate(s, null, now + 90_000)!!
+        assertEquals(Backup.oldDir(), w.file.parentFile)
+    }
+
+    /** The whole way: the download is there, then the backup, then Android's window. Without a backup Hearth asks first, and "Not now" installs nothing. */
+    @Test fun anUpdateWaitsForItsBackup() {
+        val vm = hearth(library(GameMeta(plays = 1)))
+        val suite = vm.suiteDir()!!; val dirs = listOf(File(suite, "Backups"), Backup.oldDir())
+        val main = org.robolectric.Shadows.shadowOf(context)
+        fun windows() = generateSequence { main.nextStartedActivity }.toList().filter { it.type == "application/vnd.android.package-archive" }
+        fun files() = Backup.inDir(dirs[0]).size
+        val here = "a".repeat(64)
+        Updater.testDownload = { File(context.cacheDir, "update.apk").apply { writeText(here) } }
+        fun update() { vm.update = UpdateInfo("9.9", "x", "y", "", prerelease = false, newer = true); vm.installUpdate(); wait("the update") { vm.download == null && vm.busy == null } }
+        try {
+            windows(); update()
+            assertEquals("silent, and then Android's window", 1, windows().size); assertNull(vm.dialog); assertNull(vm.toast); assertEquals(1, files())
+            update(); assertEquals("nothing changed", 1, files()); assertEquals(1, windows().size)
+            // it fails: files stand where its folders were
+            vm.editMeta(id) { it.copy(plays = 5) }
+            for (d in dirs) { d.deleteRecursively(); d.writeText("no folder") }
+            update()
+            val ask = vm.dialog as Dlg.Confirm
+            assertEquals("Update anyway" to "Not now", ask.yes to ask.no); assertTrue("the focus is on Not now", ask.careful); assertTrue("not installed yet", windows().isEmpty())
+            vm.dialog = null; pass(300); assertTrue("Not now", windows().isEmpty())
+            update(); (vm.dialog as Dlg.Confirm).let { vm.dialog = null; it.action() }; assertEquals("Update anyway", 1, windows().size)
+            // the folder is not there
+            for (d in dirs) d.delete()
+            suite.renameTo(File(suite.parentFile, "away")); assertTrue(vm.suiteAway())
+            update(); assertTrue((vm.dialog as Dlg.Confirm).message.contains("SD card")); assertTrue(windows().isEmpty()); assertFalse("nothing is written elsewhere", Backup.oldDir().exists())
+            // a download that fails makes no backup and asks nothing
+            vm.dialog = null; Updater.testDownload = { throw IOException("offline") }
+            update(); assertNull(vm.dialog); assertEquals("offline", vm.toast); assertTrue(windows().isEmpty())
+        } finally { Updater.testDownload = null }
+    }
+
     /** Once a week, and only when something changed. A last backup in the future counts as due, and with the SD card out it waits. */
     @Test fun weeklyBackupOnlyWhenSomethingChanged() {
         Backup.oldDir().deleteRecursively()

@@ -41,6 +41,7 @@ class RoostTest {
 
     @Before fun setUp() {
         Store.forget(); Roost.again(); Roost.help.value = null
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("storage"); access(false)
         Suite.storages = { listOf(Suite.Storage("primary", "Internal storage", tmp.root)) }
         Net.testOnline = false; Net.testAnswer = { throw java.io.IOException("no internet in the tests") }
         Roost.trusted = java.security.MessageDigest.getInstance("SHA-256").digest(roostKey.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -235,9 +236,79 @@ class RoostTest {
             assertEquals(4, d.meta["chrono"]!!.plays); assertEquals(1000L, d.meta["chrono"]!!.lastPlayed); assertEquals(log, d.log.size); assertTrue(d.log.none { it.ok })
             val vm = hearth(); wait("the help") { vm.dialog != null || vm.toast != null }; check(vm); assertNull("said once", Roost.help.value); close()
         }
-        help({ File(tmp.root, "snes/chrono.sfc").delete() }, 1) { assertTrue((it.dialog as Dlg.LaunchHelp).message.contains("not found")) }
+        access(true); help({ File(tmp.root, "snes/chrono.sfc").delete() }, 1) { isGone(it) }; access(false)
         help({ shadowOf(context.packageManager).removePackage("app.hearth.cauldron") }, 1) { assertEquals("The emulator is not installed.", (it.dialog as Dlg.LaunchHelp).message) }
         help({ Store.of(context).update { d -> d.copy(games = d.games - "snes") } }, 0) { assertEquals("This game is not in your library any more", it.toast) }
+    }
+
+    /** Hearth, open and done with its start: the file access it gets afterwards makes it scan nothing. */
+    private fun settled() = hearth().also { var n = 0; wait("its start to end") { ++n > 40 } }
+    /** Whether Hearth may look at files. */
+    private fun access(on: Boolean) = shadowOf(context.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", android.os.Process.myUid(), context.packageName, if (on) android.app.AppOpsManager.MODE_ALLOWED else android.app.AppOpsManager.MODE_IGNORED)
+    private fun isGone(vm: AppViewModel) {
+        val w = vm.dialog as Dlg.Info
+        assertEquals("The file of this game was not found. If it is on an SD card, check that the card is in.", w.body); assertTrue(w.bad)
+    }
+
+    /** "Play" looks whether the file is there, from Hearth and from Roost alike; a start that needs no file goes on, and without file access every start does. */
+    @Test fun theFileIsLookedForFirst() {
+        val main = ComponentName("app.hearth.cauldron", "app.hearth.cauldron.Main")
+        shadowOf(context.packageManager).addActivityIfNotPresent(main)
+        shadowOf(context.packageManager).addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        class Case(val name: String, val file: Boolean, val allowed: Boolean, val method: String?, val starts: Boolean)
+        val cases = listOf(
+            Case("the file is there", true, true, null, true), Case("the file is gone", false, true, null, false),
+            Case("a shortcut without its file", false, true, "shortcut", true), Case("only the app, without the file", false, true, "open", true),
+            Case("no file access", false, false, null, true),
+        )
+        val heard = java.util.Collections.synchronizedList(ArrayList<app.hearth.home.ui.firelight.FireSound>())
+        try {
+            for (c in cases) for (roost in listOf(false, true)) {
+                val what = c.name + if (roost) ", from Roost" else ", from Hearth"
+                access(false)
+                put(library { d -> d.copy(meta = d.meta + ("chrono" to d.meta["chrono"]!!.copy(launchVariant = c.method))) })
+                val rom = File(tmp.root, "snes/chrono.sfc"); if (!c.file) assertTrue(rom.delete())
+                val vm = if (roost) null else settled()
+                started(); heard.clear(); Sounds.heard = { heard += it }
+                val b = if (roost) last()!! else null
+                access(c.allowed)
+                var shown = false
+                val s = if (roost) press(b!!) else {
+                    vm!!.play(vm.gameById("chrono")!!); if (c.starts) vm.play(vm.gameById("chrono")!!) // twice in a row is one start
+                    wait(what) { shown = shown || vm.launching != null; vm.hostStopped = vm.launching != null; vm.data.value.log.isNotEmpty() }
+                    started()
+                }
+                val d = Store.of(context).state.value
+                assertTrue("$what: it stays in the library", d.games["snes"]!!.any { it.id == "chrono" }); assertEquals(what + d.log, 1, d.log.size)
+                if (c.starts) {
+                    assertEquals("$what: $s", listOf("app.hearth.cauldron"), s.map { it.component!!.packageName })
+                    if (c.method != "shortcut") assertEquals(what, 5, d.meta["chrono"]!!.plays)
+                    if (!roost) { assertTrue("$what: the Starting picture", shown); assertTrue("$what: $heard", app.hearth.home.ui.firelight.FireSound.Launch in heard); assertFalse(what, (vm!!.dialog as? Dlg.Info)?.body == LaunchEngine.FILE_GONE) }
+                } else {
+                    assertEquals("$what: no emulator", if (roost) listOf(ComponentName(context, MainActivity::class.java)) else emptyList(), s.map { it.component })
+                    assertEquals(what, 4, d.meta["chrono"]!!.plays); assertEquals(1000L, d.meta["chrono"]!!.lastPlayed); assertFalse(d.log.single().ok)
+                    access(false); val v = vm ?: hearth(); wait("$what: the window") { v.dialog != null }; isGone(v)
+                    assertFalse("$what: no Starting picture", shown); assertFalse("$what: $heard", app.hearth.home.ui.firelight.FireSound.Launch in heard)
+                }
+                close()
+            }
+        } finally { Sounds.heard = null; access(false) }
+    }
+
+    /** The press that starts a game has one sound, as before: the one of the start, or the one of the window. Many times, because the file is found at once or a moment later. */
+    @Test fun oneSoundForAStart() {
+        val heard = ArrayList<app.hearth.home.ui.firelight.FireSound>()
+        try {
+            for (there in listOf(true, false)) repeat(8) {
+                put(library()); val vm = settled(); access(true)
+                if (!there) assertTrue(File(tmp.root, "snes/chrono.sfc").delete())
+                heard.clear(); Sounds.heard = { s -> heard += s }
+                Sounds.tap(app.hearth.home.ui.firelight.FireSound.Select) { vm.play(vm.gameById("chrono")!!) }
+                wait("the start") { vm.launching != null || vm.dialog != null }
+                assertEquals(listOf(if (there) app.hearth.home.ui.firelight.FireSound.Launch else app.hearth.home.ui.firelight.FireSound.Notify), heard.toList())
+                Sounds.heard = null; access(false); close()
+            }
+        } finally { Sounds.heard = null; access(false) }
     }
 
     @Test fun androidGames() {
@@ -268,7 +339,9 @@ class RoostTest {
         assertFalse("picked for this game alone", card("chrono") { d -> d.copy(meta = d.meta + ("chrono" to d.meta["chrono"]!!.copy(emulatorId = "retroarch"))) })
         assertTrue("and the other way round", card("chrono") { d -> d.copy(systems = d.systems.map { if (it.id == "snes") it.copy(emulatorId = "retroarch") else it }, meta = d.meta + ("chrono" to d.meta["chrono"]!!.copy(emulatorId = "cauldron"))) })
         assertFalse("an Android game", card("app") { d -> d.copy(games = d.games + ("android" to listOf(GameEntry("app", "android", "A Game", "app:app.hearth.cauldron", 1, "app.hearth.cauldron")))) })
-        assertFalse("its file is gone", card("chrono") { d -> d.copy(games = d.games + ("snes" to listOf(GameEntry("chrono", "snes", "Chrono", File(tmp.root, "snes/none.sfc").path)))) })
+        val gone = { d: AppData -> d.copy(games = d.games + ("snes" to listOf(GameEntry("chrono", "snes", "Chrono", File(tmp.root, "snes/none.sfc").path)))) }
+        assertTrue("without access Hearth can't know", card("chrono", gone))
+        access(true); assertFalse("its file is gone", card("chrono", gone)); assertTrue("and here it is", card("chrono")); access(false)
         shadowOf(context.packageManager).removePackage("app.hearth.cauldron"); assertFalse("not installed", card("chrono"))
     }
 

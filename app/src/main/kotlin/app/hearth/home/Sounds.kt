@@ -35,7 +35,7 @@ object Sounds {
     }
 
     /** What was asked for. The kit has one sound for several things, but how much they say differs: [weight] keeps that apart. */
-    private class Ask(val sound: FireSound, val weight: Int)
+    private class Ask(val sound: FireSound, val weight: Int, /** Makes no sound itself, see [later]. */ val later: Boolean = false)
 
     // What says most wins. Of two that say the same much, the one asked for last.
     private const val CLOSED = 2
@@ -58,6 +58,8 @@ object Sounds {
     fun down() { if (asked != null) play(FireSound.Back) }
     /** A switch, on or off. */
     fun switched() = play(Ask(FireSound.Select, SWITCHED), 250)
+    /** The press being dealt with gets its sound when it is known what comes of it, so until then it has none. When that is known at once, its sound counts. */
+    fun later() { if (asked != null) play(Ask(FireSound.Select, FAILED, later = true), 0) }
     /** Something did not work. */
     fun failed() = play(Ask(FireSound.Notify, FAILED), 0)
 
@@ -71,6 +73,7 @@ object Sounds {
         quietUntil = maxOf(quietUntil, now + quiet)
         val list = asked
         if (list != null) { list += a; return }
+        if (a.later) { main.removeCallbacks(hint); return }
         if (a.weight > 0) main.removeCallbacks(hint)
         // held at the end of a list or a bar it does not go on and on
         if (a.sound == FireSound.Edge) { val again = now - lastEdge < 200; lastEdge = now; if (again) return }

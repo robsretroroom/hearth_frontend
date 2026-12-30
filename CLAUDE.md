@@ -20,6 +20,8 @@ Each app has its own chat; the guide chat owns the kit and the guide. Chats can'
   pictures changed. Ask only if data could get lost or something contradicts a decision of his. New ideas go on the list.
 - **Stop before the release and report first** when it changes backups, restoring, saves, or deleting and moving files, or when data could get lost.
 - A full release and any push to `main` only on his word. Don't ask when it comes.
+- **Going back by going forward:** Hearth never offers an older version: Android refuses it without root, and older versions may not read the newer data. When a
+  version is bad, the last good one is released again under a higher number, after checking that it reads what the bad one wrote. Everyone then gets it through "Update".
 - The report: ten lines at most. Version, tests, changed pictures and why, what only he can try.
 - New instructions come on top of old decisions. If one clashes, stop at that point and ask.
 - Focus, keys and what a button does stay as they are unless he agreed. Check work once. Read only what is new in the guide.
@@ -34,6 +36,7 @@ Each app has its own chat; the guide chat owns the kit and the guide. Chats can'
 | `Suite.kt`, `Scanner.kt`, `Nutshells.kt`, `SharedGames.kt` | the Hearth folder, scans, Skewer's built games, favorites shared with Cauldron |
 | `Backup.kt`, `OwnPictures.kt`, `Pictures.kt`, `Scrapers.kt` | backups, Paul's own pictures in them, artwork |
 | `Updater.kt`, `Installer.kt` | Hearth's update; installing emulators |
+| `ui/Licences.kt` | every part of the app with its licence. A new library or font: also in `NOTICE.md`, a test compares them |
 | `ui/` | the screens; `firelight/hearth/` is the bridge to the kit. `ScaleSpec.kt` is the same in Cauldron |
 
 ## Tests

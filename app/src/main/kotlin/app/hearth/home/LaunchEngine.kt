@@ -12,7 +12,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /** [opened]: the app has the screen, although the game did not start. */
-data class LaunchResult(val ok: Boolean, val message: String, val command: String, val method: String = "", val opened: Boolean = false)
+data class LaunchResult(val ok: Boolean, val message: String, val command: String, val method: String = "", val opened: Boolean = false, /** The game's file is not there: another method can't help. */ val gone: Boolean = false)
 
 /** The start comes from Roost's lockscreen. The pictures go along to the apps that show Roost's card on their Starting screen; null: there is none. */
 class FromRoost(val cover: File?, val art: File?)
@@ -76,6 +76,20 @@ object LaunchEngine {
         } ?: return null
         return Target(pkg, kind == LaunchKind.DIRECT && spec != null, kind, spec)
     }
+
+    /**
+     * Null, or what to say in place of a start that hands over a file which is not there. A shortcut, or only opening the app, needs none; and without file
+     * access Hearth can't know, so then the game starts as always. Looks at the file, so not on the main thread. The same for Hearth's Play and for Roost.
+     */
+    fun fileGone(ctx: Context, path: String, sys: SystemCfg, emu: EmulatorDef?, meta: GameMeta?, variantId: String? = null): LaunchResult? {
+        if (!path.startsWith("/") || !runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)) return null
+        val to = target(ctx, sys, emu, meta, variantId) ?: return null
+        if (!to.direct || !handsFile(to.spec!!) || File(path).exists()) return null
+        return LaunchResult(false, FILE_GONE, "", if (sys.customLaunch != null) "Custom command" else variantFor(emu, sys, meta, variantId).label, gone = true)
+    }
+    const val FILE_GONE = "The file of this game was not found. If it is on an SD card, check that the card is in."
+
+    private fun handsFile(s: LaunchSpec): Boolean = (listOfNotNull(s.data) + s.extras.map { it.value }).any { "{file." in it || "{disc.m3u}" in it }
 
     private fun launchInner(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String?, roost: FromRoost?): LaunchResult {
         val file = File(g.path)

@@ -187,6 +187,8 @@ fun AppRoot(vm: AppViewModel) {
             CompositionLocalProvider(
                 LocalDensity provides scaled, LocalCompact provides compact, LocalQamOpen provides qamOpen,
                 LocalUpright provides upright,
+                // the kit asks Android for the width; a simulated screen has its own
+                app.hearth.home.ui.firelight.LocalFireWidth provides sim?.first?.dp,
                 LocalHeaderShut provides androidx.compose.runtime.remember(vm) { { vm.headerShut } },
                 LocalDarkenIcons provides d.settings.darkenIcons,
                 LocalTourMark provides androidx.compose.runtime.remember(vm) { { key: String -> Modifier.tourTarget(vm, key) } },

@@ -102,7 +102,7 @@ val HearthSettingsCards = listOf(
 val HearthSetupSteps = listOf("Welcome", "Games", "Artwork", "Extras", "Look", "Done")
 
 /** The icons and names of the tabs of Hearth's quick menu. */
-val HearthQuickTabs = listOf(FireIcons.bolt, FireIcons.pad, FireIcons.appsWindow, FireIcons.activity, FireIcons.bell, FireIcons.grid)
+val HearthQuickTabs = listOf(FireIcons.switches, FireIcons.pad, FireIcons.appsWindow, FireIcons.pulse, FireIcons.bell, FireIcons.jump)
 val HearthQuickTabNames = listOf("Quick", "Game", "Apps", "Activity", "Notifications", "Shortcuts")
 /** The title of each tab of the quick menu. */
 val HearthQuickTitles = listOf("Quick settings", "This game", "Running apps", "Activity", "Notifications", "Shortcuts")
@@ -458,7 +458,7 @@ fun FireHearthSwitcher(
     }
 }
 
-/** "This game" in Hearth's quick menu: the game, then Favorite, Emulator, Launch variant, Get again, Hide, Platform settings. */
+/** "This game" in Hearth's quick menu: the game, then Favorite, Emulator, Launch method, Get again, Hide, Platform settings. */
 @Composable
 fun HearthQamGame(
     pal: FirePal,
@@ -476,9 +476,9 @@ fun HearthQamGame(
     FireGameCard(title, sub, pal, art = cover)
     FireQuickRow("Favorite", pal, focused == 0, rowModifier(0), animate = animate, trailing = { FireSwitch(favorite, pal, onFocusFill = focused == 0) })
     FireQuickRow("Emulator", pal, focused == 1, rowModifier(1), icon = FireIcons.pad, value = "$emulator \u203A", animate = animate)
-    FireQuickRow("Launch variant", pal, focused == 2, rowModifier(2), value = "$variant \u203A", animate = animate)
+    FireQuickRow("Launch method", pal, focused == 2, rowModifier(2), value = "$variant \u203A", animate = animate)
     FireQuickRow("Get again", pal, focused == 3, rowModifier(3), value = "Artwork & details \u203A", animate = animate)
-    FireQuickRow("Hide game", pal, focused == 4, rowModifier(4), icon = FireIcons.hide, value = "", animate = animate)
+    FireQuickRow("Hide this game", pal, focused == 4, rowModifier(4), icon = FireIcons.hide, value = "", animate = animate)
     FireQuickRow("Platform settings", pal, focused == 5, rowModifier(5), icon = FireIcons.grid, value = "$platform \u203A", animate = animate)
 }
 

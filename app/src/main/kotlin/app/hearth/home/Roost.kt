@@ -90,7 +90,7 @@ object Roost {
      */
     private fun card(ctx: Context, d: AppData, g: GameEntry): Boolean {
         val s = resolve(ctx, d, g) ?: return false
-        if (s.start.path.startsWith("/") && !File(s.start.path).exists()) return false
+        if (LaunchEngine.fileGone(ctx, s.start.path, s.sys, s.start.emu, d.meta[g.id]) != null) return false
         val pkg = LaunchEngine.target(ctx, s.sys, s.start.emu, d.meta[g.id])?.takeIf { it.direct }?.pkg ?: return false
         val from = CARD_FROM[pkg] ?: return false
         val version = runCatching { ctx.packageManager.packageInfoOf(pkg).versionName }.getOrNull() ?: return false
@@ -155,7 +155,7 @@ object Roost {
     }
 
     /** What Hearth says after a start from Roost that did not work. Without [game] it is only a line. */
-    class Help(val game: GameEntry?, val message: String, val method: String = "")
+    class Help(val game: GameEntry?, val message: String, val method: String = "", val gone: Boolean = false)
     val help = MutableStateFlow<Help?>(null)
 
     private var started: Pair<String, Long>? = null
@@ -189,13 +189,12 @@ object Roost {
         val r = resolve(from, d, g) ?: return@withContext failed(Help(null, "This game is not in your library any more"))
         val start = r.start; val cfg = r.sys
         LaunchEngine.themeVars = GameStart.themeVars(from, d.settings)
-        val res = if (start.path.startsWith("/") && !File(start.path).exists())
-            LaunchResult(false, "The file of this game was not found.", "", if (cfg.customLaunch != null) "Custom command" else LaunchEngine.variantFor(start.emu, cfg, d.meta[id]).label)
-        else LaunchEngine.launch(from, g.copy(path = start.path), cfg, Catalog.system(cfg.catalogId ?: cfg.id), start.emu, d.meta[id], roost = FromRoost(cover(d, id), art(d, id)))
+        val res = LaunchEngine.fileGone(from, start.path, cfg, start.emu, d.meta[id])
+            ?: LaunchEngine.launch(from, g.copy(path = start.path), cfg, Catalog.system(cfg.catalogId ?: cfg.id), start.emu, d.meta[id], roost = FromRoost(cover(d, id), art(d, id)))
         GameStart.record(store, g, start.emu, res)
         store.saveNow()
         if (res.ok) return@withContext false
-        failed(Help(g, res.message, res.method))
+        failed(Help(g, res.message, res.method, res.gone))
         // the emulator is open, only without the game: it keeps the screen, and Hearth says it when it is back, as after its own Play
         !res.opened
     }

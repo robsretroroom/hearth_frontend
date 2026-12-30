@@ -26,6 +26,9 @@ data class UpdateInfo(
 
 /** Checks GitHub releases. A downloaded APK is only offered for install when its SHA-256 matches the published one. */
 object Updater {
+    /** Where this app's source code is: the repository it was built in. */
+    val SOURCE: String = BuildConfig.GITHUB_REPO.takeIf { it != "OWNER/REPO" } ?: "robsretroroom/hearth_frontend"
+
     fun repo(settings: Settings): String = settings.repo.ifBlank { BuildConfig.GITHUB_REPO }
 
     private fun nums(v: String): List<Int> =
@@ -96,8 +99,12 @@ object Updater {
         )
     }
 
+    /** Only for the tests, which have no internet. */
+    internal var testDownload: (() -> File)? = null
+
     /** Downloads the APK and compares it with the published checksum. Throws when they differ or no checksum exists. */
     fun download(ctx: Context, info: UpdateInfo, progress: (Float?) -> Unit = {}): File {
+        testDownload?.let { return it() }
         val apk = info.apkUrl ?: throw IOException("The release has no APK")
         val sha = info.shaUrl ?: throw IOException("The release has no .sha256 file, so the download cannot be verified")
         val expected = Regex("[0-9a-fA-F]{64}").find(Net.get(sha))?.value?.lowercase() ?: throw IOException("The checksum file is not valid")

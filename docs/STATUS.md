@@ -5,26 +5,14 @@ Up to date on 30 December 2026. How we work is in `CLAUDE.md`; rules of the desi
 **Newest test version: 0.3.0-rc25** (`2ed3cc2`, a pre-release), versionCode 52, kit 39 (`243a43c`). Newest full version: 0.2.2.
 
 ## List for the next version
-It waits for kit 40, and starts when Paul says "start".
-- **"Play" in Hearth also checks whether the game's file is there.** The file that would really be started, before the sound and the Starting picture, not on
-  the main thread.
-  - Only for a start that hands a file to the emulator. A shortcut, or only opening the app, works without the check. Without file access Hearth can't know,
-    so it starts as today. The same rules for a start from Roost, also for `card`.
-  - The window says: "The file of this game was not found. If it is on an SD card, check that the card is in." Its only button is "Close": another method
-    can't help. The same window after a start from Roost.
-  - The game stays in the library and doesn't count as played.
-  - Tests: file there, file gone, a shortcut without its file, no file access, each from Hearth and from Roost.
-- **New icons for three tabs of the quick menu** (Paul picked set A from a picture): Quick settings two switches, Activity a pulse, Shortcuts a jump arrow. This
-  game, Running apps and Notifications stay. They should come with kit 40: Paul asks the guide chat. The drawings, on the 24 grid:
-  - switches: `M6 3.2h12a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 1 0-7z`, `M6 13.8h12a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 1 0-7z`,
-    `M17.3 6.7a.7 .7 0 1 0 1.4 0a.7 .7 0 1 0-1.4 0`, `M5.3 17.3a.7 .7 0 1 0 1.4 0a.7 .7 0 1 0-1.4 0`
-  - pulse: `M2.5 12h4l3-8 5 16 3-8h4`
-  - jump arrow: `M14.5 4.5l6 6-6 6`, `M20.5 10.5H10a6.5 6.5 0 0 0-6.5 6.5v2.5`
+Empty. **0.3.0-rc26 is built and tested, but not released:** it makes a backup before every update, so Paul looks at the report first and then says whether it
+goes out (versionCode 53, kit 40, `56e4fca`). Next: steps 4 to 6 in `CLAUDE.md`.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
+- **rc26** (once it is out): "Play" with the SD card out, from Hearth and from Roost. The backup before an update shows only with the update after rc26.
 - **rc25:** a start from Roost shows no status bar, and Roost's card goes over into Cauldron's and Skewer's without a gap; the setup on a real phone.
 - **rc24:** a start from Roost with another emulator and right after waking the device; an SD card with only the games, out and in again.
 - **rc23:** the Hearth folder on the SD card after a reboot and after the lock screen: no "not found" when the card only needs a moment.
@@ -53,6 +41,8 @@ It waits for kit 40, and starts when Paul says "start".
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
 
 ## Decided against
+- A "hold" animation of Hearth's own when Skewer starts, against the dark moment: Android 14 to 16 ignore it when another app opens and slide instead. Allowing it
+  needs a right that only system apps get (`overrideTaskTransition`). The dark moment has to be solved some other way, if at all.
 - Guessing by a game's name that two files are the same game: it could hide the wrong one.
 - Stopping the second backup copy in Hearth alone: older versions of Cauldron read the shared favorites there.
 - A button "View" in the bottom bar: the view is in the Start menu and in Settings, Library, as in Cauldron and Skewer.

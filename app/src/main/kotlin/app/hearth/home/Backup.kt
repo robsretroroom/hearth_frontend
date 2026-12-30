@@ -134,6 +134,16 @@ object Backup {
     }
 
     /**
+     * The backup before an update: by the rules of the weekly one, but always due, and also with "Weekly backup" off. Null when nothing changed since the
+     * newest one. Throws when it could not be saved.
+     */
+    fun beforeUpdate(store: Store, suite: File?, now: Long = System.currentTimeMillis()): Written? {
+        val s = store.state.value.settings
+        if (!changed(store, s.backupKeys, suite)) return null
+        return write(store, s.backupKeys, suite, now).also { store.update { it.copy(settings = it.settings.copy(lastBackup = now)) } }
+    }
+
+    /**
      * Null: none was due, nothing changed since the newest one, or it failed. When nothing changed the date of the last one stays, so the next change is saved
      * at the next start. A last backup in the future (the clock was wrong) counts as due. [away]: the SD card with the Hearth folder is out, so it waits.
      */

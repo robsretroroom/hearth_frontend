@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc26
+**Firelight:** Hearth looks for a game's file before it starts it, and saves your library before every update. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Play says when a game's file is missing.
+- New icons in the quick menu.
+- Settings, System: About, and one page of licences.
+- When a game's file is not there, Hearth says so instead of opening the emulator, also after a start from Roost. The game stays in the library and doesn't count as played. Shortcuts, and emulators that are only opened, start without this check.
+- Before every update Hearth makes a backup by itself when something changed since the newest one, also with "Weekly backup" off. If that doesn't work, or the card with the Hearth folder is out, Hearth asks: "Update anyway" or "Not now".
+- Quick menu: "Launch method" and "Hide this game" are called the same as in a game's options.
+- System: "About Hearth" and "Source code" are new, and "GitHub repository" is now called "Updates from".
+- Licences: everything Hearth is built with is a row of its own, with its owner and the full text. The font Fraunces and the Mozilla Public License are in the app too now.
+- Long names of settings take a second line on a narrow screen.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/56e4fca
+
 ## 0.3.0-rc25
 **Firelight:** games start from Roost without a gap. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

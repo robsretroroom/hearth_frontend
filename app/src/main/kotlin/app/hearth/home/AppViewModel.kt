@@ -60,6 +60,7 @@ sealed class Dlg {
         val title: String, val message: String, val danger: Boolean = true,
         /** Nothing is lost, but the text should be read first: it starts on Cancel all the same. */ val careful: Boolean = false,
         /** Switches the device off: the main button is red. */ val red: Boolean = false,
+        val yes: String = "Confirm", val no: String = "Cancel",
         val action: () -> Unit,
     ) : Dlg()
     data class Emulator(val systemId: String, val gameId: String?) : Dlg()
@@ -86,8 +87,10 @@ sealed class Dlg {
     /** A text to type, on a page of its own (TextPage). [secret]: shown as dots. [note]: a line under the field. */
     data class Text(val title: String, val initial: String, val secret: Boolean = false, val kind: TextKind = TextKind.LINE, val note: String? = null, val onOk: (String) -> Unit) : Dlg()
     data class Info(val title: String, val body: String, /** Says that something did not work. */ val bad: Boolean = false) : Dlg()
-    /** The copyright, the third-party notices and the full licence text. */
-    object Licences : Dlg()
+    /** The page of licences. [open]: on a narrow screen, the one whose text is shown. */
+    class Licences : Dlg() { var open by mutableStateOf<Int?>(null) }
+    /** "About Hearth". */
+    object About : Dlg()
     /** A new version of Hearth: what changed, Later and Update. */
     object Update : Dlg()
     /** What changed in the installed version. */
@@ -124,6 +127,9 @@ private val HAND: Map<String, (Settings0) -> Any?> = mapOf(
     "steamGridKey" to { it.steamGridKey }, "gamesDbKey" to { it.gamesDbKey }, "igdbId" to { it.igdbId }, "igdbSecret" to { it.igdbSecret },
     "ssUser" to { it.ssUser }, "ssPass" to { it.ssPass }, "ssDevId" to { it.ssDevId }, "ssDevPass" to { it.ssDevPass },
 )
+
+/** The title of the windows after a start that did not work. */
+internal const val NOT_STARTED = "The game did not start"
 
 /** So many seconds Hearth waits for the SD card before it says that the Hearth folder is missing. */
 internal const val CARD_WAIT = 30
@@ -355,7 +361,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (h == null) return@collect
                 snapshotFlow { splash || hostStopped }.first { !it }
                 Roost.help.value = null
-                if (h.game != null) dialog = Dlg.LaunchHelp(h.game, h.message, h.method) else fail(h.message)
+                if (h.game != null) notStarted(h.game, h.message, h.method, h.gone) else fail(h.message)
             }
         }
         viewModelScope.launch(Dispatchers.IO) { Updater.cleanUp(ctx) }
@@ -487,6 +493,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (dlg is Dlg.Tour) { if (tourStep > 0) tourGo(tourStep - 1) else endTour(); return true }
         if (dlg is Dlg.QamTour) { if (qamTourStep > 0) qamTourGo(qamTourStep - 1) else endQamTour(); return true }
         if (dlg is Dlg.Tip) { closeTip(dlg); return true }
+        if (dlg is Dlg.Licences && dlg.open != null) { dlg.open = null; return true }
         if (dlg != null) { dialog = null; return true }
         if (qam) {
             val c = qamCancel
@@ -1125,19 +1132,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (g.systemId == "android") { playApp(g); return }
         val d = data.value
         val sys = d.systems.find { it.id == g.systemId } ?: return
-        val start = startOf(g)
-        val emu = start.emu
+        // two presses in a row are one start
+        if (looking || launching != null) return
+        looking = true
         hostStopped = false
         // Hearth's colours go along with the start (see LaunchEngine.themeVars)
         LaunchEngine.themeVars = GameStart.themeVars(ctx, d.settings)
-        Sounds.play(FireSound.Launch)
-        // the same name goes along to Cauldron, so the words do not change when it takes over
-        launching = named(g).title
-        launchedSystem = g.systemId
+        Sounds.later()
         viewModelScope.launch {
+            // the file first, before the sound and the Starting picture
+            val start: GameStart.Start; val cfg: SystemCfg; val gone: LaunchResult?
+            try {
+                val (s, c, no) = withContext(Dispatchers.IO) {
+                    val s = startOf(g)
+                    val c = if (s.platform) sys else sys.copy(customLaunch = null)
+                    Triple(s, c, LaunchEngine.fileGone(ctx, s.path, c, s.emu, d.meta[g.id], variantId))
+                }
+                start = s; cfg = c; gone = no
+            } finally { looking = false }
+            val emu = start.emu
+            if (gone != null) {
+                GameStart.record(store, g, emu, gone)
+                notStarted(g, gone.message, gone.method, true)
+                return@launch
+            }
+            Sounds.play(FireSound.Launch)
+            // the same name goes along to Cauldron, so the words do not change when it takes over
+            launching = named(g).title
+            launchedSystem = g.systemId
             if (moving()) delay(350)
             val res = withContext(Dispatchers.Default) {
-                LaunchEngine.launch(ctx, g.copy(path = start.path), if (start.platform) sys else sys.copy(customLaunch = null), Catalog.system(sys.catalogId ?: sys.id), emu, d.meta[g.id], variantId)
+                LaunchEngine.launch(ctx, g.copy(path = start.path), cfg, Catalog.system(sys.catalogId ?: sys.id), emu, d.meta[g.id], variantId)
             }
             // Keep the Starting screen up until the game has taken over, so Hearth's own screen does not flash in between (Cauldron opens on
             // the same picture, so the two read as one). See [untilTakenOver].
@@ -1147,8 +1172,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             launching = null
             GameStart.record(store, g, emu, res)
-            if (!res.ok) dialog = Dlg.LaunchHelp(g, res.message, res.method)
+            if (!res.ok) notStarted(g, res.message, res.method, false)
         }
+    }
+
+    /** [play] looks for the game's file. */
+    private var looking = false
+
+    /** The window after a start that did not work. When the file is not there ([gone]) another method can't help, so it only has Close. */
+    private fun notStarted(g: GameEntry, message: String, method: String, gone: Boolean) {
+        dialog = if (gone) Dlg.Info(NOT_STARTED, message, bad = true) else Dlg.LaunchHelp(g, message, method)
     }
 
     fun variantsFor(g: GameEntry): List<LaunchVariant> = Catalog.variants(emulatorFor(g))
@@ -2365,10 +2398,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             download = Download("Version " + u.version + " is available", "Downloading from GitHub", own = true)
             busy = "Downloading and verifying"
             val r = withContext(Dispatchers.IO) { runCatching { Updater.download(ctx, u) { download = download?.copy(progress = it) } } }
+            // the download is there: a backup first, before Android's own window opens
+            val problem = if (r.isSuccess) backupForUpdate() else null
             busy = null
             download = null
-            r.onSuccess { Updater.install(ctx, it) }.onFailure { fail(it.message ?: "Update failed") }
+            val apk = r.getOrElse { fail(it.message ?: "Update failed"); return@launch }
+            if (problem == null) Updater.install(ctx, apk)
+            else dialog = Dlg.Confirm("Update without a backup?", problem, danger = false, careful = true, yes = "Update anyway", no = "Not now") { Updater.install(ctx, apk) }
         }
+    }
+
+    /** Null: a backup is there, or nothing changed since the newest one. Else why there is none. It says nothing when it worked. */
+    internal suspend fun backupForUpdate(): String? {
+        weeklyLock.lock()
+        val r = try { withContext(Dispatchers.IO) { if (suiteAway()) null else runCatching { Backup.beforeUpdate(store, suiteDir()) } } } finally { weeklyLock.unlock() }
+        r ?: return "Hearth makes a backup before every update, but the Hearth folder was not found. If it is on an SD card, check that the card is in."
+        r.onSuccess { w -> if (w != null && w.missing > 0) fail("Backup saved. " + notCopied(w.missing)) }
+        return r.exceptionOrNull()?.let { "Hearth makes a backup before every update, but this one failed" + (it.message?.let { m -> ": $m" } ?: ".") }
+    }
+
+    /** Opens a page in the browser. */
+    fun openPage(url: String) {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { ctx.startActivity(i) }.isFailure) fail("There is no browser to open the page")
     }
 
     fun setBackground(uri: Uri?) {
