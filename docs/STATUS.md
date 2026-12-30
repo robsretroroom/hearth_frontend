@@ -2,17 +2,16 @@
 
 Up to date on 30 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc25** (`2ed3cc2`, a pre-release), versionCode 52, kit 39 (`243a43c`). Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc26** (`921e06d`, a pre-release), versionCode 53, kit 40 (`56e4fca`). Newest full version: 0.2.2.
 
 ## List for the next version
-Empty. **0.3.0-rc26 is built and tested, but not released:** it makes a backup before every update, so Paul looks at the report first and then says whether it
-goes out (versionCode 53, kit 40, `56e4fca`). Next: steps 4 to 6 in `CLAUDE.md`.
+Empty. It starts when Paul says "start".
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
-- **rc26** (once it is out): "Play" with the SD card out, from Hearth and from Roost. The backup before an update shows only with the update after rc26.
+- **rc26:** "Play" with the SD card out, from Hearth and from Roost. The backup before an update shows only with the update after rc26.
 - **rc25:** a start from Roost shows no status bar, and Roost's card goes over into Cauldron's and Skewer's without a gap; the setup on a real phone.
 - **rc24:** a start from Roost with another emulator and right after waking the device; an SD card with only the games, out and in again.
 - **rc23:** the Hearth folder on the SD card after a reboot and after the lock screen: no "not found" when the card only needs a moment.
@@ -42,7 +41,7 @@ goes out (versionCode 53, kit 40, `56e4fca`). Next: steps 4 to 6 in `CLAUDE.md`.
 
 ## Decided against
 - A "hold" animation of Hearth's own when Skewer starts, against the dark moment: Android 14 to 16 ignore it when another app opens and slide instead. Allowing it
-  needs a right that only system apps get (`overrideTaskTransition`). The dark moment has to be solved some other way, if at all.
+  needs a right that only system apps get (`overrideTaskTransition`). Paul agreed: nothing more to do.
 - Guessing by a game's name that two files are the same game: it could hide the wrong one.
 - Stopping the second backup copy in Hearth alone: older versions of Cauldron read the shared favorites there.
 - A button "View" in the bottom bar: the view is in the Start menu and in Settings, Library, as in Cauldron and Skewer.
@@ -58,6 +57,7 @@ goes out (versionCode 53, kit 40, `56e4fca`). Next: steps 4 to 6 in `CLAUDE.md`.
 
 ## Learned about building and testing
 - `gh` works with REST only (`gh api repos/…`). Maven often answers 429: a small local cache that asks again and again helps; else let GitHub build.
+- A push to `release-0.3.0` that is refused as "not a fast-forward" from a fresh clone: its history is cut. `git fetch --unshallow`, then push; never force.
 - No run after a push: the pull request has a conflict with `main`. Merge `main` into `firelight-kit`.
 - Tests: call `Store.forget()` before a second `AppViewModel`, it is like a restart. Outside Compose send `Snapshot.sendApplyNotifications()`. A variable
   `app` hides the package `app.hearth`. Never ask the real internet: `Net.testAnswer`. The kit measures hints it doesn't place: look at `isPlaced`.
