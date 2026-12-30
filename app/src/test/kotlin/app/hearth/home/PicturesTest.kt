@@ -67,6 +67,7 @@ class PicturesTest {
         dataFile.writeText(text(d))
         org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
             .setMode("android:manage_external_storage", android.os.Process.myUid(), context.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        Store.forget()
         val vm = AppViewModel(context)
         wait("the start") { vm.data.value.settings.suiteFolder.isNotBlank() }
         pass(600)

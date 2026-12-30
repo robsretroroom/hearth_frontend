@@ -10,6 +10,7 @@ import app.hearth.home.ui.firelight.fireSolid
 import app.hearth.home.ui.firelight.fireFocus
 import app.hearth.home.ui.firelight.fireCaps
 import app.hearth.home.ui.firelight.FireSpec
+import app.hearth.home.ui.firelight.FireTourSpec
 import app.hearth.home.ui.firelight.FireMissingCover
 import app.hearth.home.ui.firelight.FireFocusKind
 import app.hearth.home.ui.firelight.FireEmberDot
@@ -163,8 +164,9 @@ private fun TourLibrary(systems: List<TourSystem>, demo: Boolean, sel: Int, show
 private val MENU_MARKS = setOf("menu", "hint-Start", "key-Start")
 
 /** Marks an element that the tour can ring, and "Start Menu" for the menu that opens above it. It only reports its place while one of them is open. */
-fun Modifier.tourTarget(vm: AppViewModel, key: String): Modifier =
-    if (vm.dialog !is Dlg.Tour && vm.dialog !is Dlg.QamTour && !((vm.dialog as? Dlg.Pick)?.menu == true && key in MENU_MARKS)) this else this.onGloballyPositioned { vm.tourTargets[key] = it.boundsInRoot() }
+fun Modifier.tourTarget(vm: AppViewModel, key: String, /** A row of a list, whose neighbours stand close. */ row: Boolean = false): Modifier =
+    if (vm.dialog !is Dlg.Tour && vm.dialog !is Dlg.QamTour && !((vm.dialog as? Dlg.Pick)?.menu == true && key in MENU_MARKS)) this
+    else this.onGloballyPositioned { vm.tourTargets[key] = it.boundsInRoot(); if (row) vm.tourRows[key] = true else vm.tourRows.remove(key) }
 
 /**
  * The rings around [rects]: [pad] wider on every side, less when two would touch, and never past the screen edge.
@@ -234,9 +236,14 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
             k to if (k.startsWith("hint")) Rect(r.left, r.top, r.right + room, r.bottom) else r
         }
         val rects = marks.map { it.second }
-        val rings = tourRings(rects, with(dens) { FireSpec.EDGE.toPx() }, 0f, wPx, hPx)
-        val round = with(dens) { (if (d.settings.platformGrid || step != 1) FireSpec.TILE_RADIUS else FireSpec.ROW_RADIUS).toPx() }
-        TourVeil(rects, rings, marks.map { (k, r) -> if (k == "tile" || k == "game") minOf(round, r.height / 2) else r.height / 2 })
+        // round a row of a list the hole must not reach into the next row
+        val rowHole = with(dens) { FireTourSpec.HOLE_ROW.toPx() }
+        val rings = tourRings(rects, with(dens) { FireSpec.EDGE.toPx() }, 0f, wPx, hPx).mapIndexed { i, ring ->
+            val r = rects[i]
+            if (vm.tourRows[marks[i].first] != true) ring
+            else Rect(maxOf(r.left - rowHole, 0f), maxOf(r.top - rowHole, 0f), minOf(r.right + rowHole, wPx), minOf(r.bottom + rowHole, hPx))
+        }
+        TourVeil(rects, rings, marks.map { (k, r) -> if (k == "tile" || k == "game") minOf(with(dens) { (if (vm.tourRows[k] == true) FireSpec.ROW_RADIUS else FireSpec.TILE_RADIUS).toPx() }, r.height / 2) else r.height / 2 })
         val cardW = minOf(360.dp, maxWidth - 24.dp)
         val cardWpx = with(dens) { cardW.toPx() }
         val edge = with(dens) { 12.dp.toPx() }

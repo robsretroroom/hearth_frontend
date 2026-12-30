@@ -11,7 +11,11 @@ import android.os.Process
 import androidx.core.content.FileProvider
 import java.io.File
 
-data class LaunchResult(val ok: Boolean, val message: String, val command: String, val method: String = "")
+/** [opened]: the app has the screen, although the game did not start. */
+data class LaunchResult(val ok: Boolean, val message: String, val command: String, val method: String = "", val opened: Boolean = false)
+
+/** The start comes from Roost's lockscreen. The pictures go along to the apps that show Roost's card on their Starting screen; null: there is none. */
+class FromRoost(val cover: File?, val art: File?)
 
 /**
  * Starts games. A launch command is only ever turned into an Android [Intent]. It is never handed to a shell.
@@ -50,13 +54,13 @@ object LaunchEngine {
      */
     @Volatile var themeVars: Map<String, String> = emptyMap()
 
-    fun launch(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String? = null): LaunchResult {
-        val r = launchInner(ctx, g, sys, def, emu, meta, variantId)
+    fun launch(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String? = null, roost: FromRoost? = null): LaunchResult {
+        val r = launchInner(ctx, g, sys, def, emu, meta, variantId, roost)
         val label = if (sys.customLaunch != null) "Custom command" else variantFor(emu, sys, meta, variantId).label
         return r.copy(method = label)
     }
 
-    private fun launchInner(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String?): LaunchResult {
+    private fun launchInner(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String?, roost: FromRoost?): LaunchResult {
         val variant = variantFor(emu, sys, meta, variantId)
         val file = File(g.path)
         val vars = mutableMapOf(
@@ -86,13 +90,13 @@ object LaunchEngine {
 
         val usesId = spec?.extras?.any { it.value.contains("{game.id}") } == true
         if (usesId && vars["game.id"].isNullOrBlank()) {
-            return openApp(ctx, pkg, "No game id found for this entry. Opened the app only.", "")
+            return openApp(ctx, pkg, "No game id found for this entry. Opened the app only.", "", roost)
         }
 
         return when (kind) {
-            LaunchKind.SHORTCUT, LaunchKind.LEARNED -> shortcutLaunch(ctx, g, pkg, meta?.learned)
-            LaunchKind.OPEN_ONLY -> openApp(ctx, pkg, "Opened the app.", "")
-            LaunchKind.DIRECT -> if (spec == null) openApp(ctx, pkg, "Opened the app.", "") else runDirect(ctx, spec, pkg, vars)
+            LaunchKind.SHORTCUT, LaunchKind.LEARNED -> shortcutLaunch(ctx, g, pkg, meta?.learned, roost)
+            LaunchKind.OPEN_ONLY -> openApp(ctx, pkg, "Opened the app.", "", roost)
+            LaunchKind.DIRECT -> if (spec == null) openApp(ctx, pkg, "Opened the app.", "", roost) else runDirect(ctx, spec, pkg, vars, roost)
         }
     }
 
@@ -107,9 +111,10 @@ object LaunchEngine {
      * Every start gets its own mark. All games start with the same intent (the path is only an extra), and for an intent it
      * knows already Android just brings the open Cauldron to the front, without telling it about the new game.
      */
-    internal fun startQuietly(ctx: Context, i: Intent, pkg: String) {
-        if (pkg !in HANDOVER) { ctx.startActivity(i); return }
-        i.identifier = java.util.UUID.randomUUID().toString()
+    internal fun startQuietly(ctx: Context, i: Intent, pkg: String, roost: FromRoost? = null) {
+        // from Roost every app opens without a slide: Roost's own card is on the screen
+        if (pkg !in HANDOVER && roost == null) { ctx.startActivity(i); return }
+        if (pkg in HANDOVER) i.identifier = java.util.UUID.randomUUID().toString()
         val quiet = runCatching {
             val size = android.graphics.Point()
             @Suppress("DEPRECATION")
@@ -120,12 +125,30 @@ object LaunchEngine {
         ctx.startActivity(i, quiet.toBundle())
     }
 
-    private fun runDirect(ctx: Context, spec: LaunchSpec, pkg: String, vars: Map<String, String>): LaunchResult {
+    /**
+     * What Cauldron and Skewer get on top when Roost starts the game: that it does, and the addresses of the cover and the artwork, each left out when there
+     * is none. Only the started app may read the two (they are in the ClipData, which is what Android gives the right for).
+     */
+    private fun tellRoost(ctx: Context, i: Intent, pkg: String, roost: FromRoost?) {
+        if (roost == null || pkg !in HANDOVER) return
+        i.putExtra("hearthStart", "roost")
+        var clip: android.content.ClipData? = null
+        for ((key, file) in listOf("hearthCover" to roost.cover, "hearthArt" to roost.art)) {
+            val uri = file?.let { runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) }.getOrNull() } ?: continue
+            i.putExtra(key, uri.toString())
+            val item = android.content.ClipData.Item(uri)
+            clip = clip?.apply { addItem(item) } ?: android.content.ClipData("Pictures", arrayOf("image/*"), item)
+        }
+        if (clip != null) { i.clipData = clip; i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
+
+    private fun runDirect(ctx: Context, spec: LaunchSpec, pkg: String, vars: Map<String, String>, roost: FromRoost?): LaunchResult {
         var command = ""
         try {
             val i = build(ctx, spec, pkg, vars, explicitActivity = true)
+            tellRoost(ctx, i, pkg, roost)
             command = describe(i)
-            startQuietly(ctx, i, pkg)
+            startQuietly(ctx, i, pkg, roost)
             return LaunchResult(true, "Started", command)
         } catch (e: ActivityNotFoundException) {
             // The activity name may differ in a fork. Ask Android which activity handles the intent.
@@ -137,33 +160,34 @@ object LaunchEngine {
                         .firstOrNull { it.activityInfo.packageName == pkg }
                     if (hit != null) {
                         i2.setClassName(pkg, hit.activityInfo.name)
+                        tellRoost(ctx, i2, pkg, roost)
                         command = describe(i2)
-                        ctx.startActivity(i2)
+                        if (roost == null) ctx.startActivity(i2) else startQuietly(ctx, i2, pkg, roost)
                         return LaunchResult(true, "Started (activity looked up)", command)
                     }
                 } catch (e2: Exception) {
-                    return openApp(ctx, pkg, "Could not start the game: " + (e2.message ?: e2.javaClass.simpleName), command)
+                    return openApp(ctx, pkg, "Could not start the game: " + (e2.message ?: e2.javaClass.simpleName), command, roost)
                 }
             }
-            return openApp(ctx, pkg, "Activity not found. Opened the app only.", command)
+            return openApp(ctx, pkg, "Activity not found. Opened the app only.", command, roost)
         } catch (e: Exception) {
-            return openApp(ctx, pkg, "Could not start the game: " + (e.message ?: e.javaClass.simpleName), command)
+            return openApp(ctx, pkg, "Could not start the game: " + (e.message ?: e.javaClass.simpleName), command, roost)
         }
     }
 
-    private fun openApp(ctx: Context, pkg: String, message: String, command: String): LaunchResult {
+    private fun openApp(ctx: Context, pkg: String, message: String, command: String, roost: FromRoost?): LaunchResult {
         val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
             ?: return LaunchResult(false, "$message The app has no launcher activity.", command)
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            ctx.startActivity(i)
-            LaunchResult(message.startsWith("Opened"), message, command)
+            if (roost == null) ctx.startActivity(i) else startQuietly(ctx, i, pkg, roost)
+            LaunchResult(message.startsWith("Opened"), message, command, opened = true)
         } catch (e: Exception) {
             LaunchResult(false, message + " " + (e.message ?: ""), command)
         }
     }
 
-    private fun shortcutLaunch(ctx: Context, g: GameEntry, pkg: String, learned: String?): LaunchResult {
+    private fun shortcutLaunch(ctx: Context, g: GameEntry, pkg: String, learned: String?, roost: FromRoost?): LaunchResult {
         val la = ctx.getSystemService(LauncherApps::class.java)
         val me = Process.myUserHandle()
         if (la != null && la.hasShortcutHostPermission()) {
@@ -187,11 +211,11 @@ object LaunchEngine {
                     return LaunchResult(true, "Started the home screen shortcut", "shortcut " + hit.`package` + "|" + hit.id)
                 }
             } catch (e: Exception) {
-                return openApp(ctx, pkg, "Shortcut failed: " + (e.message ?: e.javaClass.simpleName) + ".", "")
+                return openApp(ctx, pkg, "Shortcut failed: " + (e.message ?: e.javaClass.simpleName) + ".", "", roost)
             }
-            return openApp(ctx, pkg, "No shortcut found for this game. Opened the app only.", "")
+            return openApp(ctx, pkg, "No shortcut found for this game. Opened the app only.", "", roost)
         }
-        return openApp(ctx, pkg, "Hearth is not the home app, so shortcuts cannot be started. Opened the app only.", "")
+        return openApp(ctx, pkg, "Hearth is not the home app, so shortcuts cannot be started. Opened the app only.", "", roost)
     }
 
     // ---------- building intents ----------

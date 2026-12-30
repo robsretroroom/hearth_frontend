@@ -65,5 +65,20 @@
             android:name=".ThemeProvider"
             android:authorities="${applicationId}.theme"
             android:exported="true" />
+
+        <!-- Roost, the lockscreen: the game played last. Every request checks that it is Roost, by its package and its key; every other app gets nothing. Read-only. -->
+        <provider
+            android:name=".RoostProvider"
+            android:authorities="${applicationId}.roost"
+            android:exported="true" />
+
+        <!-- Starts that game for Roost. Only the PendingIntent from RoostProvider opens it. A task of its own, so Hearth does not come up behind it. -->
+        <activity
+            android:name=".RoostStartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.roost"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:theme="@style/Theme.Hearth.Nothing" />
     </application>
 </manifest>

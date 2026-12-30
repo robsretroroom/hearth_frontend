@@ -16,13 +16,10 @@ import app.hearth.home.ui.palette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.json.Json
-import java.io.File
 import java.util.Locale
 
-/** What Hearth shares with other apps: its theme, the accent colour, the button that confirms, how loud the sounds are, the shapes of the covers, and where the Hearth folder and the games are. Nothing else. */
-data class SharedLook(val theme: ThemeMode, val accent: Int, val swapped: Boolean, val folder: String = "", val games: String = "", val volume: Int = 60, val shapes: String = "", val letter: String = "")
+/** What Hearth shares with other apps: its theme, the accent colour, the button that confirms, how loud the sounds are, the shapes of the covers, and where the Hearth folder and the games are, and how much pictures are blurred. Nothing else. */
+data class SharedLook(val theme: ThemeMode, val accent: Int, val swapped: Boolean, val folder: String = "", val games: String = "", val volume: Int = 60, val shapes: String = "", val letter: String = "", val blur: Int = 12)
 
 /** Keeps the shared look in a small file of its own, so [ThemeProvider] can answer without the rest of Hearth. */
 object ThemeShare {
@@ -32,9 +29,10 @@ object ThemeShare {
     const val COLUMN_SHAPES = "coverShapes"
     /** The letter printed on the button that confirms, "A" or "B"; empty while the player was not asked. */
     const val COLUMN_LETTER = "confirmLetter"
-    private val json = Json { ignoreUnknownKeys = true }
+    /** How much the pictures behind the screens are blurred, 0 to 30. */
+    const val COLUMN_BLUR = "backgroundBlur"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("shared-look", Context.MODE_PRIVATE)
-    private fun look(d: AppData) = d.settings.let { s -> SharedLook(s.theme, s.accent, s.nintendoLayout, s.suiteFolder, s.romRoot, s.uiVolume.coerceIn(0, 100), shapes(d), s.confirmLetter) }
+    private fun look(d: AppData) = d.settings.let { s -> SharedLook(s.theme, s.accent, s.nintendoLayout, s.suiteFolder, s.romRoot, s.uiVolume.coerceIn(0, 100), shapes(d), s.confirmLetter, s.bgBlur.coerceIn(0, 30)) }
 
     /** "snes=4:3,nes=2:3,favorites=2:3": each system's id with the shape of its covers, and at the end the one of Favorites and Recent. */
     fun shapes(d: AppData): String = (d.systems.map { it.id to it.artRatio } + ("favorites" to d.settings.favCoverShape)).joinToString(",") { (id, shape) -> "$id=$shape" }
@@ -46,21 +44,21 @@ object ThemeShare {
 
     private fun saved(ctx: Context): SharedLook? {
         val p = prefs(ctx)
-        // written by a Hearth that did not share the shapes yet: read the app's own data instead
-        if (!p.contains("shapes")) return null
+        // written by a Hearth that did not share all of it yet: read the app's own data instead
+        if (!p.contains("shapes") || !p.contains("blur")) return null
         val theme = ThemeMode.entries.find { it.name == p.getString("theme", null) } ?: return null
-        return SharedLook(theme, p.getInt("accent", 0), p.getBoolean("swapped", false), p.getString("folder", "").orEmpty(), p.getString("games", "").orEmpty(), p.getInt("volume", 60), p.getString("shapes", "").orEmpty(), p.getString("letter", "").orEmpty())
+        return SharedLook(theme, p.getInt("accent", 0), p.getBoolean("swapped", false), p.getString("folder", "").orEmpty(), p.getString("games", "").orEmpty(), p.getInt("volume", 60), p.getString("shapes", "").orEmpty(), p.getString("letter", "").orEmpty(), p.getInt("blur", 12))
     }
 
     /** The look right now. Right after an update Hearth may not have been opened yet: then it comes from the app's own data. */
     fun read(ctx: Context): SharedLook = saved(ctx)
-        ?: look(runCatching { json.decodeFromString<AppData>(File(ctx.filesDir, "appdata.json").readText()) }.getOrElse { AppData() })
+        ?: look(Store.of(ctx).state.value)
 
     /** Follows the settings for as long as Hearth runs. A change is written first and announced after that, so nobody reads the old look. */
     suspend fun follow(ctx: Context, data: Flow<AppData>) {
         data.map { look(it) }.distinctUntilChanged().collect { now ->
             if (now == saved(ctx)) return@collect
-            prefs(ctx).edit().putString("theme", now.theme.name).putInt("accent", now.accent).putBoolean("swapped", now.swapped).putString("folder", now.folder).putString("games", now.games).putInt("volume", now.volume).putString("shapes", now.shapes).putString("letter", now.letter).commit()
+            prefs(ctx).edit().putString("theme", now.theme.name).putInt("accent", now.accent).putBoolean("swapped", now.swapped).putString("folder", now.folder).putString("games", now.games).putInt("volume", now.volume).putString("shapes", now.shapes).putString("letter", now.letter).putInt("blur", now.blur).commit()
             announce(ctx)
         }
     }
@@ -75,6 +73,7 @@ object ThemeShare {
  * soundVolume is the "Sound volume" setting, 0 to 100: how loud the Firelight sounds are on top of the media volume (FireSounds.volume = soundVolume / 100).
  * coverShapes is the shape of the covers, such as "snes=4:3,nes=2:3,favorites=2:3": Hearth's system ids, and favorites for Favorites and Recent.
  * confirmLetter is the letter printed on the button that confirms, "A" or "B", "" while the player was not asked (FireLetters.from takes it with confirm).
+ * backgroundBlur is the "Background blur" setting, a whole number from 0 to 30 (the kit's fireBlur takes it as it is).
  * All of them depend on these columns: add new ones freely, but never rename or remove one without raising the format.
  */
 class ThemeProvider : ContentProvider() {
@@ -125,6 +124,7 @@ class ThemeProvider : ContentProvider() {
             ThemeShare.COLUMN_VOLUME to look.volume,
             ThemeShare.COLUMN_SHAPES to look.shapes,
             ThemeShare.COLUMN_LETTER to look.letter,
+            ThemeShare.COLUMN_BLUR to look.blur,
         )
     }
 

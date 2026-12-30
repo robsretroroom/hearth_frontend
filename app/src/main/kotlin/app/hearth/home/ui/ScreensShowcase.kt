@@ -97,6 +97,8 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.io.File
 import app.hearth.home.ui.firelight.FireType
+import app.hearth.home.ui.firelight.FireVeil
+import app.hearth.home.ui.firelight.fireBlur
 import app.hearth.home.ui.firelight.fireGameTitle
 
 internal fun fileOf(path: String?): File? = path?.let { File(it) }?.takeIf { it.exists() }
@@ -119,7 +121,7 @@ internal fun Backdrop(hero: File?, blur: Int) {
                 modifier = Modifier.fillMaxSize(),
             )
             // one even veil over the whole picture, so text reads on any artwork
-            Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = if (p.dark) 0.42f else 0.72f)))
+            FireVeil(p.fire)
         }),
     )
 }
@@ -657,62 +659,10 @@ private fun ShowcasePortrait(
     }
 }
 
-/**
- * A real blur at the picture's own size: the picture is shrunk a little, blurred with three box passes (close to a Gaussian)
- * and stretched back to its original width and height. Because the blur itself is smooth, the stretch shows no blocks,
- * and the edges are clamped, so there are no dark bands. [level] is the Background blur setting.
- */
+/** The kit's blur at the picture's own size. [level] is the Background blur setting. */
 internal class BlurTransformation(private val level: Int) : coil.transform.Transformation {
     override val cacheKey: String = "blur-v1-$level"
-    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
-        val w = input.width; val h = input.height
-        // the spread in pixels of the full-size picture: about 2% of its width at the default setting of 12
-        val sigma = level * w / 600f
-        val f = if (sigma >= 16f) 4 else if (sigma >= 6f) 2 else 1
-        var small = input
-        // shrink in halving steps so no detail is skipped, then to the exact working size
-        while (small.width / 2 >= w / f && f > 1) small = android.graphics.Bitmap.createScaledBitmap(small, small.width / 2, (small.height / 2).coerceAtLeast(1), true)
-        val sw = (w / f).coerceAtLeast(1); val sh = (h / f).coerceAtLeast(1)
-        if (small.width != sw || small.height != sh) small = android.graphics.Bitmap.createScaledBitmap(small, sw, sh, true)
-        val px = IntArray(sw * sh)
-        small.getPixels(px, 0, sw, 0, 0, sw, sh)
-        val r = Math.round(sigma / f).coerceAtLeast(1)
-        repeat(3) { boxBlur(px, sw, sh, r) }
-        val blurred = android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888)
-        blurred.setPixels(px, 0, sw, 0, 0, sw, sh)
-        return if (f == 1) blurred else android.graphics.Bitmap.createScaledBitmap(blurred, w, h, true)
-    }
-}
-
-/** One box blur of radius [r] over ARGB pixels: along each row, then down each column, with the edge pixels repeated. */
-private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
-    val tmp = IntArray(px.size)
-    boxPass(px, tmp, w, h, r, true)
-    boxPass(tmp, px, w, h, r, false)
-}
-
-private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
-    val lines = if (horizontal) h else w
-    val len = if (horizontal) w else h
-    val step = if (horizontal) 1 else w
-    val div = 2 * r + 1
-    for (l in 0 until lines) {
-        val base = if (horizontal) l * w else l
-        var a = 0; var rr = 0; var g = 0; var b = 0
-        for (i in -r..r) {
-            val c = src[base + step * i.coerceIn(0, len - 1)]
-            a += c ushr 24; rr += (c shr 16) and 255; g += (c shr 8) and 255; b += c and 255
-        }
-        for (i in 0 until len) {
-            dst[base + step * i] = ((a / div) shl 24) or ((rr / div) shl 16) or ((g / div) shl 8) or (b / div)
-            val add = src[base + step * (i + r + 1).coerceAtMost(len - 1)]
-            val rem = src[base + step * (i - r).coerceAtLeast(0)]
-            a += (add ushr 24) - (rem ushr 24)
-            rr += ((add shr 16) and 255) - ((rem shr 16) and 255)
-            g += ((add shr 8) and 255) - ((rem shr 8) and 255)
-            b += (add and 255) - (rem and 255)
-        }
-    }
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap = fireBlur(input, level)
 }
 
 /** The box around the visible (not transparent) part of a picture, as left, top, right, bottom; the whole picture when there is none. */

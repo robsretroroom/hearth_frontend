@@ -274,7 +274,7 @@ private fun Backdrop(d: AppData) {
                 model = if (d.settings.bgBlur <= 0) req.build() else req.transformations(BlurTransformation(d.settings.bgBlur)).build(),
                 contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
-            Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = if (p.dark) 0.42f else 0.72f)))
+            app.hearth.home.ui.firelight.FireVeil(p.fire)
         }),
     )
 }

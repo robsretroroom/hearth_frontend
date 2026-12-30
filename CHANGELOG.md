@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0-rc24
+**Firelight:** Hearth works with Roost, the new lockscreen. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Roost shows your last game and starts it.
+- SD card with only the games: noticed when back.
+- Updates always find the highest version.
+- Roost, and no other app, may ask Hearth which game you played last. Hidden games are never told. A start from Roost counts like one from Hearth.
+- When the Hearth folder is on the internal storage and only the games are on an SD card, Hearth notices by itself when the card comes back and looks for new games. The games stay in the library meanwhile.
+- "Include pre-releases" is on while a test version is installed, until you set it yourself. Then your choice counts.
+- Installing Cauldron or Skewer from Hearth takes the highest version.
+- Typing a text starts on Q, as in the search.
+- Setup on a 4:3 screen: the buttons are always in the last line, also without a controller.
+- Tour: on a list the outline stays on its row.
+- "Background blur" goes along to the other apps with the theme.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/86fb70b
+
 ## 0.3.0-rc23
 **Firelight:** Hearth waits for the SD card, and the search is easier with a controller. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

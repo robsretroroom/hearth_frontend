@@ -508,6 +508,7 @@ abstract class FirelightShotsTest {
         @Suppress("DEPRECATION")
         context.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra("level", 82).putExtra("scale", 100))
         val clock = java.util.Calendar.getInstance().apply { set(2026, 0, 15, 16, 48, 0) }.timeInMillis
+        Store.forget()
         val vm = AppViewModel(context)
         rule.setContent {
             val input = androidx.compose.ui.platform.LocalInputModeManager.current
@@ -1208,11 +1209,11 @@ abstract class FirelightShotsTest {
         real("real_text_long", library(), then = { vm, settle ->
             fun pad(p: Pad) { InputBus.events.tryEmit(p); settle(200) }
             pad(Pad.L1); press(center); settle(200); press(center); settle(200)
-            org.junit.Assert.assertEquals("Shift is for one letter, and the focus starts on 1", 1, shown("The Legend of Zelda: A Link Between Worlds and the Four Swords!1"))
+            org.junit.Assert.assertEquals("Shift is for one letter, and the focus starts on Q", 1, shown("The Legend of Zelda: A Link Between Worlds and the Four SwordsQq"))
             pad(Pad.X); pad(Pad.Y)
             repeat(12) { press(androidx.compose.ui.input.key.Key.DirectionRight); settle(80) }
             press(center); settle(400)
-            org.junit.Assert.assertEquals("Done is at the right of the keys", "The Legend of Zelda: A Link Between Worlds and the Four Swords! ", saved)
+            org.junit.Assert.assertEquals("Done is at the right of the keys", "The Legend of Zelda: A Link Between Worlds and the Four SwordsQ ", saved)
             org.junit.Assert.assertNull(vm.dialog)
             saved = null
             rule.runOnUiThread { vm.dialog = Dlg.Text("Extra as key=value", "") { saved = it } }; settle(800)
@@ -1236,8 +1237,8 @@ abstract class FirelightShotsTest {
             copied(null); settle(400)
             org.junit.Assert.assertEquals(0, shown("Paste"))
             press(center); settle(300)
-            org.junit.Assert.assertEquals("the focus is on the first key", 1, shown("am b c1x"))
-            pad(Pad.START); org.junit.Assert.assertEquals("am b c1x", saved)
+            org.junit.Assert.assertEquals("the focus is on Q", 1, shown("am b cqx"))
+            pad(Pad.START); org.junit.Assert.assertEquals("am b cqx", saved)
             rule.runOnUiThread { vm.dialog = Dlg.Text("Launch command", "", kind = TextKind.COMMAND) {} }; settle(900)
         }) { vm -> vm.dialog = Dlg.Text("Launch command", "am x", kind = TextKind.COMMAND) { saved = it } }
     }
@@ -1562,6 +1563,20 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTour() = real("real_phone_tour", artLibrary { it.copy(controllerMode = 2) }) { vm -> vm.startTour(); vm.tourGo(1) }
     @Test fun realTourMenu() = real("real_tour_menu", library()) { vm -> vm.startTour(); vm.tourGo(2) }
     @Test fun realTourGame() = real("real_tour_game", artLibrary()) { vm -> vm.startTour(); vm.tourGo(3) }
+    // on a list the hole is 2 larger than the row, else 12; also when the view was changed between two tours
+    private fun holes(vm: AppViewModel, row: Boolean, key: String) = org.junit.Assert.assertEquals(row, vm.tourRows[key] == true)
+    private val asList: (Settings) -> Settings = { it.copy(platformGrid = false, gameStyle = 0, gameGrid = false) }
+    @Test fun realTourHomeList() = real("real_tour_home_list", artLibrary(asList), then = { vm, _ -> holes(vm, true, "tile") }) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realTourHomeList43() = real("real_tour_home_list_43", artLibrary(asList), then = { vm, _ -> holes(vm, true, "tile") }) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test fun realTourGameList() = real("real_tour_game_list", artLibrary(asList), then = { vm, _ -> holes(vm, true, "game") }) { vm -> vm.startTour(); vm.tourGo(3) }
+    private fun again(name: String, step: Int, key: String, first: (Settings) -> Settings, second: (Settings) -> Settings, row: Boolean) = real(name, artLibrary(first), then = { vm, settle ->
+        holes(vm, !row, key)
+        rule.runOnUiThread { vm.endTour(); vm.set(second) }; settle(800)
+        rule.runOnUiThread { vm.startTour(); vm.tourGo(step) }; settle(1000); holes(vm, row, key)
+    }) { vm -> vm.startTour(); vm.tourGo(step) }
+    @Test fun realTourHomeAgain() = again("real_tour_home_again", 1, "tile", { it }, asList, true)
+    @Test fun realTourHomeAgainTiles() = again("real_tour_home_again_tiles", 1, "tile", asList, { it.copy(platformGrid = true) }, false)
+    @Test fun realTourGameAgain() = again("real_tour_game_again", 3, "game", { it.copy(gameStyle = 0, gameGrid = true) }, asList, true)
     @Test fun realTourQam() = real("real_tour_qam", artLibrary()) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTourQam() = real("real_phone_tour_qam", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun realTourQamCamera() = real("real_tour_qam_camera", artLibrary(), camera = 0 to 50) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
@@ -1804,10 +1819,16 @@ abstract class FirelightShotsTest {
     @Test fun setupButtons() = setupLine("real_setup_line")
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun setupButtonsSmall() = setupLine("real_setup_line_small")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43() = setupLine("real_setup_line_43")
-    /** The same screen without a controller has no hints, so there the buttons stay under the step. */
-    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43ByTouch() = real("real_setup_43_touch", library { it.copy(firstRunDone = false, firstRunStep = 4, controllerMode = 2) }, then = { _, _ ->
+    /** The same screen without a controller has no hints: the buttons stand in the last line all the same, and the first press on a controller moves nothing. */
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43ByTouch() = real("real_setup_43_touch", library { it.copy(firstRunDone = false, firstRunStep = 4, controllerMode = 2) }, then = { vm, settle ->
         val h = rule.onRoot().fetchSemanticsNode().size.height
-        for (n in tagged()) org.junit.Assert.assertTrue("${n.boundsInRoot}", n.boundsInRoot.bottom < h - 14 * n.layoutInfo.density.density)
+        fun places() = listOf("Back", "Next").map { w -> rule.onAllNodes(has(w), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.left < 300 }.maxByOrNull { it.boundsInRoot.top }!!.boundsInRoot }
+        val touch = places(); for (n in touch) org.junit.Assert.assertTrue("in the last line: $n", n.top > h * 0.88f)
+        rule.runOnUiThread { vm.set { it.copy(controllerMode = 1) } }; settle(600)
+        org.junit.Assert.assertTrue("the hints are there", hintsShown("Next", "Select", "Back").isNotEmpty())
+        org.junit.Assert.assertEquals(touch, places())
+        rule.runOnUiThread { vm.set { it.copy(controllerMode = 2) } }; settle(600)
+        org.junit.Assert.assertEquals(touch, places())
     })
 
     // ---- the search and the bar

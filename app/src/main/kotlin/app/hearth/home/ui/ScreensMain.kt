@@ -322,7 +322,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
            } else {
             LazyColumn(Modifier.fillMaxSize().fireBarFade(), contentPadding = PaddingValues(horizontal = sidePad(), vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(tiles) { i, t ->
-                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).fillMaxWidth(), background = p.surface, onFocus = { focusedTile = t.id }, onLongClick = tileSettings(t)) {
+                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile", row = true) else Modifier).fillMaxWidth(), background = p.surface, onFocus = { focusedTile = t.id }, onLongClick = tileSettings(t)) {
                         val q = LocalPal.current
                         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -380,7 +380,7 @@ private fun ContinueCard(vm: AppViewModel, g: GameEntry, on: Boolean, modifier: 
             WidePicture(vm, g, sys?.artRatio ?: "2:3", Modifier.fillMaxWidth().height(picture))
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
                 BasicText(caps.uppercase(), style = fireCaps(fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current)), maxLines = 1)
-                BasicText(g.title, Modifier.padding(top = 3.dp, bottom = 3.dp), style = fireTitle(22.sp, fireInk(on, f.onFocus, f.text, LocalAnim.current)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                BasicText(g.title, Modifier.padding(top = 3.dp, bottom = 3.dp), style = fireTitle(FireType.TILE_NAME, fireInk(on, f.onFocus, f.text, LocalAnim.current)), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (sub.isNotEmpty()) BasicText(sub, style = fireText(FireType.SMALL, fireInk(on, f.onFocusSub, f.sub, LocalAnim.current)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -608,7 +608,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                         val m = d.meta[g.id]
                         val req = reqs.getOrPut(i) { FocusRequester() }
                         FocusBox(
-                            { press(i, g) }, Modifier.fillMaxWidth().focusRequester(req).then(if (i == 0) Modifier.tourTarget(vm, "game") else Modifier).heightIn(min = 46.dp),
+                            { press(i, g) }, Modifier.fillMaxWidth().focusRequester(req).then(if (i == 0) Modifier.tourTarget(vm, "game", row = true) else Modifier).heightIn(min = 46.dp),
                             shown = vm.byTouch && picked == g.id, onFocus = { fi = i; picked = g.id }, onLongClick = { vm.dialog = Dlg.GameMenu(g) }, contentAlignment = Alignment.CenterStart,
                         ) {
                             val q = LocalPal.current
@@ -999,7 +999,7 @@ fun SearchScreen(vm: AppViewModel) {
             keys = !touchSearch, upright = below, side = pad, animate = anim, typing = onKeys, empty = empty,
             // held upright the time and the battery are in the strip beside the camera
             headerRight = { if (!upright()) StatusBar() },
-            keyGrid = { HearthKeys(fr, shift, keyDp, keyGap, onQ = true, ::type, ::turnShift, ::space, { if (vm.query.isNotEmpty()) delete() }, ::clear, { onKeys = it }) { lastKey = it } },
+            keyGrid = { HearthKeys(fr, shift, keyDp, keyGap, ::type, ::turnShift, ::space, { if (vm.query.isNotEmpty()) delete() }, ::clear, { onKeys = it }) { lastKey = it } },
             backFocused = backOn, backModifier = Modifier.kitItem({ backOn = it }) { vm.back() },
             fieldModifier = Modifier.fingerOnly(if (upright()) ({ finger = true }) else null),
             field = if (!touchSearch) null else ({ m -> SearchTextField(vm, m.focusRequester(field)) }),
@@ -1315,7 +1315,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val restored = remember { vm.restores }
                     LaunchedEffect(vm.restores) { if (vm.restores != restored && step == d.settings.firstRunStep) { delay(250); if (vm.dialog == null) runCatching { (if (done) nextFr else fr).requestFocus() } } }
                     page(16.dp, { CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }) {
-                    Label("Where are your games?", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    Label("Where are your games?", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
                     }
@@ -1328,7 +1328,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val moreFr = remember { FocusRequester() }
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
                     page(14.dp, { CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }) {
-                    Label("Artwork and details", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    Label("Artwork and details", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     val list = rememberScrollState()
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
@@ -1361,14 +1361,14 @@ fun FirstRunScreen(vm: AppViewModel) {
                         app.hearth.home.Sounds.switched(); vm.set { x -> x.copy(qam = !x.qam) }
                     }
                     page(16.dp, { CButton(fireSetupNext(true, done), { next() }, page = done) }) {
-                    Label("A few extras", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    Label("A few extras", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupCards(if (menu) cards + quick else cards, fr, 0)
                     }
                 }
                 "Look" -> {
                     page(16.dp, { CButton("Next", { next() }, page = true) }) {
-                    Label("Make it yours", size = 28.sp, weight = FontWeight.SemiBold, maxLines = 2)
+                    Label("Make it yours", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupBody {
                         Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.byHand("theme"); vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
@@ -1384,7 +1384,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val gamesDone = d.settings.romRoot.isNotBlank() && d.settings.romRoot != vm.missingRoms && d.systems.isNotEmpty()
                     page(10.dp, { CButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), page = true)
                         CButton("Use Hearth as home app", { vm.openHomeSettings() }) }) {
-                    Label("The fire is lit.", size = 28.sp, weight = FontWeight.SemiBold)
+                    Label("The fire is lit.", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold)
                     SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupBody {
                         val files = vm.hasStorageAccess()
@@ -1401,9 +1401,9 @@ fun FirstRunScreen(vm: AppViewModel) {
 }
 
 /**
- * The words of a setup step and its buttons. Held sideways, and on a 4:3 screen while the hints show, the buttons stand in the line of the hints, starting
- * under the words, at the same place in every step (the kit's FireSetupBar). On a phone, and on a narrow screen without hints, they stand under the step,
- * [gap] below it.
+ * The words of a setup step and its buttons. Held sideways and on a 4:3 screen the buttons stand in the last line, with and without hints, starting
+ * under the words, at the same place in every step (the kit's FireSetupBar): so the focus stays on its button when a controller's first press brings the
+ * hints. On a phone held upright they stand under the step, [gap] below it.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -1411,7 +1411,8 @@ private fun SetupPage(
     compact: Boolean, count: String, hints: List<Pair<String, String>>, gap: Dp, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val shown = barHints(hints)
-    val oneLine = !compact || (shown.isNotEmpty() && maxWidth >= FireSetupSpec.ONE_LINE)
+    // a phone held upright can be wider than ONE_LINE too
+    val oneLine = !compact || (maxWidth >= FireSetupSpec.ONE_LINE && !upright())
     val side = if (compact) FireSetupSpec.WORDS_COMPACT else FireSetupSpec.WORDS
     val start = if (compact) 0.dp else FireSpec.EDGE + FireSetupSpec.PANEL_WIDTH
     Column(Modifier.fillMaxSize()) {
@@ -1425,16 +1426,8 @@ private fun SetupPage(
             }
         }
         if (oneLine) {
-            // The kit measures a hint no wider than the room there is, so on a tight line A would lose its word. Until it asks how much the hint
-            // needs, Hearth leaves the hints out there itself, as the guide says
-            val dens = androidx.compose.ui.platform.LocalDensity.current
-            val edge = if (compact) side else 28.dp
-            var used by remember { mutableStateOf(0.dp) }
-            val word = androidx.compose.ui.text.rememberTextMeasurer().measure(shown.firstOrNull { it.priority <= 0 }?.label.orEmpty(), fireText(FireType.HINT, LocalPal.current.text)).size.width
-            val need = FireSpec.HINT_KEY + 8.dp + with(dens) { word.toDp() }
-            val room = this@BoxWithConstraints.maxWidth - minOf(start + side, this@BoxWithConstraints.maxWidth - edge - used) - used - 20.dp - edge
-            FireSetupBar(LocalPal.current.fire, if (room >= need) shown else emptyList(), start = start + side, side = edge) {
-                Row(Modifier.onSizeChanged { used = with(dens) { it.width.toDp() } }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+            FireSetupBar(LocalPal.current.fire, shown, start = start + side, side = if (compact) side else 28.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
             }
         } else HintBar(hints)
     }

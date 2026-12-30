@@ -54,8 +54,8 @@ android {
         applicationId = "app.hearth.home"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE") ?: "50").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc23"
+        versionCode = (System.getenv("VERSION_CODE") ?: "51").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.3.0-rc24"
         if (firelight) {
             applicationIdSuffix = ".firelight"
             versionName = "0.2.9.9"

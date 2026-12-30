@@ -656,7 +656,7 @@ private fun SystemPage(vm: AppViewModel) {
         item { SectionTitle("Updates") }
         item { UpdateRow(vm) }
         item { ToggleRow(FireUpdateWords.AUTOMATIC, FireUpdateWords.AUTOMATIC_SUB, s.autoUpdate) { v -> vm.set { x -> x.copy(autoUpdate = v) } } }
-        item { ToggleRow(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, s.prerelease) { v -> vm.set { x -> x.copy(prerelease = v) }; vm.forgetUpdate() } }
+        item { ToggleRow(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, vm.testVersions(s)) { v -> vm.setTestVersions(v) } }
         item { SettingRow("What changed", "In version " + BuildConfig.VERSION_NAME) { vm.dialog = Dlg.Changes } }
         item {
             SettingRow("GitHub repository", "owner/name that publishes releases", Updater.repo(s)) {

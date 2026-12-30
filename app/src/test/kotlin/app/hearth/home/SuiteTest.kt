@@ -205,6 +205,7 @@ class SuiteTest {
         File(context.filesDir, "appdata.json").writeText(text ?: kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), data))
         org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
             .setMode("android:manage_external_storage", android.os.Process.myUid(), context.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        Store.forget()
         val vm = AppViewModel(context)
         wait("the start") { vm.appsReadForTest() }
         return vm
@@ -600,6 +601,14 @@ class SuiteTest {
         provider.query(ThemeShare.uri(context), null, null, null, null)!!.use { c ->
             assertTrue(c.moveToFirst()); assertEquals(35, c.getInt(c.getColumnIndexOrThrow("soundVolume")))
         }
+        fun blur() = provider.query(ThemeShare.uri(context), null, null, null, null)!!.use { c -> c.moveToFirst(); assertEquals(1, c.getInt(c.getColumnIndexOrThrow("format"))); c.getInt(c.getColumnIndexOrThrow("backgroundBlur")) }
+        assertEquals("12 at first", 12, blur())
+        var heard = 0
+        context.contentResolver.registerContentObserver(ThemeShare.uri(context), true, object : android.database.ContentObserver(null) { override fun onChange(self: Boolean) { heard++ } })
+        vm.set { it.copy(bgBlur = 27) }
+        wait("the new blur") { heard > 0 }; assertEquals(27, blur())
+        // right after the update nothing of it is kept yet: the real setting is told all the same
+        context.getSharedPreferences("shared-look", 0).edit().remove("blur").commit(); assertEquals(27, blur())
     }
 
     /** Cauldron takes the covers' shapes over from Hearth, and hears of a change. */
@@ -952,15 +961,67 @@ class SuiteTest {
         assertTrue("by day or by night", bg(ThemeMode.SYSTEM) in listOf(0xFFF4EBE1.toInt(), 0xFF140B08.toInt()))
     }
 
-    /** The order GitHub really answered in on the day of rc10: the check has to find rc10, and later the finished version. */
+    private fun release(tag: String, vararg apks: String = arrayOf("Hearth-$tag.apk", "Hearth-${tag}_QAM.apk"), pre: Boolean = '-' in tag, draft: Boolean = false, repo: String = "r/r") =
+        """{"tag_name":"$tag","prerelease":$pre,"draft":$draft,"assets":[${apks.joinToString(",") { """{"name":"$it","size":5,"browser_download_url":"https://github.com/$repo/releases/download/$tag/$it"}""" }}]}"""
+
+    /** The order GitHub really answers in: for the releases of one day rc9, rc8, rc7, rc10. The check has to find rc10, and later the finished version. */
     @Test fun theNewestReleaseIsFoundInAnyOrder() {
-        fun list(vararg tags: String) = tags.map { kotlinx.serialization.json.JsonObject(mapOf("tag_name" to kotlinx.serialization.json.JsonPrimitive(it))) }
-        fun newest(vararg tags: String) = (Updater.newest(list(*tags))?.get("tag_name") as? kotlinx.serialization.json.JsonPrimitive)?.content
-        assertEquals("v0.3.0-rc10", newest("v0.3.0-rc9", "v0.3.0-rc8", "v0.3.0-rc10", "v0.3.0-rc7", "v0.2.2", "latest-debug"))
-        assertEquals("v0.3.0", newest("v0.3.0-rc10", "v0.3.0", "v0.3.0-rc9"))
+        fun of(vararg r: String) = r.map { kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject }
+        fun tag(r: kotlinx.serialization.json.JsonObject?) = (r?.get("tag_name") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        fun newest(vararg tags: String) = tag(Updater.newest(of(*tags.map { release(it) }.toTypedArray())))
+        assertEquals("one day", "v0.3.0-rc10", newest("v0.3.0-rc9", "v0.3.0-rc8", "v0.3.0-rc7", "v0.3.0-rc10", "v0.2.2"))
+        // as GitHub answered on 30 December 2026
+        assertEquals("v0.3.0-rc23", newest("v0.3.0-rc23", "v0.3.0-rc22", "v0.3.0-rc13", "v0.3.0-rc12", "v0.3.0-rc9", "v0.3.0-rc8", "v0.3.0-rc11", "v0.3.0-rc10", "v0.3.0-rc7", "v0.3.0-rc1", "v0.2.2", "latest-debug", "v0.2.1"))
+        assertEquals("a test version finds the finished one", "v0.3.0", newest("v0.3.0-rc9", "v0.3.0-rc10", "v0.3.0"))
         assertEquals("v0.3.1-rc1", newest("v0.3.0", "v0.3.1-rc1", "latest-debug"))
         assertNull(newest("latest-debug"))
-        assertTrue(Updater.isNewer("v0.3.0-rc10", "0.3.0-rc9"))
+        assertEquals("without an APK it is passed over", "v0.3.0-rc9", tag(Updater.newest(of(release("v0.3.0-rc10", "notes.txt"), release("v0.3.0-rc9")))))
+        assertEquals("only the APK of the other edition", "v0.3.0-rc9", tag(Updater.newest(of(release("v0.3.0-rc10", if (BuildConfig.QAM) "Hearth.apk" else "Hearth_QAM.apk"), release("v0.3.0-rc9")))))
+        assertEquals("a draft", "v0.3.0-rc9", tag(Updater.newest(of(release("v0.3.0-rc10", draft = true), release("v0.3.0-rc9")))))
+        assertEquals("test versions off", "v0.2.2", tag(Updater.newest(of(release("v0.3.0-rc10"), release("v0.2.2"), release("v0.2.1")), tests = false)))
+        assertTrue(Updater.isNewer("v0.3.0-rc10", "0.3.0-rc9")); assertTrue(Updater.isNewer("v0.3.0", "0.3.0-rc10"))
+        for (old in listOf("v0.3.0-rc9", "v0.3.0-rc10", "v0.2.2")) assertFalse("never an older one: $old", Updater.isNewer(old, "0.3.0-rc10"))
+        assertFalse(Updater.isNewer("v0.3.0-rc99", "0.3.0"))
+    }
+
+    /** "Include pre-releases" is on at first with a test version installed; what the player sets counts from then on, whatever is installed. */
+    @Test fun testVersionsAreOnForATestVersion() {
+        assertTrue(Updater.testVersions(on = false, set = false, installed = "0.3.0-rc24")); assertFalse(Updater.testVersions(false, false, "0.3.0")); assertFalse(Updater.testVersions(false, false, "0.3.0-debug"))
+        assertFalse("switched off", Updater.testVersions(false, true, "0.3.0-rc24")); assertTrue("switched on", Updater.testVersions(true, true, "0.3.0")); assertTrue("on from before", Updater.testVersions(true, false, "0.3.0"))
+        val vm = hearth(AppData(settings = Settings(firstRunDone = true, tourDone = true, animations = false, uiSounds = false, autoUpdate = false, weeklyBackup = false)))
+        val test = Updater.isTest(BuildConfig.VERSION_NAME)
+        assertEquals(test, vm.testVersions())
+        vm.setTestVersions(false); assertFalse(vm.testVersions()); assertFalse(AppViewModel(org.robolectric.RuntimeEnvironment.getApplication()).testVersions())
+        vm.setTestVersions(true); assertTrue(vm.testVersions()); assertTrue(vm.data.value.settings.prerelease)
+    }
+
+    /** Cauldron and Skewer: the highest version. Every other project: the first release with an APK, as always. */
+    @Test fun installingTakesTheHighestVersionOfOurOwn() {
+        fun first(repo: String, prefix: String?, name: String): String {
+            Net.testAnswer = { _ -> ("[" + listOf(release("v0.3.0-rc11", "notes.txt", repo = repo), release("v0.3.0-rc9", "$name-9.apk", repo = repo), release("v0.3.0-rc8", "$name-8.apk", repo = repo),
+                release("latest-debug", "$name-debug.apk", repo = repo), release("v0.3.0-rc10", "$name-10.apk", repo = repo)).joinToString(",") + "]").toByteArray() }
+            return Installer.release(repo, prefix).tag
+        }
+        assertEquals("v0.3.0-rc10", first("robsretroroom/cauldron_emulator", "Cauldron", "Cauldron")); assertEquals("v0.3.0-rc10", first("robsretroroom/skewer_native", "Skewer", "Skewer"))
+        assertEquals("v0.3.0-rc9", first("flyinghead/flycast", null, "flycast"))
+    }
+
+    /** The Hearth folder is on the internal storage and only the games are on the card: when it comes back Hearth notices by itself, says nothing, and nothing is lost. */
+    @Test fun cardWithOnlyTheGamesComesBack() {
+        val roms = File(card, "Games"); file(roms, "snes/one.sfc"); file(roms, "snes/two.sfc"); Suite.ensure(File(inner, "Hearth"), roms.path)
+        val out = File(tmp.root, "out"); val lib = library(roms)
+        val vm = hearth(lib.copy(settings = lib.settings.copy(suiteFolder = File(inner, "Hearth").path))) { card.renameTo(out); storages(false) }
+        val said = mutableListOf<String>()
+        pass(50, vm, said); vm.rescan(); pass(3, vm, said); said.remove("Scan finished")
+        assertFalse(vm.suiteMissing); assertEquals(listOf("one"), vm.data.value.games["snes"]!!.map { it.title }); assertEquals(7, vm.data.value.meta.values.single().plays)
+        vm.hostStopped = true; out.renameTo(card); storages(true); pass(20, vm, said)
+        assertEquals("not behind a game", 1, vm.data.value.games["snes"]!!.size)
+        vm.hostStopped = false; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        repeat(20) { if (vm.data.value.games["snes"]!!.size < 2) pass(1, vm, said) }
+        assertEquals(setOf("one", "two"), vm.data.value.games["snes"]!!.map { it.title }.toSet())
+        assertTrue("favorites and times played stay", vm.data.value.meta.values.any { it.favorite && it.plays == 7 })
+        assertEquals("not a word", emptyList<String>(), said)
+        vm.stopFetch()
     }
 
     /** The Starting picture stays while a slow app opens, and goes when nothing opens or the app closes itself. */

@@ -71,7 +71,7 @@ import app.hearth.home.ui.firelight.fireSearchKey
  */
 @Composable
 internal fun HearthKeys(
-    fr: FocusRequester, shift: Boolean, keyDp: Dp, keyGap: Dp, /** [fr] is Q, where every search starts; else the first key. */ onQ: Boolean = false,
+    fr: FocusRequester, shift: Boolean, keyDp: Dp, keyGap: Dp, // [fr] is Q, where typing starts
     type: (Char) -> Unit, turnShift: () -> Unit, space: () -> Unit, delete: () -> Unit, clear: () -> Unit,
     onKeys: ((Boolean) -> Unit)? = null, onKey: ((FocusRequester) -> Unit)? = null,
 ) {
@@ -82,7 +82,7 @@ internal fun HearthKeys(
             Row(horizontalArrangement = Arrangement.spacedBy(keyGap), modifier = Modifier.padding(bottom = keyGap)) {
                 row.forEachIndexed { c, ch ->
                     val own = remember { FocusRequester() }
-                    FocusBox({ type(ch) }, (if (r == (if (onQ) 1 else 0) && c == 0) Modifier.focusRequester(fr) else Modifier).focusRequester(own), onFocus = { onKey?.invoke(own) }, plain = true) {
+                    FocusBox({ type(ch) }, (if (r == 1 && c == 0) Modifier.focusRequester(fr) else Modifier).focusRequester(own), onFocus = { onKey?.invoke(own) }, plain = true) {
                         FireKey(ch.toString(), p.fire, LocalItemFocused.current, size = keyDp, animate = LocalAnim.current)
                     }
                 }
@@ -253,7 +253,7 @@ internal fun TextPage(vm: AppViewModel, t: Dlg.Text, inside: Modifier) {
             if (canPaste || onPaste) CButton("Paste", { paste() }, Modifier.onFocusChanged { onPaste = it.hasFocus })
         }
     }
-    val keys = @Composable { val (k, g) = keySize(); HearthKeys(fr, shift, k, g, false, ::type, ::turnShift, ::space, ::delete, ::clear, { onKeys = it }) }
+    val keys = @Composable { val (k, g) = keySize(); HearthKeys(fr, shift, k, g, ::type, ::turnShift, ::space, ::delete, ::clear, { onKeys = it }) }
 
     FireBackdrop(p.fire) {
         // no Quick Access Menu here: Select clears the text

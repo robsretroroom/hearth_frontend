@@ -13,8 +13,25 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** Everything the app remembers lives in one JSON file in the app's private storage. */
-class Store(context: Context) {
+/**
+ * Everything the app remembers lives in one JSON file in the app's private storage. Each Store writes the whole file, so there must only be one:
+ * the app takes it from [of], everywhere. The constructor is for the tests.
+ */
+class Store internal constructor(context: Context) {
+    companion object {
+        private var one: Pair<Context, Store>? = null
+
+        /** The library of this app, the same object for Hearth's screens, what other apps ask for, and a start from Roost. Read from the disk the first time. */
+        fun of(context: Context): Store = synchronized(this) {
+            val app = context.applicationContext
+            one?.takeIf { it.first === app }?.second ?: Store(app).also { one = app to it }
+        }
+
+        /** For the tests: the next [of] reads the disk again, as after a restart. The old one writes nothing any more. */
+        internal fun forget() = synchronized(this) { one?.second?.closed = true; one = null }
+    }
+
+    @Volatile private var closed = false
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val file = File(context.filesDir, "appdata.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -61,6 +78,7 @@ class Store(context: Context) {
 
     /** Writes the state of right now and says whether it is safely on the disk. One writer at a time. Not for the main thread. */
     fun saveNow(): Boolean = synchronized(writing) {
+        if (closed) return true
         val now = state.value
         if (now === written) return true
         runCatching {

@@ -459,7 +459,7 @@ private fun QRow(
             Row(Modifier.widthIn(max = 170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val text = value ?: tag
                 if (text != null) Label(text, Modifier.weight(1f, fill = false), FireType.HINT, c, FontWeight.Medium)
-                if (chevron) Label("\u203A", size = 18.sp, color = c)
+                if (chevron) Label("\u203A", size = FireType.ARROW, color = c)
             }
         })
     }

@@ -129,7 +129,7 @@ private val HAND: Map<String, (Settings0) -> Any?> = mapOf(
 internal const val CARD_WAIT = 30
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    val store = Store(app)
+    val store = Store.of(app)
     val data = store.state
     val pictureLog = PictureLog(File(app.filesDir, "pictures.log"))
 
@@ -205,6 +205,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var updateAnswer by mutableStateOf<FireUpdateAnswer?>(null)
     /** Not part of the settings, so a backup never brings an old answer back. */
     private val updateNotes get() = ctx.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+    /** Set once the player used the switch "Include pre-releases". Until then it is on while the installed version is a test version itself. */
+    private var testVersionsSet by mutableStateOf(updateNotes.getBoolean("testVersionsSet", false))
     private var updateJob: kotlinx.coroutines.Job? = null
     private var updateAsked = false
     var apps by mutableStateOf<List<AppInfo>>(emptyList())
@@ -346,6 +348,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch(Dispatchers.IO) { ThemeShare.follow(ctx, data) }
+        Roost.follow(ctx, store)
+        // a start from Roost that did not work: the same words as after Hearth's own Play, once Hearth is there to show them
+        viewModelScope.launch {
+            Roost.help.collect { h ->
+                if (h == null) return@collect
+                snapshotFlow { splash || hostStopped }.first { !it }
+                Roost.help.value = null
+                if (h.game != null) dialog = Dlg.LaunchHelp(h.game, h.message, h.method) else fail(h.message)
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) { Updater.cleanUp(ctx) }
         update = knownUpdate()
         if (!s.firstRunDone) stack = listOf(Screen.FirstRun) else stack = homeStack()
@@ -665,6 +677,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var suiteLost by mutableStateOf(false)
         private set
     private var waitsForCard = false
+    private var waitsForGames = false
     private val suiteLock = kotlinx.coroutines.sync.Mutex()
     private var suiteDone = ""
 
@@ -715,6 +728,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         } finally { now = suiteMissing; if (!now) suiteLost = false; suiteLock.unlock() }
         if (now) waitForCard() else if (was) cardCame()
+        waitForGames()
+    }
+
+    /** The folders with games whose storage is not in right now. */
+    private suspend fun gamesOut(): Set<String> = withContext(Dispatchers.IO) {
+        val d = data.value
+        (d.systems.map { it.folder } + d.settings.romRoot).filterTo(LinkedHashSet()) { it.startsWith("/") && !Suite.storageThere(it) }
+    }
+
+    /**
+     * The Hearth folder is there, but the games (or some of them) are on an SD card that is out. Hearth looks for that card as it does for the Hearth folder
+     * and scans quietly when it is back. It says nothing: the games stay in the library meanwhile. With the Hearth folder on the same card [waitForCard] does it all.
+     */
+    private fun waitForGames() {
+        viewModelScope.launch {
+            if (waitsForGames || suiteMissing || !hasStorageAccess()) return@launch
+            waitsForGames = true
+            try {
+                var out = gamesOut()
+                var n = 0
+                while (out.isNotEmpty() && !suiteMissing) {
+                    delay(if (n++ < CARD_WAIT) 1000L else 5000L)
+                    if (hostStopped) { snapshotFlow { hostStopped }.first { !it }; continue }
+                    val now = gamesOut()
+                    // a folder that was taken out of the library meanwhile did not come back
+                    val back = (out - now).any { p -> p == data.value.settings.romRoot || data.value.systems.any { it.folder == p } }
+                    out = now
+                    if (back && !suiteMissing) scanAll(silent = true)
+                }
+            } finally { waitsForGames = false }
+        }
     }
 
     /**
@@ -1031,15 +1075,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the app itself. No emulator, no launch method. */
     private fun playApp(g: GameEntry) {
         val pkg = g.extra ?: return
-        if (ctx.packageManager.getLaunchIntentForPackage(pkg) == null) { fail(g.title + " is not installed any more"); return }
+        if (ctx.packageManager.getLaunchIntentForPackage(pkg) == null) { fail(GameStart.appGone(g)); return }
         Sounds.play(FireSound.Launch)
-        store.update { cur ->
-            val m = cur.meta[g.id] ?: GameMeta()
-            cur.copy(
-                meta = cur.meta + (g.id to m.copy(lastPlayed = System.currentTimeMillis(), plays = m.plays + 1)),
-                settings = cur.settings.copy(lastGameId = g.id, lastSystemId = g.systemId),
-            )
-        }
+        store.update { GameStart.played(it, g) }
         openApp(pkg)
     }
 
@@ -1053,50 +1091,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun allEmulators(): List<EmulatorDef> = Catalog.all(data.value)
 
-    /** The .nutshell files of a game: those its entry stands for, or itself. */
-    private fun shellsOf(g: GameEntry): List<Nutshell> = g.built.ifEmpty { if (g.madeBy != null) listOf(Nutshell(g.path, g.madeBy)) else emptyList() }
-
-    /**
-     * The app that has the game built, and its file. Of two such apps the platform's emulator counts if it is one of them, else the newer file. An app
-     * that is not installed only counts when there is no original file to start instead.
-     */
-    private fun builtBy(g: GameEntry, there: (Nutshell) -> Boolean = { true }): Pair<EmulatorDef, Nutshell>? {
-        val shells = shellsOf(g).filter(there)
-        if (shells.isEmpty()) return null
-        val all = allEmulators()
-        val known = shells.mapNotNull { s -> all.find { s.madeBy != null && s.madeBy in it.packages }?.let { it to s } }
-        val usable = known.filter { !emuChecked || isInstalled(it.first) }.ifEmpty { if (g.madeBy != null) known else emptyList() }
-        val usual = systemCfg(g.systemId)?.emulatorId
-        return usable.filter { it.first.id == usual }.ifEmpty { usable }.maxByOrNull { it.second.time }
-    }
+    /** [emuChecked]: until the installed apps are read every app counts as there. */
+    private val starts get() = GameStart(data.value) { !emuChecked || isInstalled(it) }
 
     /** The app that made the game's file, when Hearth knows it. Only that app has the game built. */
-    fun makerOf(g: GameEntry): EmulatorDef? = builtBy(g)?.first
+    fun makerOf(g: GameEntry): EmulatorDef? = starts.makerOf(g)
 
-    /** What starts a game: the emulator, the file it gets, and whether the platform's own launch command counts ([platform]). */
-    class Start(val emu: EmulatorDef?, val path: String, val platform: Boolean)
-
-    /** Looks at the files, so only for a start. A game without a .nutshell starts as always. */
-    fun startOf(g: GameEntry): Start {
-        val shells = shellsOf(g)
-        if (shells.isEmpty()) return Start(emulatorFor(g), g.path, true)
-        fun there(s: Nutshell) = File(s.path).isFile
-        if (data.value.meta[g.id]?.emulatorId != null) {
-            val emu = emulatorFor(g)
-            return Start(emu, shells.filter { it.madeBy in emu?.packages.orEmpty() && there(it) }.maxByOrNull { it.time }?.path ?: g.path, false)
-        }
-        builtBy(g, ::there)?.let { (e, s) -> return Start(e, s.path, false) }
-        val usual = systemCfg(g.systemId)?.emulatorId
-        return Start(allEmulators().find { it.id == usual }, g.path, true)
-    }
+    /** Looks at the files, so only for a start. See [GameStart]. */
+    fun startOf(g: GameEntry): GameStart.Start = starts.startOf(g)
 
     /** The emulator picked for this game, else the app that made its file, else the platform's. */
-    fun emulatorFor(g: GameEntry): EmulatorDef? {
-        val d = data.value
-        val sys = d.systems.find { it.id == g.systemId } ?: return null
-        val id = d.meta[g.id]?.emulatorId ?: makerOf(g)?.id ?: sys.emulatorId
-        return allEmulators().find { it.id == id }
-    }
+    fun emulatorFor(g: GameEntry): EmulatorDef? = starts.emulatorFor(g)
 
     /** Which emulators are installed. Worked out once in the background, so screens only look it up. */
     private var installedIds by mutableStateOf<Set<String>>(emptySet())
@@ -1124,19 +1129,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val emu = start.emu
         hostStopped = false
         // Hearth's colours go along with the start (see LaunchEngine.themeVars)
-        run {
-            val night = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            val pal = app.hearth.home.ui.palette(d.settings.theme, d.settings.accent, night)
-            fun hex(c: androidx.compose.ui.graphics.Color) = String.format("#%08X", c.toArgb())
-            LaunchEngine.themeVars = mapOf(
-                "hearth.bg" to hex(pal.bg), "hearth.text" to hex(pal.text), "hearth.sub" to hex(pal.sub),
-                "hearth.accent" to hex(pal.accent), "hearth.dark" to pal.dark.toString(),
-                // what the kit makes its colours from: "light", "dark" or "amoled" (System is one of the first two by now), and the accent for firePal()
-                "hearth.mode" to (if (d.settings.theme == ThemeMode.SYSTEM) (if (pal.dark) ThemeMode.DARK else ThemeMode.LIGHT) else d.settings.theme).name.lowercase(),
-                "hearth.accentBase" to hex(app.hearth.home.ui.accentFor(if (pal.dark) ThemeMode.DARK else ThemeMode.LIGHT, app.hearth.home.ui.accentColors[d.settings.accent.coerceIn(0, app.hearth.home.ui.accentColors.lastIndex)])),
-                "hearth.volume" to (if (d.settings.uiSounds) d.settings.uiVolume.coerceIn(0, 100) else 0).toString(),
-            )
-        }
+        LaunchEngine.themeVars = GameStart.themeVars(ctx, d.settings)
         Sounds.play(FireSound.Launch)
         // the same name goes along to Cauldron, so the words do not change when it takes over
         launching = named(g).title
@@ -1153,17 +1146,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 untilTakenOver(snapshotFlow { hostStopped to hostFront })
             }
             launching = null
-            store.update { cur ->
-                val m = cur.meta[g.id] ?: GameMeta()
-                val entry = LogEntry(System.currentTimeMillis(), g.title, emu?.name ?: "none", res.ok, res.message, res.command, res.method)
-                val log = (cur.log + entry).takeLast(60)
-                // only a game that really started counts as played
-                if (!res.ok) cur.copy(log = log) else cur.copy(
-                    meta = cur.meta + (g.id to m.copy(lastPlayed = System.currentTimeMillis(), plays = m.plays + 1)),
-                    settings = cur.settings.copy(lastGameId = g.id, lastSystemId = g.systemId),
-                    log = log,
-                )
-            }
+            GameStart.record(store, g, emu, res)
             if (!res.ok) dialog = Dlg.LaunchHelp(g, res.message, res.method)
         }
     }
@@ -2293,10 +2276,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun testVersions(s: app.hearth.home.Settings = data.value.settings): Boolean = Updater.testVersions(s.prerelease, testVersionsSet, BuildConfig.VERSION_NAME)
+    fun setTestVersions(on: Boolean) {
+        testVersionsSet = true
+        updateNotes.edit().putBoolean("testVersionsSet", true).apply()
+        set { it.copy(prerelease = on) }
+        forgetUpdate()
+    }
+
     /** The version found earlier, so the row and the badge are there again after a new start without asking GitHub. */
     private fun knownUpdate(): UpdateInfo? = updateNotes.getString("found", null)
         ?.let { runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(UpdateInfo.serializer(), it) }.getOrNull() }
-        ?.takeIf { !BuildConfig.FIRELIGHT && Updater.isNewer(it.version, BuildConfig.VERSION_NAME) && (!it.prerelease || data.value.settings.prerelease) }
+        ?.takeIf { !BuildConfig.FIRELIGHT && Updater.isNewer(it.version, BuildConfig.VERSION_NAME) && (!it.prerelease || testVersions()) }
 
     /** At the start and whenever Hearth comes back to the front: looks for a new version, at most once a day. No answer does not count. */
     fun checkUpdateIfDue() {
@@ -2310,12 +2301,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (updateJob?.isActive == true) return
         updateJob = viewModelScope.launch {
             val s = data.value.settings
-            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(s) } }
+            val tests = testVersions(s)
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(s.copy(prerelease = tests)) } }
             val asked = updateAsked
             updateAsked = false
             // another repository or other releases were chosen meanwhile: this answer is not about them
             val now = data.value.settings
-            if (now.repo != s.repo || now.prerelease != s.prerelease) { updateAnswer = null; return@launch }
+            if (now.repo != s.repo || testVersions(now) != tests) { updateAnswer = null; return@launch }
             r.onSuccess { u ->
                 update = u.takeIf { it.newer }
                 updateAnswer = if (u.newer) null else FireUpdateAnswer.UpToDate
@@ -2474,6 +2466,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True once the list of installed emulators was worked out, so the emulator tip never fires on an empty list. */
     var emuChecked by mutableStateOf(false)
 
+    /** Which of [tourTargets] are rows of a list right now. */
+    val tourRows = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     /** Where the elements the tour rings sit on screen, by name. The screens fill it in while the tour is open. */
     val tourTargets = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>()
 
