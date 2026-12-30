@@ -39,6 +39,8 @@ Each app has its own chat; the guide chat owns the kit and the guide. Chats can'
 ## Tests
 - `gradle -Pfirelight=true testStandardDebugUnitTest --tests "app.hearth.home.*"` (Java 17, Gradle 8.10.2, Android SDK 35; the SDK stays outside the repo).
   `FirelightShotsTest` draws the screens into `app/build/screens`; `real_…` are Hearth's real ones.
+- **Android's SDK:** Paul accepts Google's licence for it. Every chat for this app may download the SDK into its own workspace, outside the repo, without
+  asking again. If Google's servers can't be reached from there, don't look for a way around it: GitHub builds.
 - `python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures` names what changed. Look at every changed picture.
 - At GitHub read the log of the job `pictures`: `TESTSUITE`, ` e: `, `FIRECHANGE`. The pictures stand in it as `FIREPIC`.
 - If only the download of the test library was refused, run the job again.

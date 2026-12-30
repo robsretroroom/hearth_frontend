@@ -23,6 +23,9 @@ Empty. It starts when Paul says "start".
 ## Decisions that stand neither in the guide nor in the code
 - **The final 0.3.0** goes from `release-0.3.0` into `main`: version name `0.3.0`, one changelog section that sums up the test versions, README checked,
   and `CLAUDE.md` and this file come along. Until then a new chat is told the branch. When: only Paul's word.
+- **Order of the full versions of 0.3.0:** Ember, Wildfire and Woodpile first, then Cauldron and Skewer, then Hearth, Roost last. Each one only when Paul
+  says so.
+- **Google's check of developers from 2027 on** concerns all seven apps. The guide chat takes care of it; nothing to do here.
 - **Icon:** stays as it is. The smaller keys (33) on the page for typing a text stay. No "more" button: holding opens the options.
 - **"Include pre-releases"** is on at first with a test version. Whether Paul has set it is kept outside the library file and the backups.
 - **A game with its `.nutshell`** is one entry: the picked emulator starts it, else the app that made it, else the platform. Only equal title IDs count, never
@@ -59,7 +62,3 @@ Empty. It starts when Paul says "start".
 - The word "backup" in the changelog's first lines confuses the update window's warning; a test catches it.
 - Between two apps Android 15 ignores "no animation"; `LaunchEngine.startQuietly` uses "scale up" and a new `identifier` for each start.
 - GitHub sorts releases by day and then by name, so versions are always compared.
-
-## Questions for Paul
-- You accepted Google's Android SDK licence for the old chat only. May the new chat download the SDK into its workspace too?
-- In which order do the full versions of the seven apps come out? Once it was planned together with Cauldron.
