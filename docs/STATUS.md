@@ -34,6 +34,7 @@ It waits for kit 40, and starts when Paul says "start".
   leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
 
 ## Decisions that stand neither in the guide nor in the code
+- **This page** may always be pushed to `firelight-kit` without asking, with `[skip ci]`. Only this page: everything else waits for Paul's word.
 - **The final 0.3.0** goes from `release-0.3.0` into `main`: version name `0.3.0`, one changelog section that sums up the test versions, README checked,
   and `CLAUDE.md` and this file come along. Until then a new chat is told the branch. When: only Paul's word.
 - **Order of the full versions of 0.3.0:** Ember, Wildfire and Woodpile first, then Cauldron and Skewer, then Hearth, Roost last. Each one only when Paul
