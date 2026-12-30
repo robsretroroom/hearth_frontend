@@ -5,7 +5,7 @@ Up to date on 30 December 2026. How we work is in `CLAUDE.md`; rules of the desi
 **Newest test version: 0.3.0-rc25** (`2ed3cc2`, a pre-release), versionCode 52, kit 39 (`243a43c`). Newest full version: 0.2.2.
 
 ## List for the next version
-It starts when Paul says "start".
+It waits for kit 40, and starts when Paul says "start".
 - **"Play" in Hearth also checks whether the game's file is there.** The file that would really be started, before the sound and the Starting picture, not on
   the main thread.
   - Only for a start that hands a file to the emulator. A shortcut, or only opening the app, works without the check. Without file access Hearth can't know,
