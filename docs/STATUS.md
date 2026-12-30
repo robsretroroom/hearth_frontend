@@ -5,11 +5,18 @@ Up to date on 30 December 2026. How we work is in `CLAUDE.md`; rules of the desi
 **Newest test version: 0.3.0-rc25** (`2ed3cc2`, a pre-release), versionCode 52, kit 39 (`243a43c`). Newest full version: 0.2.2.
 
 ## List for the next version
-Empty. It starts when Paul says "start".
+It starts when Paul says "start".
+- **"Play" in Hearth also checks whether the game's file is there.** The file that would really be started, before the sound and the Starting picture, not on
+  the main thread.
+  - Only for a start that hands a file to the emulator. A shortcut, or only opening the app, works without the check. Without file access Hearth can't know,
+    so it starts as today. The same rules for a start from Roost, also for `card`.
+  - The window says: "The file of this game was not found. If it is on an SD card, check that the card is in." Its only button is "Close": another method
+    can't help. The same window after a start from Roost.
+  - The game stays in the library and doesn't count as played.
+  - Tests: file there, file gone, a shortcut without its file, no file access, each from Hearth and from Roost.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
-- "Play" in Hearth itself doesn't look whether the game's file is there; the emulator then says so. A start from Roost does look. An idea, not decided.
 
 ## What only Paul can try (not reported back yet)
 - **rc25:** a start from Roost shows no status bar, and Roost's card goes over into Cauldron's and Skewer's without a gap; the setup on a real phone.
