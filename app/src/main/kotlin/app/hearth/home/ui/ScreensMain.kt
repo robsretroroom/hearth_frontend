@@ -1401,9 +1401,9 @@ fun FirstRunScreen(vm: AppViewModel) {
 }
 
 /**
- * The words of a setup step and its buttons. Held sideways and on a 4:3 screen the buttons stand in the last line, with and without hints, starting
+ * The words of a setup step and its buttons. Held sideways, on a 4:3 screen and on a phone held upright the buttons stand in the last line, with and without hints, starting
  * under the words, at the same place in every step (the kit's FireSetupBar): so the focus stays on its button when a controller's first press brings the
- * hints. On a phone held upright they stand under the step, [gap] below it.
+ * hints. Only on a screen narrower than any phone they stand under the step, [gap] below it.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -1411,8 +1411,7 @@ private fun SetupPage(
     compact: Boolean, count: String, hints: List<Pair<String, String>>, gap: Dp, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val shown = barHints(hints)
-    // a phone held upright can be wider than ONE_LINE too
-    val oneLine = !compact || (maxWidth >= FireSetupSpec.ONE_LINE && !upright())
+    val oneLine = !compact || maxWidth >= FireSetupSpec.ONE_LINE
     val side = if (compact) FireSetupSpec.WORDS_COMPACT else FireSetupSpec.WORDS
     val start = if (compact) 0.dp else FireSpec.EDGE + FireSetupSpec.PANEL_WIDTH
     Column(Modifier.fillMaxSize()) {
