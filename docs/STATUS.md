@@ -2,7 +2,7 @@
 
 Up to date on 30 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc25** (being built), versionCode 52, kit 39 (`243a43c`). Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc25** (`2ed3cc2`, a pre-release), versionCode 52, kit 39 (`243a43c`). Newest full version: 0.2.2.
 
 ## List for the next version
 Empty. It starts when Paul says "start".
