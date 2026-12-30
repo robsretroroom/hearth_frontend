@@ -60,8 +60,24 @@ object LaunchEngine {
         return r.copy(method = label)
     }
 
-    private fun launchInner(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String?, roost: FromRoost?): LaunchResult {
+    /** The app a start goes to. [direct]: it gets the game itself, not only a shortcut or a plain opening. */
+    internal class Target(val pkg: String, val direct: Boolean, val kind: LaunchKind, val spec: LaunchSpec?)
+
+    /** Null: the emulator is not installed. */
+    internal fun target(ctx: Context, sys: SystemCfg, emu: EmulatorDef?, meta: GameMeta?, variantId: String? = null): Target? {
         val variant = variantFor(emu, sys, meta, variantId)
+        val custom = sys.customLaunch
+        val spec = custom ?: variant.spec ?: (if (variant.kind == LaunchKind.DIRECT) emu?.spec else null)
+        val kind = if (custom != null) LaunchKind.DIRECT else variant.kind
+        val pkg = when {
+            custom != null && custom.packageName != "{pkg}" -> custom.packageName
+            emu != null -> installedPackage(ctx, emu)
+            else -> null
+        } ?: return null
+        return Target(pkg, kind == LaunchKind.DIRECT && spec != null, kind, spec)
+    }
+
+    private fun launchInner(ctx: Context, g: GameEntry, sys: SystemCfg, def: SystemDef?, emu: EmulatorDef?, meta: GameMeta?, variantId: String?, roost: FromRoost?): LaunchResult {
         val file = File(g.path)
         val vars = mutableMapOf(
             "file.path" to g.path,
@@ -77,14 +93,8 @@ object LaunchEngine {
         val extra = g.extra.orEmpty()
         vars["game.source"] = if (extra.contains('|')) extra.substringBefore('|') else "STEAM"
         vars["game.id"] = if (extra.contains('|')) extra.substringAfter('|') else extra
-        val custom = sys.customLaunch
-        val spec = custom ?: variant.spec ?: (if (variant.kind == LaunchKind.DIRECT) emu?.spec else null)
-        val kind = if (custom != null) LaunchKind.DIRECT else variant.kind
-        val pkg = when {
-            custom != null && custom.packageName != "{pkg}" -> custom.packageName
-            emu != null -> installedPackage(ctx, emu)
-            else -> null
-        } ?: return LaunchResult(false, "The emulator is not installed.", "")
+        val to = target(ctx, sys, emu, meta, variantId) ?: return LaunchResult(false, "The emulator is not installed.", "")
+        val pkg = to.pkg; val spec = to.spec; val kind = to.kind
         vars["pkg"] = pkg
         vars.putAll(themeVars)
 

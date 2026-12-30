@@ -70,6 +70,7 @@ object Roost {
             art(d, g.id)?.let { putString("art", address("art", it)) }
             putStringArrayList("packages", packages(ctx, d))
             putParcelable("play", play(ctx, g))
+            putBoolean("card", card(ctx, d, g))
         }
     }
 
@@ -78,6 +79,30 @@ object Roost {
         val (kind, id) = uri.pathSegments.takeIf { it.size == 2 } ?: return null
         val g = visible(d, id) ?: return null
         return when (kind) { "cover" -> cover(d, g.id); "art" -> art(d, g.id); else -> null }
+    }
+
+    /** The first versions that show Roost's card on their Starting screen. */
+    private val CARD_FROM = mapOf("app.hearth.cauldron" to "0.3.0-rc23", "app.hearth.cauldron.firelight" to "0.3.0-rc23", "app.hearth.skewer" to "0.3.0-rc11")
+
+    /**
+     * Whether "play" would start this game in an app that shows Roost's card. Roost keeps its own card up until that app says so; with any other app, an older
+     * version, or a start that cannot work it must not wait.
+     */
+    private fun card(ctx: Context, d: AppData, g: GameEntry): Boolean {
+        val s = resolve(ctx, d, g) ?: return false
+        if (s.start.path.startsWith("/") && !File(s.start.path).exists()) return false
+        val pkg = LaunchEngine.target(ctx, s.sys, s.start.emu, d.meta[g.id])?.takeIf { it.direct }?.pkg ?: return false
+        val from = CARD_FROM[pkg] ?: return false
+        val version = runCatching { ctx.packageManager.packageInfoOf(pkg).versionName }.getOrNull() ?: return false
+        return !Updater.isNewer(from, version)
+    }
+
+    /** What starts a game: the emulator, the file, and the platform as it counts for this start. Null for an Android game. */
+    private class Resolved(val start: GameStart.Start, val sys: SystemCfg)
+    private fun resolve(ctx: Context, d: AppData, g: GameEntry): Resolved? {
+        val sys = d.systems.find { it.id == g.systemId }?.takeIf { it.id != "android" } ?: return null
+        val start = GameStart(d) { LaunchEngine.installedPackage(ctx, it) != null }.startOf(g)
+        return Resolved(start, if (start.platform) sys else sys.copy(customLaunch = null))
     }
 
     /** Starts exactly this game, whatever was played since. Nobody can change it, and only Hearth can make one. */
@@ -115,7 +140,7 @@ object Roost {
     /** What Roost would notice, without looking at files or apps. */
     private fun seen(d: AppData): Any? = last(d)?.let { g ->
         val m = d.meta[g.id]
-        listOf(g.id, name(d, g), system(d, g), m?.lastPlayed, m?.cover, m?.hero, d.systems.map { it.emulatorId to it.customLaunch?.packageName }, d.meta.values.mapNotNullTo(HashSet()) { it.emulatorId })
+        listOf(g.id, name(d, g), system(d, g), m?.lastPlayed, m?.cover, m?.hero, d.systems.map { listOf(it.emulatorId, it.customLaunch?.packageName, it.launchVariant) }, d.meta.values.mapNotNullTo(HashSet()) { it.emulatorId }, m?.emulatorId, m?.launchVariant)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -161,13 +186,12 @@ object Roost {
             store.saveNow()
             return@withContext false
         }
-        val sys = d.systems.find { it.id == g.systemId } ?: return@withContext failed(Help(null, "This game is not in your library any more"))
-        val start = GameStart(d) { LaunchEngine.installedPackage(from, it) != null }.startOf(g)
-        val cfg = if (start.platform) sys else sys.copy(customLaunch = null)
+        val r = resolve(from, d, g) ?: return@withContext failed(Help(null, "This game is not in your library any more"))
+        val start = r.start; val cfg = r.sys
         LaunchEngine.themeVars = GameStart.themeVars(from, d.settings)
         val res = if (start.path.startsWith("/") && !File(start.path).exists())
             LaunchResult(false, "The file of this game was not found.", "", if (cfg.customLaunch != null) "Custom command" else LaunchEngine.variantFor(start.emu, cfg, d.meta[id]).label)
-        else LaunchEngine.launch(from, g.copy(path = start.path), cfg, Catalog.system(sys.catalogId ?: sys.id), start.emu, d.meta[id], roost = FromRoost(cover(d, id), art(d, id)))
+        else LaunchEngine.launch(from, g.copy(path = start.path), cfg, Catalog.system(cfg.catalogId ?: cfg.id), start.emu, d.meta[id], roost = FromRoost(cover(d, id), art(d, id)))
         GameStart.record(store, g, start.emu, res)
         store.saveNow()
         if (res.ok) return@withContext false
@@ -183,6 +207,12 @@ object Roost {
 class RoostStartActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // asked for before the window is on the screen, so Android shows its bars at no moment (the theme says the same for the status bar)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).let {
+            it.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
         quiet()
         val id = intent?.data?.schemeSpecificPart
         // made again by Android: the start is under way or done
@@ -204,7 +234,8 @@ class RoostStartActivity : Activity() {
  *
  * content://app.hearth.home.roost, call("last") gives a Bundle, empty when there is no game to continue:
  * format (Int, 1), id, title and system (String), lastPlayed (Long, milliseconds), cover and art (String, addresses here that open as a stream, left out
- * when there is none), packages (ArrayList<String>, the installed apps Hearth starts games with) and play (PendingIntent that starts this game).
+ * when there is none), packages (ArrayList<String>, the installed apps Hearth starts games with), play (PendingIntent that starts this game) and card
+ * (Boolean, whether play starts it in an app that shows Roost's card).
  * A change is announced on content://app.hearth.home.roost/last. Roost depends on these names: add freely, never rename or remove one without raising the format.
  */
 class RoostProvider : ContentProvider() {

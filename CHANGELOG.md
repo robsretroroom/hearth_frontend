@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-rc25
+**Firelight:** games start from Roost without a gap. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Roost knows which app shows its card.
+- No status bar while a game starts from Roost.
+- Setup: the buttons are always in the last line.
+- Hearth tells Roost whether the game starts in an app that shows Roost's card on its Starting screen: Cauldron from 0.3.0-rc23 and Skewer from 0.3.0-rc11.
+- Setup on a phone held upright: Back, Skip and Next stand in the last line there too, at the same place in every step, above Android's own bar and an open keyboard.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/243a43c
+
 ## 0.3.0-rc24
 **Firelight:** Hearth works with Roost, the new lockscreen. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

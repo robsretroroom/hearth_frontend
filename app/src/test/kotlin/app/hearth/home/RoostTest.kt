@@ -55,8 +55,8 @@ class RoostTest {
 
     @After fun tearDown() { close(); Store.forget(); Roost.trusted = Roost.KEY; Roost.again(); Roost.help.value = null; Suite.storages = before; Net.testAnswer = null; Net.testOnline = null }
 
-    private fun install(pkg: String, key: Signature = Signature("ffff")) = shadowOf(context.packageManager).installPackage(PackageInfo().apply {
-        packageName = pkg
+    private fun install(pkg: String, key: Signature = Signature("ffff"), version: String? = null) = shadowOf(context.packageManager).installPackage(PackageInfo().apply {
+        packageName = pkg; versionName = version
         applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg; name = pkg }
         signingInfo = org.robolectric.shadow.api.Shadow.newInstanceOf(SigningInfo::class.java).also { shadowOf(it).setSignatures(arrayOf(key)) }
     })
@@ -253,6 +253,35 @@ class RoostTest {
         assertEquals("$s", MainActivity::class.java.name, s.single().component?.className)
         assertEquals(1, Store.of(context).state.value.meta["app"]!!.plays)
         assertEquals("A Game is not installed any more", Roost.help.value?.message)
+    }
+
+    /** Whether the app that would start the game shows Roost's card: only Cauldron and Skewer, and only in a version that has it. */
+    @Test fun whoShowsTheCard() {
+        fun card(id: String, change: (AppData) -> AppData = { it }): Boolean { put(library { d -> change(d.copy(settings = d.settings.copy(lastGameId = id))) }); val b = last()!!; assertTrue(b.containsKey("card")); assertEquals(1, b.getInt("format")); return b.getBoolean("card") }
+        for ((id, pkg, rcs) in listOf(Triple("chrono", "app.hearth.cauldron", 22 to 23), Triple("kart", "app.hearth.skewer", 10 to 11))) {
+            for (v in listOf("0.2.9.9", "0.2.2", "0.3.0-rc2", "0.3.0-rc${rcs.first}", "0.3.0-rc${rcs.first}-DEBUG", null)) { install(pkg, version = v); assertFalse("$pkg $v", card(id)) }
+            for (v in listOf("0.3.0-rc${rcs.second}", "0.3.0-rc${rcs.second}-DEBUG", "0.3.0-rc${rcs.second + 9}", "0.3.0", "0.3.1-rc1", "1.0")) { install(pkg, version = v); assertTrue("$pkg $v", card(id)) }
+        }
+        // both are new now
+        install("com.retroarch.aarch64", version = "1.21.0")
+        assertFalse("another emulator", card("chrono") { d -> d.copy(systems = d.systems.map { if (it.id == "snes") it.copy(emulatorId = "retroarch") else it }) })
+        assertFalse("picked for this game alone", card("chrono") { d -> d.copy(meta = d.meta + ("chrono" to d.meta["chrono"]!!.copy(emulatorId = "retroarch"))) })
+        assertTrue("and the other way round", card("chrono") { d -> d.copy(systems = d.systems.map { if (it.id == "snes") it.copy(emulatorId = "retroarch") else it }, meta = d.meta + ("chrono" to d.meta["chrono"]!!.copy(emulatorId = "cauldron"))) })
+        assertFalse("an Android game", card("app") { d -> d.copy(games = d.games + ("android" to listOf(GameEntry("app", "android", "A Game", "app:app.hearth.cauldron", 1, "app.hearth.cauldron")))) })
+        assertFalse("its file is gone", card("chrono") { d -> d.copy(games = d.games + ("snes" to listOf(GameEntry("chrono", "snes", "Chrono", File(tmp.root, "snes/none.sfc").path)))) })
+        shadowOf(context.packageManager).removePackage("app.hearth.cauldron"); assertFalse("not installed", card("chrono"))
+    }
+
+    /** Android's bars are asked away before the small screen is on the screen, by the theme too. */
+    @Test fun theSmallScreenShowsNoBars() {
+        put(library()); val i = shadowOf(last()!!.getParcelable("play", android.app.PendingIntent::class.java)!!).savedIntent
+        val a = Robolectric.buildActivity(RoostStartActivity::class.java, i).create().get()
+        assertFalse("not on the screen yet", a.window.decorView.isAttachedToWindow)
+        assertNotEquals("the theme", 0, a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        val c = a.window.insetsController!!
+        val asked = c.javaClass.getDeclaredField("mRequests").apply { isAccessible = true }.get(c) as List<*>
+        assertTrue("asked before: $asked", asked.any { it!!.javaClass.simpleName.contains("Hide") })
+        wait("the small screen to go") { a.isFinishing }
     }
 
     /** A change is announced on its address, and only what Roost shows. */

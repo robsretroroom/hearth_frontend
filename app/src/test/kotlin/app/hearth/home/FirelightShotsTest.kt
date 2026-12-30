@@ -1831,6 +1831,53 @@ abstract class FirelightShotsTest {
         org.junit.Assert.assertEquals(touch, places())
     })
 
+    /**
+     * A phone held upright, as narrow as they come: in every step no word is cut and the buttons stand in the last line; a controller's first press, Android's own
+     * bar and an open keyboard move the line as a whole, and the focus stays on its button. The picture is the last step with its three buttons.
+     */
+    private fun setupNarrowPhone(name: String) = real(name, setupData(0) { it.copy(controllerMode = 2) }, then = { vm, settle ->
+        val view = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.node.RootForTest as androidx.compose.ui.platform.ViewRootForTest).view
+        fun height() = rule.onRoot().fetchSemanticsNode().size.height
+        fun buttons() = tagged().filter { it.layoutInfo.isPlaced }
+        fun whole(what: String) {
+            for (n in rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a text") { androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult in it.config }, useUnmergedTree = true).fetchSemanticsNodes()) {
+                // not the clock and the battery beside the camera, which are the kit's
+                if (!n.layoutInfo.isPlaced || n.boundsInRoot.bottom < 40) continue
+                val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
+                for (t in out) org.junit.Assert.assertFalse("$what: ${texts(n)} is cut", t.multiParagraph.height - t.size.height > 4f || (0 until t.lineCount).any { t.isLineEllipsized(it) || t.getLineRight(it) - t.getLineLeft(it) > t.size.width + 1f })
+            }
+            val w = rule.onRoot().fetchSemanticsNode().size.width
+            for (n in buttons()) org.junit.Assert.assertTrue("$what: ${texts(n)} ${n.boundsInRoot} of $w", n.boundsInRoot.left >= 0 && n.boundsInRoot.right <= w && n.boundsInRoot.width >= n.size.width - 1 && n.boundsInRoot.height >= n.size.height - 1)
+        }
+        fun insets(bar: Int, keys: Int) {
+            val i = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, bar)).setVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), bar > 0)
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, keys)).setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), keys > 0).build()
+            rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view.parent as android.view.View, i) }; settle(600)
+        }
+        for (pad in listOf(2, 1)) for (st in 0..5) {
+            rule.runOnUiThread { vm.set { it.copy(controllerMode = pad) }; vm.firstRunStep = st }; settle(900)
+            val den = buttons()[0].layoutInfo.density.density
+            org.junit.Assert.assertEquals("step $st", if (st == 0) 1 else if (st == 5) 3 else 2, buttons().size)
+            whole("step $st, mode $pad")
+            for (n in buttons()) org.junit.Assert.assertTrue("step $st: in the last line ${n.boundsInRoot} of ${height()}", n.boundsInRoot.top >= height() - 56 * den && n.boundsInRoot.bottom <= height())
+        }
+        // the last step: onto a button, then the bar, the keyboard, both and nothing again
+        repeat(8) { press(down); settle(80) }
+        val on = texts(focusedNode()); org.junit.Assert.assertTrue("on a button: $on", on.any { it in listOf("Back", "Start Hearth", "Use as home app") })
+        val free = buttons().map { it.boundsInRoot }
+        for ((bar, keys) in listOf(48 to 0, 0 to 260, 48 to 260, 0 to 0)) {
+            insets(bar, keys); val up = maxOf(bar, keys)
+            org.junit.Assert.assertEquals("bar $bar, keyboard $keys", free.map { it.translate(0f, -up.toFloat()) }, buttons().map { it.boundsInRoot })
+            whole("bar $bar, keyboard $keys"); org.junit.Assert.assertEquals("the focus stays", on, texts(focusedNode()))
+        }
+        rule.runOnUiThread { vm.set { it.copy(controllerMode = 2) } }; settle(600); org.junit.Assert.assertEquals("without hints", free, buttons().map { it.boundsInRoot })
+        rule.runOnUiThread { vm.set { it.copy(controllerMode = 1) } }; settle(600); org.junit.Assert.assertEquals("and with", on, texts(focusedNode()))
+    })
+    @Test @Config(qualifiers = "w360dp-h640dp-port-mdpi") fun setupPhone360() = setupNarrowPhone("real_phone360_setup_done")
+    @Test @Config(qualifiers = "w411dp-h891dp-port-mdpi") fun setupPhone411() = setupNarrowPhone("real_phone411_setup_done")
+
     // ---- the search and the bar
     private fun pad(p: Pad) = org.junit.Assert.assertTrue(app.hearth.home.InputBus.events.tryEmit(p))
     /** The words of the hints in the bar from left to right. */
