@@ -111,7 +111,10 @@ fun DialogHost(vm: AppViewModel) {
         kotlinx.coroutines.delay(60)
         // not once it is closed: the focus is back on what opened it then, and this would take it away again
         while (tries < 30 && vm.dialog == dlg) {
-            if (!hasFocus) {
+            // Straight from the page to the window. Letting go first would hand the focus to the first item of the page for a moment: a list that was moved on
+            // goes back to it then, and the row or tile that opened the window is gone when the focus should return to it. Only the quick menu has to be made to let go.
+            if (!hasFocus && !vm.qamUp) { runCatching { dialogFr.requestFocus() }; androidx.compose.runtime.withFrameNanos { } }
+            if (!hasFocus && vm.dialog == dlg) {
                 runCatching { fm.clearFocus(true) }
                 runCatching { dialogFr.requestFocus() }
             }

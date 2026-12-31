@@ -1743,8 +1743,8 @@ abstract class FirelightShotsTest {
     @Test fun realView() = real("real_view", artLibrary { it.copy(gameStyle = 1, gameGrid = true, rootGranted = true) }, open = snes, then = { vm, settle ->
         fun menu(): Dlg.Pick { app.hearth.home.InputBus.events.tryEmit(Pad.START); settle(500); return vm.dialog as Dlg.Pick }
         val m = menu()
-        org.junit.Assert.assertEquals(listOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform"), m.options)
-        org.junit.Assert.assertEquals(listOf(null, "Showcase", "A to Z", null, null, null), m.values)
+        org.junit.Assert.assertEquals(listOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform", "Switch apps"), m.options) // the quick menu is turned off here, so "Switch apps" stays
+        org.junit.Assert.assertEquals(listOf(null, "Showcase", "A to Z", null, null, null, null), m.values)
         org.junit.Assert.assertEquals(app.hearth.home.ui.firelight.FireView.Showcase.icon, m.icons!![1])
         for ((want, name) in listOf(3 to "Cards", 1 to "List", 0 to "Grid", 2 to "Showcase")) {
             if (vm.dialog == null) menu()
