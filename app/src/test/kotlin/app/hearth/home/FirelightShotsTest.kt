@@ -2322,6 +2322,15 @@ abstract class FirelightShotsTest {
     @Test fun startMenuRowsTurnedOff() = startMenus("real_start_menu_off", true, false)
     @Test fun startMenuRowsWithout() = startMenus("real_start_menu_without", true, null)
     @Test fun startMenuRowsNoRoot() = startMenus("real_start_menu_no_root", false, null)
+    /** The menu with its last row in view: where it is longer than the screen it scrolls there. */
+    private fun startMenuEnd(name: String, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(controllerMode = 1, rootGranted = true) }, open = snes, then = { vm, settle -> startMenu(settle, vm); to("Switch apps", settle); settle(500) })
+    @Test fun startMenuEnd() = startMenuEnd("real_start_menu_end")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun startMenuEnd43() = startMenuEnd("real_start_menu_end_43")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun startMenuEndSquare() = startMenuEnd("real_start_menu_end_square")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun startMenuEndPhone() = startMenuEnd("real_start_menu_end_phone")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun startMenuEndSide() = startMenuEnd("real_start_menu_end_side")
+    @Test fun startMenuEndLight() = startMenuEnd("real_start_menu_end_light") { it.copy(theme = ThemeMode.LIGHT) }
+    @Test fun startMenuEndAmoled() = startMenuEnd("real_start_menu_end_amoled") { it.copy(theme = ThemeMode.AMOLED) }
     /** "Sort by" opens its list, the choice counts at once and is kept, and the focus stays with its game, in every view. */
     private fun sorts(name: String, change: (Settings) -> Settings) = real(name, artLibrary { change(it).copy(controllerMode = 1) }, open = snes, then = { vm, settle ->
         startMenu(settle, vm); to("Sort by", settle); press(enter); settle(700)
