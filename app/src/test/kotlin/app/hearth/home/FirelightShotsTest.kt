@@ -2028,7 +2028,7 @@ abstract class FirelightShotsTest {
         rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.") {} }; settle(900); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select", "Back"))
     })
     @Test fun setupWindowWithoutHints() = real("real_setup_window", setupData(1) { it.copy(controllerMode = 1) }, then = { vm, settle ->
-        rule.runOnUiThread { vm.dialog = Dlg.CreateFolder }; settle(900); org.junit.Assert.assertFalse(covered(vm)); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select"))
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced.") {} }; settle(900); org.junit.Assert.assertFalse(covered(vm)); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select"))
     })
     /** A tap at the upper edge of the bar counts for each hint, for L1 and R1 one by one. */
     @Test fun hintsAreAsHighAsTheBar() = real("real_hints_tapped", artLibrary { it.copy(controllerMode = 1, gameStyle = 0) }, open = snes, then = { vm, settle ->
