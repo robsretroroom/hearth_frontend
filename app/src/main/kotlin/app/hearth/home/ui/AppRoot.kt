@@ -143,6 +143,7 @@ fun AppRoot(vm: AppViewModel) {
         vm.nextTip(true)?.let { vm.dialog = it }
     }
     val qamOpen: (() -> Unit)? = if ((BuildConfig.QAM || LocalFakeQam.current) && d.settings.qam) ({ vm.toggleQam() }) else null
+    androidx.compose.runtime.SideEffect { vm.quickMenu = qamOpen != null }
     HearthTheme(d, vm.androidStill) {
         val p = LocalPal.current
         // a simulated screen shape (Settings, System) is drawn centred on black
@@ -364,7 +365,7 @@ private fun Overlays(vm: AppViewModel) {
         // one line on the kit's pill, FireSpec.EDGE above the bar; a message too long for one line keeps all its words
         val text = toast ?: ""
         val room = LocalScreenSize.current.width - 56.dp
-        Box(Modifier.fillMaxSize().padding(bottom = FireSpec.BAR + FireSpec.EDGE), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().padding(bottom = vm.setupMessage ?: (FireSpec.BAR + FireSpec.EDGE)), contentAlignment = Alignment.BottomCenter) {
             if (text.length * 7.6f + 40f < room.value) FireMessage(text, p.fire, ok = null)
             else Box(Modifier.padding(horizontal = 28.dp).fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp)) { Label(text, size = FireType.BODY, maxLines = 4) }
         }

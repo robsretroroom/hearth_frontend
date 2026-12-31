@@ -379,6 +379,16 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
     val g = games.getOrNull(at)
     LaunchedEffect(at, restored, games.size) { if (restored) games.getOrNull(at)?.let { vm.focusMemory[s.systemId] = it.id } }
 
+    // the menu of a game closed and the game is gone from this list: the one in its place is shown already; without any the focus goes to the tab
+    AfterMenu(vm, games) { at -> if (games.isEmpty()) runCatching { vm.tabFocus.requestFocus() } else idx = at }
+    // sorted in another way: the same game stays selected
+    var sorted by remember { mutableStateOf(d.settings.sort) }
+    LaunchedEffect(d.settings.sort) {
+        if (sorted == d.settings.sort) return@LaunchedEffect
+        sorted = d.settings.sort
+        vm.focusMemory[s.systemId]?.let { id -> games.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }?.let { idx = it }
+    }
+
     // the background follows the focused game after a short pause, so scrolling quickly does not flicker
     val anim = LocalAnim.current
     var bgId by remember { mutableStateOf<String?>(null) }
@@ -397,7 +407,7 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
         when (pad) {
             Pad.X -> if (g != null) vm.dialog = Dlg.GameMenu(g)
             Pad.Y -> if (g != null) vm.toggleFavorite(g)
-            Pad.START -> openMenu(vm, gameViews(vm), extras)
+            Pad.START -> openMenu(vm, gameViews(vm), extras, s.systemId)
             Pad.L1, Pad.R1 -> {
                 vm.stepPlatform(s.systemId, pad == Pad.R1)
             }
@@ -413,7 +423,7 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
         else add("A" to (if (noArt) "Select" else if (d.settings.gamePageFirst && !upright()) "Open" else "Play"))
         // without artwork no game is on the screen, only the button
         if (g != null && !noArt) { add("X" to "Options"); add("Y" to (if (showFav) "~Favorite" else "Favorite")) }
-        add("B" to "Systems"); add("Start" to "Menu")
+        add("B" to "Platforms"); add("Start" to "Menu")
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -428,13 +438,13 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
             status = !upright(),
             hasTrailing = false,
             onSearch = { vm.open(Screen.Search) },
-            bar = { MainBar(vm, hints, emptySet(), gameViews(vm), extras) },
+            bar = { MainBar(vm, hints, emptySet(), gameViews(vm), extras, games = s.systemId) },
             // the row of covers goes on to the edges, also beside the camera
             bleed = !upright() && g != null && !noArt,
         ) {
             if (games.isEmpty()) {
-                EmptyState("No games found", if (special) "Play something or mark a game as a favorite and it shows up here." else "Check the platform's folder, then scan again.") {
-                    if (!special) CButton("Scan again", { vm.rescan() }, Modifier.focusRequester(fr), page = true)
+                if (special) NoneYet(s.systemId == "__fav") else EmptyState("No games found", "Check the platform's folder, then press Look for new games.") {
+                    CButton(LOOK_FOR_GAMES, { vm.rescan() }, Modifier.focusRequester(fr), page = true)
                 }
             } else if (noArt) {
                 EmptyState("Showcase looks best with artwork", "It shows a large background picture of each game. Those come from SteamGridDB, which needs a free key. For another look, open the menu and choose View.") {

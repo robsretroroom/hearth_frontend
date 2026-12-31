@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import app.hearth.home.Dlg
+import app.hearth.home.ui.firelight.FireIcons
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ object Icons {
     val more = listOf("M5 12h.01M12 12h.01M19 12h.01")
     val layers = listOf("M12 4l8 4.5-8 4.5-8-4.5z", "M4 12.5l8 4.5 8-4.5", "M4 16.5l8 4.5 8-4.5")
     val close = listOf("M6 6l12 12M18 6L6 18")
+    val eye = listOf("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
     val back = listOf("M15 5l-7 7 7 7")
     /** Two stacked rounded squares: the Apps button. Different from the grid view icon. */
     val appsStack = listOf("M9 8.5A1.5 1.5 0 0 1 10.5 7h7A1.5 1.5 0 0 1 19 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 9 15.5z", "M15 17v.5A1.5 1.5 0 0 1 13.5 19h-7A1.5 1.5 0 0 1 5 17.5v-7A1.5 1.5 0 0 1 6.5 9H7")
@@ -227,7 +229,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
                     if (i > 0 && !tab.first.startsWith("__") && tabs[i - 1].first.startsWith("__")) Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(20.dp).background(p.line))
                     FocusBox(
                         { if (!on) app.hearth.home.Sounds.play(FireSound.Tab); vm.switchPlatform(tab.first) },
-                        Modifier.height(36.dp).focusRequester(reqs[i]).focusProperties { left = next(i - 1); right = next(i + 1) }, RoundedCornerShape(50),
+                        Modifier.height(36.dp).focusRequester(reqs[i]).then(if (on) Modifier.focusRequester(vm.tabFocus) else Modifier).focusProperties { left = next(i - 1); right = next(i + 1) }, RoundedCornerShape(50),
                         background = if (on) p.fire.text.copy(alpha = 0.14f) else null, contentAlignment = Alignment.Center,
                         onLongClick = { if (!tab.first.startsWith("__")) vm.open(Screen.SystemEdit(tab.first)) },
                     ) {
@@ -241,25 +243,37 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
 }
 
 /**
- * The menu behind the Start button, in the same order in every Firelight app: Settings, View with the current one, Platform settings, Add platform.
- * What is only there in some cases (Switch apps with root, Add game, Add apps) comes below.
+ * The menu behind the Start button, in the same order in every Firelight app: Settings, View and Sort by with the current one, Look for new games, Platform
+ * settings, Add platform. What is only there in some cases (Switch apps with root, Add game, Add apps) comes below. A row that does nothing here is left out.
+ * [games]: which games are on the page, a platform's id, "__recent", "__fav", or "" for all of them on Home; null where there are none to sort or to look for.
  */
-fun openMenu(vm: AppViewModel, view: ViewChoice, extras: List<BarAction> = emptyList()) {
+fun openMenu(vm: AppViewModel, view: ViewChoice, extras: List<BarAction> = emptyList(), games: String? = null) {
     val (platform, more) = extras.partition { it.label == PLATFORM_SETTINGS }
     val items = buildList {
         add(BarAction("Settings", Icons.settings) { vm.open(Screen.Settings) })
         add(BarAction("View", view.now.icon) { openViews(vm, view) })
+        // Recent and Favorites have an order of their own
+        if (games != null && !games.startsWith("__")) add(BarAction(SORT_BY, FireIcons.sortBy) { openSort(vm) })
+        // Android's apps are picked, not looked for
+        if (games != null && games != "android") add(BarAction(LOOK_FOR_GAMES, FireIcons.lookForGames) { if (games.isEmpty() || games.startsWith("__")) vm.rescan() else vm.rescanSystem(games) })
         addAll(platform)
         add(BarAction("Add platform", Icons.addPlatform) { vm.dialog = Dlg.AddSystem })
-        if (vm.data.value.settings.rootGranted) add(BarAction("Switch apps", Icons.layers) { vm.openSwitcher() })
+        // the quick menu shows the running apps too
+        if (vm.data.value.settings.rootGranted && !vm.quickMenu) add(BarAction("Switch apps", Icons.layers) { vm.openSwitcher() })
         addAll(more)
     }
     // the places of an earlier screen do not count: what opened the menu reports its own again
     vm.tourTargets.clear()
-    vm.dialog = Dlg.Pick("Menu", items.map { it.label }, -1, items.map { it.icon }, menu = true, values = items.map { if (it.label == "View") view.now.title else null }) { items[it].onClick() }
+    vm.dialog = Dlg.Pick("Menu", items.map { it.label }, -1, items.map { it.icon }, menu = true, values = items.map { if (it.label == "View") view.now.title else if (it.label == SORT_BY) sortNames[vm.data.value.settings.sort.coerceIn(0, 2)] else null }) { items[it].onClick() }
 }
 
 internal const val PLATFORM_SETTINGS = "Platform settings"
+/** The one name for scanning, in every app. */
+internal const val LOOK_FOR_GAMES = "Look for new games"
+internal const val SORT_BY = "Sort by"
+/** The ways to sort games, in the order in which they are saved. */
+internal val sortNames = listOf("A to Z", "Last played", "Most played")
+private fun openSort(vm: AppViewModel) { vm.dialog = Dlg.Pick(SORT_BY, sortNames, vm.data.value.settings.sort.coerceIn(0, 2)) { i -> vm.set { it.copy(sort = i) } } }
 
 /** From the bottom of the screen to the top of the buttons in the narrow bottom bar: 16 below them, 56 high. */
 internal val MENU_BUTTON_TOP = 72.dp
@@ -274,14 +288,14 @@ class BarAction(val label: String, val icon: List<String>, val onClick: () -> Un
 fun MainBar(
     vm: AppViewModel, hints: List<Pair<String, String>>, inert: Set<String>,
     view: ViewChoice, extras: List<BarAction> = emptyList(),
-    showApps: Boolean = true,
+    showApps: Boolean = true, /** See [openMenu]. */ games: String? = null,
 ) {
     val p = LocalPal.current
     val anim = LocalAnim.current
     val apps = BarAction("Apps", Icons.appsStack) { vm.open(Screen.Apps) }
     if (LocalCompact.current && !LocalController.current) {
         // Settings, the app switcher, the view and Add platform live behind one menu: the Start button, or this button
-        val items = listOfNotNull(if (showApps) apps else null, BarAction("Search", Icons.search) { vm.open(Screen.Search) }, BarAction("Menu", Icons.more) { openMenu(vm, view, extras) })
+        val items = listOfNotNull(if (showApps) apps else null, BarAction("Search", Icons.search) { vm.open(Screen.Search) }, BarAction("Menu", Icons.more) { openMenu(vm, view, extras, games) })
         var at by remember { mutableStateOf<Int?>(null) }
         val mods = items.mapIndexed { i, b -> Modifier.tourTarget(vm, b.label.lowercase()).kitItem({ on -> if (on) at = i else if (at == i) at = null }, onClick = b.onClick) }
         FireTouchBar(items.map { FireTouchItem(it.label, it.icon) }, p.fire, Modifier.tourTarget(vm, "bar"), at, anim) { mods[it] }

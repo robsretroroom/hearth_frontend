@@ -251,7 +251,8 @@ fun SubLabel(text: String, modifier: Modifier = Modifier, size: androidx.compose
 
 /** The focus target that was focused last, so closing a dialog can hand the focus back to the row that opened it. */
 object LastFocus {
-    @Volatile var current: androidx.compose.ui.focus.FocusRequester? = null
+    /** A state: the hint "X" on Home is only there while a tile has the focus. */
+    var current by mutableStateOf<androidx.compose.ui.focus.FocusRequester?>(null)
     /** Where on the window the item is that was focused or held last, for the menu that opens beside it. */
     @Volatile var bounds: androidx.compose.ui.geometry.Rect? = null
     /** The item with the focus is only there to be read: A does nothing on it, so its hint leaves the bar. */
@@ -463,6 +464,8 @@ fun SettingRow(
     onFocus: (() -> Unit)? = null, icon: List<String>? = null,
     /** A lit ember right before [value]: something entered that is in use now (a key that is set). */
     lit: Boolean = false,
+    /** On or off: a lit ember or a coal right before [value]. */
+    dot: Boolean? = if (lit) true else null,
     /** Nothing to change here now: see [FocusBox]. */
     readOnly: Boolean = false,
     /** What the panel beside the page says, when that is more than [sub]. */
@@ -486,7 +489,7 @@ fun SettingRow(
                     if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
                     if (stack) Label(shown!!, size = FireType.BODY, color = fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current), maxLines = 2)
                 }
-                if (lit) FireEmberDot(true, f)
+                if (dot != null) FireEmberDot(dot, f)
                 if (shown != null && !stack) Label(shown, Modifier.widthIn(max = 260.dp), FireType.BODY, LocalPal.current.sub, FontWeight.Medium)
             }
         }

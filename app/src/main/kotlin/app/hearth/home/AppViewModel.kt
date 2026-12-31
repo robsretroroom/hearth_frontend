@@ -52,7 +52,18 @@ sealed class Screen {
 }
 
 sealed class Dlg {
-    data class GameMenu(val game: GameEntry) : Dlg()
+    /** A window that other windows open from. When one of those closes, this one is back, on the same row (see [AppViewModel.dialog]). */
+    interface Base { /** The row that was pressed last. */ var at: String? }
+    /** X, or holding, on a game. [place]: the item it opened beside. */
+    data class GameMenu(val game: GameEntry) : Dlg(), Base { override var at: String? = null; var place: androidx.compose.ui.geometry.Rect? = null }
+    /** A small window of the game's menu: "How it plays" with [how], else "Artwork and name". */
+    data class GamePart(val menu: GameMenu, val how: Boolean) : Dlg(), Base { override var at: String? = null }
+    /** X, or holding, on a platform on Home. */
+    data class PlatformMenu(val systemId: String) : Dlg()
+    /** "Accounts and keys" of Settings, Artwork. */
+    class Keys : Dlg(), Base { override var at: String? = null }
+    /** The two steps that let Hearth show notifications. */
+    object NotifAccess : Dlg()
     data class Cover(val game: GameEntry) : Dlg()
     /** Options of an installed app on the Apps screen: open, uninstall, app info. */
     data class AppMenu(val app: AppInfo) : Dlg()
@@ -141,9 +152,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var stack by mutableStateOf<List<Screen>>(listOf(Screen.Platforms))
     private var dialogState by mutableStateOf<Dlg?>(null)
+    /** The windows that wait under the open one, see [Dlg.Base]. */
+    private var under: List<Dlg> = emptyList()
+    /** Closes the open window and those that wait under it: what comes now starts a game, opens another app or leads to another page. */
+    fun leaveWindows() { under = emptyList(); dialog = null }
     var dialog: Dlg?
         get() = dialogState
         set(v) {
+            val now = dialogState
+            if (v != null && now is Dlg.Base && (now !is Dlg.GameMenu || v is Dlg.GamePart)) under = under + now
+            if (v == null && now != null && under.isNotEmpty()) { dialogState = under.last(); under = under.dropLast(1); Sounds.closed(); return }
             if (v != null && dialogState == null) { focusBeforeDialog = app.hearth.home.ui.LastFocus.current; screenBeforeDialog = stack.lastOrNull() }
             if (v != null && dialogState == null) { if (hostStopped) Unit else if (v is Dlg.LaunchHelp || (v is Dlg.Info && v.bad)) Sounds.failed() else Sounds.opened() }
             if (v == null && dialogState != null) {
@@ -224,7 +242,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var reorderMode by mutableStateOf(false)
     /** Reordering was opened with the button under the platforms: the focus goes back there afterwards. */
     var reorderFromButton = false
-    /** The Quick Access Menu is open, and which tab: quick, game, apps, activity or shortcuts. */
+    /** The Quick Access Menu is open, and which tab: quick, apps, activity or notifications. */
     private var qamWanted by mutableStateOf(false)
     /** Whether the menu should be open. It slides there: [qamUp] until it is all gone, [qamFull] once it stands. */
     var qam: Boolean
@@ -302,6 +320,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** An unseen place for the focus while a page is swapped for another one (see [parkFocus]). It stands in the Settings screen. */
     val focusPark = androidx.compose.ui.focus.FocusRequester()
+    /** The tab of the platform that is open: where the focus goes when the last game of a list is gone. */
+    val tabFocus = androidx.compose.ui.focus.FocusRequester()
+    /** Whether the quick menu can really be opened: this edition has it, and it is turned on. */
+    var quickMenu = false
+    /** How far above the lower edge a message stands in the setup: 12 above its large buttons. */
+    var setupMessage by mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
     var focusParked by mutableStateOf(false)
 
     /**
@@ -470,9 +494,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun goHome() {
         // Choosing Hearth as the home app sends a Home intent while setup is still running: stay in setup then.
         if (!data.value.settings.firstRunDone) return
-        dialog = null; jumpToLast = true; homeTick++; stack = homeStack()
+        leaveWindows(); jumpToLast = true; homeTick++; stack = homeStack()
     }
-    fun showPlatforms() { dialog = null; stack = listOf(Screen.Platforms) }
+    fun showPlatforms() { leaveWindows(); stack = listOf(Screen.Platforms) }
 
     /** Opens the game launcher from the platform chooser. */
     fun openLauncher(): Boolean {
@@ -1204,6 +1228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(it)
         }
+        leaveWindows()
         dialog = Dlg.Info(
             "Teach a shortcut",
             "Hearth opened the emulator. Find this game there and add a home screen shortcut for it. Hearth must be your home app to receive it.",
@@ -2194,7 +2219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the dialog that waits for the player to press the button that should confirm. */
     fun askConfirmButton() {
-        dialog = Dlg.Info(LEARN_CONFIRM_TITLE, "Press the button you use to confirm. Hearth then asks which letter is on it. Close this window to cancel.")
+        dialog = Dlg.Info(LEARN_CONFIRM_TITLE, "Then choose the letter on it.")
     }
 
     /** In the setup the step is done with the answer, so the focus goes on to Next. The button is known by how the controller reports it, "A" or "B". What is printed on it only the player can see. */
@@ -2214,7 +2239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmWith(letter: String) = set { x -> x.copy(nintendoLayout = Letters.of(x).layout(letter), confirmLetter = if (x.confirmLetter.isBlank()) "" else letter) }
 
     companion object {
-        const val LEARN_CONFIRM_TITLE = "Confirm button"
+        const val LEARN_CONFIRM_TITLE = "Press the button you use to confirm"
     }
 
     fun showScanReport(systemId: String) {
@@ -2549,7 +2574,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (qamTourStep) {
             0, QAM_TOUR_STEPS - 1 -> qam = false
             1, 2 -> { qamTab = "quick"; qam = true }
-            3 -> { qamTab = "game"; qam = true }
+            3 -> { qamTab = "activity"; qam = true }
         }
         // the cards point at places in the menu, so here it does not slide
         if (qam) qamSlide.show() else qamSlide.shut()

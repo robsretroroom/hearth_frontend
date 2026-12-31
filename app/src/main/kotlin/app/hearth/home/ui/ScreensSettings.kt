@@ -328,7 +328,7 @@ private fun ViewsPage(vm: AppViewModel) {
     Page {
         item { SectionTitle("Home") }
         item {
-            DropRow(vm, "Start screen", LocalLetters.current.of("B") + " switches between the two screens. The Library shows the last platform you started a game from, or the top platform after Hearth was closed", listOf("Systems", "Library"), s.startScreen.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(startScreen = i) } }
+            DropRow(vm, "Start screen", LocalLetters.current.of("B") + " switches between the two screens. The Library shows the last platform you started a game from, or the top platform after Hearth was closed", listOf("Platforms", "Library"), s.startScreen.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(startScreen = i) } }
         }
         item { ToggleRow("Return to the last game", "Pressing Home takes you back to the game you played last. Everywhere else the list keeps the game you had selected", s.returnToGame) { v -> vm.set { x -> x.copy(returnToGame = v) } } }
         item { SettingRow("Home app", if (vm.isHome()) "Hearth is your home app" else "Make Hearth start when you press Home", "Open") { vm.openHomeSettings() } }
@@ -437,18 +437,9 @@ private fun LibraryPage(vm: AppViewModel) {
                 else Dlg.Info("The Hearth folder", s0.suiteFolder + "\n\nAll Hearth apps use it: Roms for the games, Backups, Shared for favorites, and Saves for Cauldron.")
             }
         }
-        item { SettingRow("Look for new games", "Finds new games and removes missing ones") { vm.rescan() } }
-        item { SectionTitle("Platforms") }
-        d.systems.forEach { s ->
-            item {
-                val emu = Catalog.all(d).find { it.id == s.emulatorId }
-                SettingRow(s.name, s.folder.ifBlank { "No folder" }, emu?.name, more = elsewhere(s.folder).ifBlank { "No folder" }) { vm.open(Screen.SystemEdit(s.id)) }
-            }
-        }
-        item { SettingRow("Add a platform") { vm.dialog = Dlg.AddSystem } }
-        item { SettingRow("Order of platforms", "Also the order of L1 and R1 in a platform", "Change") { vm.reorderMode = true; vm.showPlatforms() } }
+        item { SettingRow(LOOK_FOR_GAMES, "Finds new games and removes missing ones") { vm.rescan() } }
         item { SectionTitle("Games") }
-        item { DropRow(vm, "Sort games by", null, listOf("Name", "Last played", "Most played"), s0.sort) { i -> vm.set { x -> x.copy(sort = i) } } }
+        item { DropRow(vm, SORT_BY, null, sortNames, s0.sort) { i -> vm.set { x -> x.copy(sort = i) } } }
         item { ToggleRow("Clean up game names", "Hides tags such as (USA) and [!]", s0.cleanNames) { v -> vm.set { x -> x.copy(cleanNames = v) }; vm.rescan() } }
         if (d.meta.values.any { it.plays > 0 }) item {
             SettingRow("Reset times played", "Sets the counter of every game back to zero") {
@@ -465,6 +456,15 @@ private fun LibraryPage(vm: AppViewModel) {
             }
         }
         if (!any) item { Note("Nothing is hidden. Hide a game from its options menu (" + LocalLetters.current.of("X") + ").") }
+        item { SectionTitle("Platforms") }
+        d.systems.forEach { s ->
+            item {
+                val emu = Catalog.all(d).find { it.id == s.emulatorId }
+                SettingRow(s.name, s.folder.ifBlank { "No folder" }, emu?.name, more = elsewhere(s.folder).ifBlank { "No folder" }) { vm.open(Screen.SystemEdit(s.id)) }
+            }
+        }
+        item { SettingRow("Add a platform") { vm.dialog = Dlg.AddSystem } }
+        item { SettingRow("Order of platforms", "Also the order of L1 and R1 in a platform", "Change") { vm.reorderMode = true; vm.showPlatforms() } }
     }
 }
 
@@ -514,14 +514,17 @@ private fun ArtworkPage(vm: AppViewModel) {
         item {
             SettingRow(
                 "Sources for details", "TheGamesDB, then IGDB, then ScreenScraper", "$ready of 3 ready", readOnly = true,
-                more = "TheGamesDB, then IGDB, then ScreenScraper. Only the ones with a key below are asked.",
+                more = "TheGamesDB, then IGDB, then ScreenScraper. Only the ones with a key are asked.",
             ) { }
         }
         item { SectionTitle("Again") }
         item { SettingRow("Replace artwork and details", "You choose what, and for which platforms", "\u203A") { vm.dialog = Dlg.ReplaceOptions } }
-        item { SectionTitle("Accounts and keys") }
-        keyRows(vm, s).forEach { r -> item { SettingRow(r.title, r.sub, r.state, lit = r.lit) { r.edit() } } }
-        item { Note("Used for both artwork and details. Libretro needs no key. Keys stay on this device and are left out of backups unless you allow it.") }
+        item { SectionTitle("Sources") }
+        item {
+            val keys = keyRows(vm, s)
+            val set = keys.count { it.lit }
+            SettingRow(KEYS, "For SteamGridDB, TheGamesDB, IGDB and ScreenScraper", "$set of ${keys.size} set", lit = set > 0, more = "For SteamGridDB, TheGamesDB, IGDB and ScreenScraper. They stay on this device, and out of backups unless you allow it.") { vm.dialog = Dlg.Keys() }
+        }
     }
 }
 
@@ -655,6 +658,7 @@ private fun ControlsPage(vm: AppViewModel) {
 private fun SystemPage(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val s = d.settings
+    val all = LocalAllRows.current
     Page {
         item { SectionTitle("Updates") }
         item { UpdateRow(vm) }
@@ -677,6 +681,13 @@ private fun SystemPage(vm: AppViewModel) {
                 else if (s.rootGranted) vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can grant root again here at any time.", danger = false) { vm.revokeRoot() }
                 else vm.requestRoot()
             }
+        }
+        if ((BuildConfig.QAM || all) && s.qam) item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            // it changes in Android's settings, so it is read again while the page is open
+            var on by remember { mutableStateOf(app.hearth.home.Notifs.hasAccess(ctx)) }
+            LaunchedEffect(Unit) { while (true) { delay(1000); on = app.hearth.home.Notifs.hasAccess(ctx) } }
+            SettingRow(NOTIF_ACCESS, "Your notifications in the quick menu", if (on) "On" else "Off", dot = on) { vm.dialog = Dlg.NotifAccess }
         }
         item { SectionTitle("Help") }
         item { SettingRow("Show the tour", "The five-card introduction from the first start") { vm.startTour() } }

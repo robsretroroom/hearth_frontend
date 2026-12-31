@@ -12,6 +12,10 @@ import app.hearth.home.ui.firelight.fireFocusFill
 import app.hearth.home.ui.firelight.fireInk
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import app.hearth.home.ui.firelight.fireSearchBelow
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import app.hearth.home.ui.firelight.fireBarFade
 import app.hearth.home.ui.firelight.FireSetupSpec
@@ -214,12 +218,25 @@ private fun PlatformsNormal(vm: AppViewModel) {
     }
 
     fun openTile(t: Tile) { val g = t.game; if (g != null) vm.openGame(g) else vm.open(Screen.Games(t.id)) }
-    fun tileSettings(t: Tile): (() -> Unit)? = if (t.id.startsWith("__")) null else ({ vm.open(Screen.SystemEdit(t.id)) })
+    /** X, or holding: the options of the game on the card Continue, the menu of a platform, nothing on Recent and Favorites. */
+    fun options(t: Tile): (() -> Unit)? = if (t.game != null) ({ vm.dialog = Dlg.GameMenu(t.game) }) else if (t.id.startsWith("__")) null else ({ vm.dialog = Dlg.PlatformMenu(t.id) })
+    var focusedTile by remember { mutableStateOf<String?>(null) }
+    // the tile's own place for the focus: while something else has it (a button, the header), X does nothing
+    var tileFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    fun onTile(t: Tile) { focusedTile = t.id; tileFocus = LastFocus.current }
+    val x = if (tileFocus != null && tileFocus === LastFocus.current) tiles.find { it.id == focusedTile }?.let { options(it) } else null
+    // the game of the card Continue was hidden or removed in its options, and the card is gone with it
+    var asked by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(vm.dialog == null, last?.id) {
+        (vm.dialog as? Dlg.GameMenu)?.let { asked = it.game.id }
+        if (vm.dialog == null && asked != null) { if (last?.id != asked) { delay(200); runCatching { fr.requestFocus() } }; asked = null }
+    }
 
     PadEffect(vm) {
         when (it) {
+            Pad.X -> x?.invoke()
             Pad.Y -> vm.open(Screen.Search)
-            Pad.START -> openMenu(vm, platformViews(vm))
+            Pad.START -> openMenu(vm, platformViews(vm), games = "")
             else -> {}
         }
     }
@@ -232,12 +249,11 @@ private fun PlatformsNormal(vm: AppViewModel) {
     val hints = buildList {
         // without a platform there is no library to go to, and A presses the button on the screen
         val none = d.systems.isEmpty()
-        add("A" to (if (none) "Select" else "Open")); add("Y" to "Search")
+        add("A" to (if (none) "Select" else "Open")); if (x != null) add("X" to "Options"); add("Y" to "Search")
         if (!none) add("B" to "Library")
         add("Start" to "Menu")
     }
     // Showcase: behind the list, the background of the focused entry's last-played game, the same way as on the game screens
-    var focusedTile by remember { mutableStateOf<String?>(null) }
     val showcase = d.settings.gameStyle == 1
     val hero = remember(showcase, focusedTile, tiles, d.meta) {
         if (!showcase) null else {
@@ -274,7 +290,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
         bar = {
             MainBar(
                 vm, hints, emptySet(),
-                platformViews(vm),
+                platformViews(vm), games = "",
             )
         },
         bleed = sideways && tiles.isNotEmpty() && d.systems.isNotEmpty(),
@@ -287,7 +303,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
                 else "Copy your games into the platform folders in " + d.settings.romRoot.substringAfter("/storage/").let { "…/" + it.substringAfter('/', it) } + ", then press Look for new games. Hearth adds each platform it finds games for.",
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CButton("Look for new games", { vm.rescan() }, Modifier.focusRequester(fr), page = true)
+                    CButton(LOOK_FOR_GAMES, { vm.rescan() }, Modifier.focusRequester(fr), page = true)
                     HButton({ vm.dialog = Dlg.AddSystem }, Modifier.tourTarget(vm, "add"), icon = Icons.addPlatform, label = "Add platform", size = 44.dp)
                 }
                 Spacer(Modifier.height(4.dp))
@@ -303,7 +319,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
           Box(Modifier.weight(1f)) {
            if (sideways) HomeRow(tiles.size, last != null, Modifier.fillMaxSize()) { i, tileModifier, height ->
                val t = tiles[i]
-               FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).then(tileModifier), plain = true, onFocus = { focusedTile = t.id }, onLongClick = tileSettings(t)) {
+               FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).then(tileModifier), plain = true, onFocus = { onTile(t) }, onLongClick = options(t)) {
                    val on = LocalItemFocused.current
                    if (t.game != null) ContinueCard(vm, t.game, on, Modifier.fillMaxSize(), height)
                    else FireTile(t.name, t.short, p.fire, on, Modifier.fillMaxSize(), t.ok, LocalAnim.current)
@@ -321,7 +337,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
                 itemsIndexed(tiles, span = { _, t -> GridItemSpan(if (t.game != null) 2 else 1) }) { i, t ->
                     // the Continue card: its wide picture across the screen, with the words below it
                     val cardH = (wide - sidePad() * 2) / WIDE + CONTINUE_WORDS
-                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).fillMaxWidth().height(if (t.game != null) cardH else tileH), plain = true, onFocus = { focusedTile = t.id }, onLongClick = tileSettings(t)) {
+                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).fillMaxWidth().height(if (t.game != null) cardH else tileH), plain = true, onFocus = { onTile(t) }, onLongClick = options(t)) {
                         val on = LocalItemFocused.current
                         if (t.game != null) {
                             ContinueCard(vm, t.game, on, Modifier.fillMaxSize(), cardH)
@@ -332,7 +348,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
            } else {
             LazyColumn(Modifier.fillMaxSize().fireBarFade(), contentPadding = PaddingValues(horizontal = sidePad(), vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(tiles) { i, t ->
-                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile", row = true) else Modifier).fillMaxWidth(), background = p.surface, onFocus = { focusedTile = t.id }, onLongClick = tileSettings(t)) {
+                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile", row = true) else Modifier).fillMaxWidth(), background = p.surface, onFocus = { onTile(t) }, onLongClick = options(t)) {
                         val q = LocalPal.current
                         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -512,6 +528,20 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         }
         restored = true
     }
+    // The menu of a game closed and the game is gone from this list (hidden, removed, no favorite any more): on to the one that took its place, else to
+    // the one before it, else to the tab
+    val shownNow by androidx.compose.runtime.rememberUpdatedState(games)
+    AfterMenu(vm, games) { at ->
+        if (shownNow.isEmpty()) runCatching { vm.tabFocus.requestFocus() } else { fi = at; focusIdx(at) }
+    }
+    // sorted in another way: the focus stays with its game
+    var sorted by remember { mutableStateOf(d.settings.sort) }
+    LaunchedEffect(d.settings.sort) {
+        if (sorted == d.settings.sort) return@LaunchedEffect
+        sorted = d.settings.sort
+        val at = vm.focusMemory[s.systemId]?.let { id -> shownNow.indexOfFirst { it.id == id } } ?: -1
+        if (at >= 0) { fi = at; delay(200); focusIdx(at) }
+    }
     LaunchedEffect(fi, restored) {
         if (restored) games.getOrNull(fi)?.let { vm.focusMemory[s.systemId] = it.id }
     }
@@ -533,7 +563,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
             Pad.Y -> {
                 if (g != null) vm.toggleFavorite(g)
             }
-            Pad.START -> openMenu(vm, gameViews(vm), extras)
+            Pad.START -> openMenu(vm, gameViews(vm), extras, if (s.hidden) null else s.systemId)
             Pad.SELECT, Pad.L2, Pad.R2 -> {}
             Pad.L1, Pad.R1 -> {
                 if (!s.hidden) vm.stepPlatform(s.systemId, pad == Pad.R1)
@@ -547,11 +577,11 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
     val hints = if (games.isEmpty()) buildList {
         // nothing to play and no options: A presses the button on the screen, where there is one
         if (!special && !s.hidden) add("A" to "Select")
-        add("B" to "Systems"); add("Start" to "Menu")
+        add("B" to "Platforms"); add("Start" to "Menu")
     } else buildList {
         add("A" to "Play"); add("X" to "Options")
         if (focusedGame != null) add("Y" to (if (focusedFav) "~Favorite" else "Favorite"))
-        add("B" to "Systems"); add("Start" to "Menu")
+        add("B" to "Platforms"); add("Start" to "Menu")
     }
 
     Frame(
@@ -566,19 +596,18 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         status = !upright(),
         hasTrailing = false,
         bar = {
-            MainBar(vm, hints, emptySet(), gameViews(vm), extras)
+            MainBar(vm, hints, emptySet(), gameViews(vm), extras, games = if (s.hidden) null else s.systemId)
         },
     ) {
         if (games.isEmpty()) {
-            EmptyState(
+            if (special) NoneYet(s.systemId == "__fav") else EmptyState(
                 if (s.hidden) "Nothing hidden" else "No games found",
-                if (special) "Play something or mark a game as a favorite and it shows up here."
-                else "Check that the folder is right and that the file types match, then scan again.",
+                if (s.hidden) "Games you hide show up here." else "Check that the folder is right and that the file types match, then press Look for new games.",
             ) {
                 if (!special && !s.hidden) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CButton("Platform settings", { vm.open(Screen.SystemEdit(s.systemId)) }, Modifier.focusRequester(fr), page = true)
-                        CButton("Scan again", { vm.rescan() })
+                        CButton(LOOK_FOR_GAMES, { vm.rescan() })
                     }
                     Spacer(Modifier.height(4.dp))
                     CButton("Scan report", { vm.showScanReport(s.systemId) })
@@ -841,6 +870,32 @@ private fun GameCards(
     }
 }
 
+/**
+ * After the menu of a game: when it closed and its game is not in [games] any more, [gone] hears the place of the game that took over, or of the one before it.
+ */
+@Composable
+internal fun AfterMenu(vm: AppViewModel, games: List<GameEntry>, gone: suspend (Int) -> Unit) {
+    val now by androidx.compose.runtime.rememberUpdatedState(games)
+    var asked by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val open = vm.dialog
+    LaunchedEffect(open) {
+        if (open is Dlg.GameMenu && asked == null) asked = open.game.id to now.indexOfFirst { it.id == open.game.id }
+        val a = asked
+        if (open == null && a != null) {
+            asked = null
+            // the closed window gives the focus back first, to a game that is gone
+            delay(180)
+            if (a.second >= 0 && now.none { it.id == a.first }) gone(a.second.coerceIn(0, now.lastIndex.coerceAtLeast(0)))
+        }
+    }
+}
+
+/** Favorites or Recent without a game, the same words in every view. */
+@Composable
+internal fun NoneYet(favorites: Boolean) =
+    if (!favorites) EmptyState("Nothing played yet", "Games you play show up here.")
+    else EmptyState("No favorites yet", if (LocalController.current) "Press " + LocalLetters.current.of("Y") + " on a game to add it." else "Hold a game, then tap Favorite.")
+
 /** The region from the file name, for example "(USA)" or "(Europe)". Null when the name has none. */
 private fun regionOf(path: String): String? {
     if (path.startsWith("manual:")) return null
@@ -988,8 +1043,8 @@ fun SearchScreen(vm: AppViewModel) {
 
     val screen = LocalScreenSize.current
     val pad = sidePad()
-    // a screen held upright puts the results under the keys, a sideways one beside them
-    val below = upright() && !touchSearch
+    // held upright, and on a square screen, the results stand under the keys, else beside them
+    val below = fireSearchBelow(screen.width, screen.height) && !touchSearch
     val (keyDp, keyGap) = keySize()
     val resultsW = if (touchSearch || below) screen.width - pad * 2 else screen.width - pad * 2 - (keyDp * 10 + keyGap * 9) - FireSpec.GAP
     val hints = when {
@@ -998,8 +1053,8 @@ fun SearchScreen(vm: AppViewModel) {
         else -> fireSearchHints(vm.query.isNotEmpty(), found, onResult = false)
     }.map { it.key to it.label }
     val empty = when {
-        vm.query.isBlank() -> FireSearchEmpty("Search your games", if (touchSearch) "Type a title above." else if (below) "Pick letters above. Results show up here." else "Pick letters on the left. Results show up here.")
-        results.isEmpty() -> FireSearchEmpty("Nothing found", "No game title contains \"" + vm.query.trim() + "\".")
+        vm.query.isBlank() -> FireSearchEmpty("Search your games", if (touchSearch) "Type above. Results show up here." else if (below) "Pick letters above. Results show up here." else "Pick letters on the left. Results show up here.")
+        results.isEmpty() -> FireSearchEmpty("Nothing found", "No game has \"" + vm.query.trim() + "\" in its name.")
         else -> null
     }
     Column(Modifier.fillMaxSize()) {
@@ -1254,7 +1309,7 @@ fun FirstRunScreen(vm: AppViewModel) {
     val goesBack = step > 0 || vm.stack.size > 1
     // a step: its words with what it holds, and its buttons, Back first. The focus stays where each step puts it.
     val page = @Composable { own: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit ->
-        SetupPage(step, steps.size, {
+        SetupPage(vm, step, steps.size, {
             // the key that goes back, with the letter printed on it, while a controller is in use
             if (goesBack) SetupButton("Back", { vm.setupBack() }, key = if (LocalController.current) LocalLetters.current.of("B") else null)
             own()
@@ -1279,7 +1334,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     SetupText("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.")
                     // the focus starts on it until it is learned, then on Next
                     if (learn) SetupCards(
-                        listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
+                        listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press to change" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
                         if (known) null else fr, 0,
                     )
                     }
@@ -1419,7 +1474,7 @@ fun FirstRunScreen(vm: AppViewModel) {
  * Android's own bar and of an open keyboard; while neither shows, nothing moves.
  */
 @Composable
-private fun SetupPage(step: Int, steps: Int, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun SetupPage(vm: AppViewModel, step: Int, steps: Int, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val compact = LocalCompact.current
     val pal = LocalPal.current.fire
     val side = if (compact) FireSetupSpec.WORDS_COMPACT else FireSetupSpec.WORDS
@@ -1431,17 +1486,21 @@ private fun SetupPage(step: Int, steps: Int, buttons: @Composable () -> Unit, wo
         Spacer(Modifier.height(8.dp))
         words()
     }
+    // a message stands 12 above the upper edge of the buttons, also where they need two rows
+    val dens = LocalDensity.current
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.setupMessage = null } }
+    val above = Modifier.onGloballyPositioned { at -> vm.setupMessage = with(dens) { (at.findRootCoordinates().size.height - at.positionInRoot().y).toDp() } - FireWideSpec.EDGE + FireSpec.EDGE }
     if (compact && upright()) {
         FireSetupUpright(
             FireApp.Hearth, pal, steps, step, clear, LocalAnim.current,
             words = { Column(Modifier.fillMaxWidth().padding(horizontal = side), content = all) },
-            buttons = { FireSetupBar(start = FireWideSpec.EDGE, upright = true, buttons = buttons) },
+            buttons = { Box(above) { FireSetupBar(start = FireWideSpec.EDGE, upright = true, buttons = buttons) } },
         )
         return
     }
     Column(clear) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(start = start + side, end = side, top = 14.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center, content = all) // so a list that scrolls (SETUP_BLEED) ends above the row
-        FireSetupBar(start = start + side, end = side, buttons = buttons)
+        Box(above) { FireSetupBar(start = start + side, end = side, buttons = buttons) }
     }
 }
 
@@ -1474,7 +1533,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.SetupCards(cards: Lis
     val f = LocalPal.current.fire
     Spacer(Modifier.height(6.dp))
     val each = if (LocalCompact.current && upright()) 1 else 2
-    SetupBody(FireSpec.GAP) {
+    // rows of cards 12 apart, two cards beside each other 24
+    SetupBody(FireSpec.EDGE) {
         cards.chunked(each).forEachIndexed { r, row ->
             // two cards beside each other are equally high
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {

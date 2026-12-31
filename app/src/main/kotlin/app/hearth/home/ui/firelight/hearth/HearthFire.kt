@@ -102,10 +102,10 @@ val HearthSettingsCards = listOf(
 val HearthSetupSteps = listOf("Welcome", "Games", "Artwork", "Extras", "Look", "Done")
 
 /** The icons and names of the tabs of Hearth's quick menu. */
-val HearthQuickTabs = listOf(FireIcons.switches, FireIcons.pad, FireIcons.appsWindow, FireIcons.pulse, FireIcons.bell, FireIcons.jump)
-val HearthQuickTabNames = listOf("Quick", "Game", "Apps", "Activity", "Notifications", "Shortcuts")
+val HearthQuickTabs = listOf(FireIcons.switches, FireIcons.appsWindow, FireIcons.pulse, FireIcons.bell)
+val HearthQuickTabNames = listOf("Quick", "Apps", "Activity", "Notifications")
 /** The title of each tab of the quick menu. */
-val HearthQuickTitles = listOf("Quick settings", "This game", "Running apps", "Activity", "Notifications", "Shortcuts")
+val HearthQuickTitles = listOf("Quick settings", "Running apps", "Activity", "Notifications")
 
 /** One platform or collection tile of the home screen. [ember]: true has an emulator, false "No emulator yet", null none. */
 data class HearthTile(val name: String, val sub: String, val ember: Boolean? = null)
@@ -208,7 +208,7 @@ fun FireHearthGames(
     barLeft: @Composable RowScope.() -> Unit = {
         FireBarButton("Apps", FireIcons.appsStack, pal, false)
     },
-    hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Systems"), FireHint("Start", "Menu")),
+    hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Platforms"), FireHint("Start", "Menu")),
 ) {
     Column(modifier.fillMaxSize()) {
         FireHeader(right = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus(time, battery, pal) }) {
@@ -329,7 +329,7 @@ fun FireHearthShowcase(
     barLeft: @Composable RowScope.() -> Unit = {
         FireBarButton("Apps", FireIcons.appsStack, pal, false)
     },
-    hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Systems")),
+    hints: List<FireHint> = listOf(FireHint("A", "Play"), FireHint("X", "Options"), FireHint("Y", "Favorite"), FireHint("B", "Platforms")),
 ) {
     Column(modifier.fillMaxSize()) {
         FireHeader(right = { FireIconButton(FireIcons.search, "Search", pal, false); FireStatus(time, battery, pal) }) {
@@ -458,30 +458,6 @@ fun FireHearthSwitcher(
     }
 }
 
-/** "This game" in Hearth's quick menu: the game, then Favorite, Emulator, Launch method, Get again, Hide, Platform settings. */
-@Composable
-fun HearthQamGame(
-    pal: FirePal,
-    title: String,
-    sub: String,
-    favorite: Boolean,
-    emulator: String,
-    variant: String,
-    platform: String,
-    focused: Int,
-    rowModifier: (Int) -> Modifier = { Modifier },
-    animate: Boolean = true,
-    cover: @Composable BoxScope.() -> Unit,
-) {
-    FireGameCard(title, sub, pal, art = cover)
-    FireQuickRow("Favorite", pal, focused == 0, rowModifier(0), animate = animate, trailing = { FireSwitch(favorite, pal, onFocusFill = focused == 0) })
-    FireQuickRow("Emulator", pal, focused == 1, rowModifier(1), icon = FireIcons.pad, value = "$emulator \u203A", animate = animate)
-    FireQuickRow("Launch method", pal, focused == 2, rowModifier(2), value = "$variant \u203A", animate = animate)
-    FireQuickRow("Get again", pal, focused == 3, rowModifier(3), value = "Artwork & details \u203A", animate = animate)
-    FireQuickRow("Hide this game", pal, focused == 4, rowModifier(4), icon = FireIcons.hide, value = "", animate = animate)
-    FireQuickRow("Platform settings", pal, focused == 5, rowModifier(5), icon = FireIcons.grid, value = "$platform \u203A", animate = animate)
-}
-
 /** "Running apps" in Hearth's quick menu: how many, a row per app with Close, and Close all at the bottom. */
 @Composable
 fun ColumnScope.HearthQamApps(
@@ -551,16 +527,4 @@ fun HearthQamNotifications(
     val first = if (media != null) 3 else 0
     notices.forEachIndexed { i, n -> FireNoticeRow(n.from, n.title, n.text, n.ago, pal, focused == first + i, rowModifier(first + i), animate) }
     BasicText("Hearth only reads them to show them here. Nothing is stored or sent anywhere.", style = fireText(FireType.CAPS, pal.sub))
-}
-
-/** "Shortcuts" in Hearth's quick menu: six tiles, three to a row, then Copy launch log. */
-@Composable
-fun HearthQamShortcuts(pal: FirePal, focused: Int, rowModifier: (Int) -> Modifier = { Modifier }, animate: Boolean = true) {
-    val tiles = listOf("Screenshot" to FireIcons.camera, "Rescan" to FireIcons.restart, "Reorder" to FireIcons.list, "Add platform" to FireIcons.plus, "Settings" to FireIcons.sliders, "Sleep" to FireIcons.moon)
-    tiles.chunked(3).forEachIndexed { r, row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            row.forEachIndexed { c, (l, ic) -> val i = r * 3 + c; FireShortcutTile(l, ic, pal, focused == i, rowModifier(i).weight(1f), animate) }
-        }
-    }
-    FireQuickRow("Copy launch log", pal, focused == 6, rowModifier(6), icon = FireIcons.page, sub = "For when a game does not start", value = "", animate = animate)
 }

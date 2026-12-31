@@ -112,20 +112,15 @@ import androidx.compose.ui.unit.sp
 /** Opens the Quick Access Menu, or null while it is switched off. */
 val LocalQamOpen = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** The tabs in order. "Running apps" only exists when root was granted. */
-private val qamTabs = listOf(
-    "quick" to "Quick settings", "game" to "This game", "apps" to "Running apps", "activity" to "Activity",
-    "notifications" to "Notifications", "shortcuts" to "Shortcuts",
-)
+/** The tabs in order. One that can't work isn't there: "Running apps" needs root, "Notifications" needs their access. */
+private val qamTabs = listOf("quick" to "Quick settings", "apps" to "Running apps", "activity" to "Activity", "notifications" to "Notifications")
 
 private object QIcons {
     val tab = mapOf(
         "quick" to FireIcons.switches,
-        "game" to listOf("M3 12a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.6L13 15h-2l-1 .6A4 4 0 0 1 3 13zM6.5 11h3M8 9.5v3M15.5 10.5h.01M17.5 12.5h.01"),
         "apps" to listOf("M4 8h16v12H4zM7 5h10"),
         "activity" to FireIcons.pulse,
         "notifications" to listOf("M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0"),
-        "shortcuts" to FireIcons.jump,
     )
     val sun = listOf("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4")
     val volume = listOf("M4 9.5h3.5L12 6v12l-4.5-3.5H4z", "M15.5 9a4 4 0 0 1 0 6", "M18 6.5a8 8 0 0 1 0 11")
@@ -135,14 +130,9 @@ private object QIcons {
     val moon = listOf("M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z")
     val lock = listOf("M5 11h14v9H5z", "M8 11V8a4 4 0 0 1 8 0v3")
     val theme = listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18", "M12 3v18")
-    val eye = listOf("M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
-    val rescan = listOf("M3 6h6l2 2h10v11H3z", "M12 13.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M16.5 16l2 2")
     val phone = listOf("M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2")
-    val home = listOf("M4 11l8-7 8 7", "M6 10v10h12V10")
     val reboot = listOf("M20 12a8 8 0 1 1-2.3-5.7", "M20 4v5h-5")
     val power = listOf("M12 3v8", "M6.3 6.3a8 8 0 1 0 11.4 0")
-    val reorder = listOf("M8 4v16M8 4l-3 3M8 4l3 3", "M16 20V4M16 20l-3-3M16 20l3-3")
-    val add = listOf("M12 5v14M5 12h14")
     val play = listOf("M8 5l11 7-11 7z")
     val hide = listOf("M3 3l18 18", "M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.6M6.5 7.6A16 16 0 0 0 2 12s4 7 10 7a9.700 9.700 0 0 0 4-.8")
     val star = listOf("M12 3l2.7 5.600 6.100.8-4.500 4.300 1.100 6.100L12 16.800 6.600 19.800l1.100-6.100L3.200 9.400l6.100-.8z")
@@ -155,28 +145,9 @@ private fun shortAgo(ms: Long): String {
     return if (m < 1) "now" else if (m < 60) "$m min" else if (m < 1440) "${m / 60} h" else "${m / 1440} d"
 }
 
-private fun playedText(ms: Long): String {
-    if (ms <= 0) return "never played"
-    val days = (System.currentTimeMillis() - ms) / 86_400_000
-    return if (days < 1) "last played today" else if (days < 2) "last played yesterday" else "last played $days days ago"
-}
-
 private fun clock(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
     return (s / 60).toString() + ":" + (s % 60).toString().padStart(2, '0')
-}
-
-/** "SNES · last played 14 days ago", the line under a game's name. */
-private fun gameLine(d: AppData, g: GameEntry): String {
-    val m = d.meta[g.id]
-    return (d.systems.find { it.id == g.systemId }?.name ?: g.systemId) + " · " + playedText(m?.lastPlayed ?: 0L) + ((m?.plays ?: 0).let { if (it > 1) " · $it times" else "" })
-}
-
-/** The game that the menu is about: the one on the game page, or the one that was last focused in a platform's list. */
-private fun qamGame(vm: AppViewModel, d: AppData): GameEntry? = when (val cur = vm.current) {
-    is Screen.Game -> d.games.values.flatten().find { it.id == cur.gameId }
-    is Screen.Games -> vm.focusMemory[cur.systemId]?.let { id -> d.games[cur.systemId].orEmpty().find { it.id == id } }
-    else -> null
 }
 
 /**
@@ -194,17 +165,19 @@ fun QamPanel(vm: AppViewModel) {
     val compact = LocalCompact.current
     val ctx = LocalContext.current
     val root = d.settings.rootGranted
-    val tabs = qamTabs.filter { it.first != "apps" || root }
+    var nAccess by remember { mutableStateOf(Notifs.hasAccess(ctx)) }
+    val tabs = qamTabs.filter { (it.first != "apps" || root) && (it.first != "notifications" || nAccess) }
     val tab = if (tabs.any { it.first == vm.qamTab }) vm.qamTab else "quick"
     val fr = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     var railFocused by remember { mutableStateOf(false) }
+    // the list of the open tab, for L1 and R1: the focus goes to its first row
+    val listFr = remember { FocusRequester() }
     val reqs = remember { qamTabs.associate { it.first to FocusRequester() } }
     // what has the focus in the Notifications tab, and which notification: X dismisses it
     var nKind by remember { mutableStateOf("") }
     var nKey by remember { mutableStateOf<String?>(null) }
     val onItem: (String, String?) -> Unit = { kind, key -> nKind = kind; nKey = key }
-    var nAccess by remember { mutableStateOf(Notifs.hasAccess(ctx)) }
     // When the focused row disappears (an app closed, a notification or the activity log cleared) the focus must stay in the menu
     // and not fall through to the screen below, so it is taken back as soon as it is lost.
     LaunchedEffect(Unit) {
@@ -215,12 +188,14 @@ fun QamPanel(vm: AppViewModel) {
     }
     LaunchedEffect(tab) { if (tab == "apps") vm.loadRunning() }
     LaunchedEffect(tab) {
-        while (tab == "notifications") {
+        while (true) {
             nAccess = Notifs.hasAccess(ctx)
-            if (nAccess && !Notifs.connected) Notifs.rebind(ctx)
+            if (tab == "notifications" && nAccess && !Notifs.connected) Notifs.rebind(ctx)
             delay(1000)
         }
     }
+    // the open tab went away, with root or the access to notifications: on to Quick settings, and the focus goes to its first row
+    LaunchedEffect(tab, vm.qamTab) { if (vm.qamTab != tab) { vm.qamTab = tab; if (vm.dialog == null) { delay(40); runCatching { listFr.requestFocus() } } } }
     // what was selected in another tab does not count
     LaunchedEffect(tab) { nKind = ""; nKey = null }
     // like a dialog: pull the controller into the panel, and keep it there. Only once it stands: on its way the focus stays where it was.
@@ -232,8 +207,6 @@ fun QamPanel(vm: AppViewModel) {
     val curKey by rememberUpdatedState(nKey)
     val curTabs by rememberUpdatedState(tabs)
     val onRail by rememberUpdatedState(railFocused)
-    // the list of the open tab, for L1 and R1: the focus goes to its first row
-    val listFr = remember { FocusRequester() }
     val next = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         InputBus.events.collect { pad ->
@@ -265,21 +238,14 @@ fun QamPanel(vm: AppViewModel) {
     val leave = { vm.leaveQam() }
     val letGo = { open: Boolean -> vm.qam = open }
     val cur = vm.current
-    val g = qamGame(vm, d)
     val waiting = Notifs.items.size
     val (title, sub) = when (tab) {
-        "quick" -> "Quick settings" to batteryText(ctx)
-        "game" -> if (g != null) (d.meta[g.id]?.titleOverride ?: g.title) to gameLine(d, g) else "System settings" to when (cur) {
-            is Screen.Platforms -> "Look for new games, reorder, add platforms"
-            is Screen.Games -> d.systems.find { it.id == cur.systemId }?.name ?: "Platform"
-            else -> "Open a platform or a game to see its options here"
-        }
         "apps" -> "Running apps" to when (vm.runningState) { 1 -> "Looking"; 3 -> "No answer from root"; else -> vm.running.size.let { if (it == 0) "None open" else if (it == 1) "1 app open" else "$it apps open" } }
         "activity" -> "Activity" to (vm.download?.name ?: vm.busy?.trimEnd('…', '.', ' ') ?: "Nothing is running")
-        "notifications" -> "Notifications" to (if (!nAccess) "Needs notification access" else if (waiting > 0) "$waiting waiting" else "Nothing waiting")
-        else -> "Shortcuts" to (if (root) "Settings and power" else "Settings")
+        "notifications" -> "Notifications" to (if (waiting > 0) "$waiting waiting" else "Nothing waiting")
+        else -> "Quick settings" to batteryText(ctx)
     }
-    val dots = mapOf("activity" to (vm.busy != null), "notifications" to (nAccess && waiting > 0))
+    val dots = mapOf("activity" to (vm.busy != null), "notifications" to (waiting > 0))
     Box(
         Modifier.fillMaxSize().drawBehind { drawRect(p.fire.scrim, alpha = 1f - vm.qamSlide.away) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
@@ -292,7 +258,7 @@ fun QamPanel(vm: AppViewModel) {
         val hints = (if (vm.qamCancel == null) listOf("L1/R1" to "Tab") else emptyList()) + when {
             vm.qamCancel != null -> listOf("◀▶" to "Change", "A" to "Confirm", "B" to "Cancel")
             railFocused -> listOf("A" to "Open", "B" to "Close")
-            tab == "notifications" && nAccess -> when (nKind) {
+            tab == "notifications" -> when (nKind) {
                 "media" -> listOf("A" to "Press", "◀▶" to "Buttons", "B" to "Back")
                 "row" -> listOf("A" to "Open", "X" to "Dismiss", "B" to "Back")
                 "x" -> listOf("A" to "Dismiss", "B" to "Back")
@@ -325,13 +291,13 @@ fun QamPanel(vm: AppViewModel) {
                     tabs.forEach { (id, _) -> RailButton(vm, id, id == tab, reqs[id]!!, dots[id] == true) }
                 }
                 QamHeader(title, sub, Modifier.padding(horizontal = 18.dp))
-                QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, nAccess, onItem)
+                QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, onItem)
             } else {
                 Row(Modifier.fillMaxSize().padding(end = cameraEnd())) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(Modifier.fillMaxWidth().padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 16.dp), horizontalArrangement = Arrangement.End) { StatusBar() }
                         QamHeader(title, sub, Modifier.padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 8.dp, bottom = 8.dp))
-                        QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, nAccess, onItem)
+                        QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, onItem)
                         // a tap on the B hint closes the menu, or stops changing a slider
                         val tapBack = { app.hearth.home.Sounds.tap(FireSound.Back) { val stop = vm.qamCancel; if (stop != null) stop() else close() } }
                         androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { Box(Modifier.offset(x = 4.dp)) { HintBar(hints) } } // in line with the content
@@ -404,7 +370,7 @@ private fun RailButton(vm: AppViewModel, id: String, active: Boolean, req: Focus
 @Composable
 private fun QamContent(
     vm: AppViewModel, d: AppData, tab: String, modifier: Modifier, close: () -> Unit,
-    nAccess: Boolean, onItem: (String, String?) -> Unit,
+    onItem: (String, String?) -> Unit,
 ) {
     val ctx = LocalContext.current
     val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
@@ -427,12 +393,10 @@ private fun QamContent(
             // beside the round tabs the same room on both sides: 18 from the handle, and 18 to the buttons (8 here, 10 in their bar)
             start = if (LocalCompact.current) 18.dp else FireQuickSpec.CONTENT_START, end = if (LocalCompact.current) 18.dp else FireQuickSpec.ROOM - 10.dp, top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
-                "quick" -> quickTab(vm, d, ctx)
-                "game" -> gameTab(vm, d, close)
                 "apps" -> appsTab(vm, close)
                 "activity" -> activityTab(vm, d, onItem)
-                "notifications" -> notificationsTab(nAccess, ctx, close, onItem)
-                else -> shortcutsTab(vm, d, ctx, close)
+                "notifications" -> notificationsTab(close, onItem)
+                else -> quickTab(vm, d, ctx)
             }
         }
     }
@@ -522,11 +486,16 @@ private fun LazyListScope.quickTab(vm: AppViewModel, d: AppData, ctx: Context) {
             Tile("Theme", THEME_NAMES.getOrElse(d.settings.theme.ordinal) { "" }, true, QIcons.theme, Modifier.weight(1f)) {
                 vm.set { x -> x.copy(theme = ThemeMode.values()[(x.theme.ordinal + 1) % ThemeMode.values().size]) }
             }
-            Tile("Keep awake", if (d.settings.keepAwake) "On" else "Off", d.settings.keepAwake, QIcons.eye, Modifier.weight(1f)) {
+            Tile("Keep awake", if (d.settings.keepAwake) "On" else "Off", d.settings.keepAwake, Icons.eye, Modifier.weight(1f)) {
                 switched()
                 vm.set { x -> x.copy(keepAwake = !x.keepAwake) }
             }
         }
+    }
+    item { QRow("Android settings", icon = QIcons.phone, chevron = true) { startIntent(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+    if (root) {
+        item { QRow("Reboot", icon = QIcons.reboot, tag = "Root") { vm.dialog = Dlg.Confirm("Reboot the device?", "Apps you have open will close.", true) { vm.rootPower(true) } } }
+        item { QRow("Power off", icon = QIcons.power, tag = "Root", danger = true) { vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) { vm.rootPower(false) } } }
     }
 }
 
@@ -754,42 +723,6 @@ private fun RotationTile(ctx: Context, modifier: Modifier) {
     }
 }
 
-// ---------- this game / system settings ----------
-
-private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Unit) {
-    val cur = vm.current
-    val g = qamGame(vm, d)
-    if (g != null) {
-        val m = d.meta[g.id]
-        val isApp = g.systemId == "android"
-        val sys = d.systems.find { it.id == g.systemId }
-        val sysName = sys?.name ?: g.systemId
-        item { QSwitch("Favorite", m?.favorite == true) { vm.toggleFavorite(g) } }
-        if (!isApp) {
-            if (d.settings.perGameEmulator) item {
-                QRow("Emulator", null, vm.emulatorFor(g)?.name, chevron = true) { vm.dialog = Dlg.Emulator(g.systemId, g.id) }
-            }
-            item { QRow("Launch method", null, vm.methodOf(g).label, chevron = true) { vm.dialog = Dlg.LaunchMethod(g, g.systemId) } }
-        }
-        item { QRow("Get again", null, "Artwork & details", chevron = true) { vm.askAgain(g.title, vm.mine(g)) { what -> vm.getAgain(g, what) } } }
-        if (isApp) item { QRow("Remove from Android", "The app stays installed", icon = QIcons.hide) { app.hearth.home.Sounds.play(FireSound.Back); vm.removeAndroidApp(g) } }
-        else item { QRow(if (m?.hidden == true) "Show again" else "Hide this game", icon = QIcons.hide) { if (m?.hidden != true) app.hearth.home.Sounds.play(FireSound.Back); vm.setHidden(g, m?.hidden != true) } }
-        item { QRow("Platform settings", null, sysName, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(g.systemId)) } }
-    } else if (cur is Screen.Platforms) {
-        item { QRow("Look for new games", "In every platform", icon = QIcons.rescan) { close(); vm.rescan() } }
-        item { QRow("Reorder", "Move platforms up and down", icon = QIcons.reorder) { close(); vm.reorderMode = true } }
-        item { QRow("Add platform", icon = Icons.addPlatform) { vm.dialog = Dlg.AddSystem } }
-    } else if (cur is Screen.Games && d.systems.any { it.id == cur.systemId }) {
-        val sys = d.systems.first { it.id == cur.systemId }
-        if (cur.systemId == "android") item { QRow("Add apps", "Pick installed apps to show here", icon = QIcons.add) { vm.dialog = Dlg.AddApps } }
-        if (cur.systemId == "pc") item { QRow("Add game", "Add a .pcgame or a Windows game", icon = QIcons.add) { vm.dialog = Dlg.AddPcGame } }
-        if (cur.systemId != "android") item { QRow("Look for new games", "In this platform's folder", icon = QIcons.rescan) { close(); vm.rescanSystem(cur.systemId) } }
-        item { QRow("Platform settings", null, sys.name, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(cur.systemId)) } }
-    } else {
-        item { SubLabel("Open a platform or a game to see its options here.", Modifier.padding(10.dp), FireType.BODY, 3) }
-    }
-}
-
 // ---------- running apps ----------
 
 private fun LazyListScope.appsTab(vm: AppViewModel, close: () -> Unit) {
@@ -895,21 +828,7 @@ private fun DismissRow(title: String, value: String?, sub: String, kind: String,
 
 // ---------- notifications ----------
 
-private fun LazyListScope.notificationsTab(access: Boolean, ctx: Context, close: () -> Unit, onItem: (String, String?) -> Unit) {
-    if (!access) {
-        item { SubLabel("Hearth only reads them to show them here. Nothing is stored or sent anywhere.", Modifier.padding(horizontal = 6.dp, vertical = 4.dp), FireType.SMALL, 3) }
-        item {
-            StepCard(1, "Allow restricted settings", "Android 13 and newer block this for apps that are not from Google Play. In App info, open the three-dot menu.", "App info") {
-                startIntent(ctx, Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
-            }
-        }
-        item {
-            StepCard(2, "Turn on Hearth", "Under Notification access, switch Hearth on.", "Open") {
-                startIntent(ctx, Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-        }
-        return
-    }
+private fun LazyListScope.notificationsTab(close: () -> Unit, onItem: (String, String?) -> Unit) {
     val media = Notifs.media
     val list = Notifs.items
     if (media != null) item(key = "media") { MediaCard(media, onItem) }
@@ -919,22 +838,6 @@ private fun LazyListScope.notificationsTab(access: Boolean, ctx: Context, close:
     list.forEach { n -> item(key = n.key) { NotifRow(n, close, onItem) } }
     if (list.isNotEmpty()) item(key = "clear") {
         HButton({ app.hearth.home.Sounds.play(FireSound.Back); Notifs.clearAll() }, Modifier.fillMaxWidth(), icon = Icons.close, label = "Clear all", size = 44.dp, onFocus = { onItem("clear", null) })
-    }
-}
-
-@Composable
-private fun StepCard(n: Int, title: String, text: String, button: String, onClick: () -> Unit) {
-    val p = LocalPal.current
-    Row(
-        Modifier.fillMaxWidth().fireGlass(p.fire, RoundedCornerShape(18.dp)).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Label(n.toString(), Modifier.padding(horizontal = 6.dp), FireType.MENU_TITLE, p.accent, FontWeight.SemiBold)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Label(title, size = FireType.BODY, weight = FontWeight.SemiBold)
-            Label(text, size = FireType.CAPS, color = LocalPal.current.sub, maxLines = 4)
-        }
-        CButton(button, onClick)
     }
 }
 
@@ -1000,17 +903,5 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
             Box(Modifier.width(18.dp))
             HButton({ Notifs.next() }, icon = FireIcons.next, size = 40.dp, onFocus = { onItem("media", null) })
         }
-    }
-}
-
-// ---------- shortcuts ----------
-
-private fun LazyListScope.shortcutsTab(vm: AppViewModel, d: AppData, ctx: Context, close: () -> Unit) {
-    item { QRow("Hearth settings", logo = true, chevron = true) { close(); vm.open(Screen.Settings) } }
-    item { QRow("Look for new games", icon = QIcons.rescan) { close(); vm.rescan() } }
-    item { QRow("Android settings", icon = QIcons.phone, chevron = true) { startIntent(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) } }
-    if (d.settings.rootGranted) {
-        item { QRow("Reboot", icon = QIcons.reboot, tag = "Root") { vm.dialog = Dlg.Confirm("Reboot the device?", "Apps you have open will close.", true) { vm.rootPower(true) } } }
-        item { QRow("Power off", icon = QIcons.power, tag = "Root", danger = true) { vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) { vm.rootPower(false) } } }
     }
 }

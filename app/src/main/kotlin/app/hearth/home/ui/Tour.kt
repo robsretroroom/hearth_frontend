@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import app.hearth.home.AppViewModel
 import app.hearth.home.BuildConfig
@@ -127,11 +128,17 @@ private val DEMO_SYSTEMS = listOf(
 )
 
 /**
- * "Start Skip tour" between Back and Next while a controller is in use. As in Wildfire the first card says it on its own button, and on the last there is
- * nothing left to skip. It is no target of the tour itself.
+ * "Start Skip tour" on every card while a controller is in use, in place of the button "Skip tour": never both. Only on the last card there is nothing left to
+ * skip. It is no target of the tour itself.
  */
 @Composable
 private fun StartSkips() = CompositionLocalProvider(LocalTourMark provides { Modifier }) { HintItem("Start", "Skip tour") }
+
+/**
+ * Start ends a tour, and nothing else. The page behind listens to the same buttons, and it could hear this press when the tour is over already: then its menu
+ * opened as well. So the tour stays until every listener has had the press, which is the next picture.
+ */
+private suspend fun skips(end: () -> Unit) { androidx.compose.runtime.withFrameNanos { }; end() }
 
 /** A made-up library with three platforms and sample games, so the steps work the same on an empty library. Marked as a demo. */
 @Composable
@@ -211,7 +218,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
     LaunchedEffect(Unit) {
         InputBus.events.collect { pad ->
             when (pad) {
-                Pad.START -> vm.endTour()
+                Pad.START -> skips { vm.endTour() }
                 Pad.R1 -> { app.hearth.home.Sounds.play(FireSound.Tab); demoSel = (demoSel + 1) % DEMO_SYSTEMS.size }
                 Pad.L1 -> { app.hearth.home.Sounds.play(FireSound.Tab); demoSel = (demoSel + DEMO_SYSTEMS.size - 1) % DEMO_SYSTEMS.size }
                 else -> {}
@@ -278,7 +285,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
             }
         }
         Column(
-            place.width(cardW).fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
+            place.width(cardW).testTag("tour-card").fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TourTop((step + 1).toString() + " OF " + TOUR_STEPS, step, TOUR_STEPS)
@@ -304,7 +311,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     DTitle("Search and menu")
                     SubLabel(
                         if (compact) "The marked buttons open your apps, search every platform and open the menu with Settings. Add platform sets up a new one."
-                        else LocalLetters.current.of("Y") + " searches every platform at once. Start opens the menu with Settings and the app switcher. Add platform sets up a new one.",
+                        else LocalLetters.current.of("Y") + " searches every platform at once. After the tour, Start opens the menu with Settings and the app switcher. Add platform sets up a new one.",
                         size = FireType.BODY, maxLines = 6,
                     )
                 }
@@ -337,7 +344,8 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                 val later = last && empty && (made.isEmpty() || d.settings.romRoot.isBlank())
                 // two buttons that stay on every card and only change their words: one that goes away would lose the focus, and what the card marks would flash
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CButton(if (step == 0) "Skip tour" else if (later) "Later" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0 || later) vm.endTour() else vm.tourGo(step - 1) })
+                    if (step == 0 && !compact) StartSkips()
+                    else CButton(if (step == 0) "Skip tour" else if (later) "Later" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0 || later) vm.endTour() else vm.tourGo(step - 1) })
                     // by touch there is no Start button, so every card can end the tour; the last one does it anyway
                     if (compact && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endTour() })
                 }
@@ -369,7 +377,7 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
     val last = step == QAM_TOUR_STEPS - 1
     val touch = !LocalController.current
     val upright = LocalUpright.current
-    LaunchedEffect(Unit) { InputBus.events.collect { pad -> if (pad == Pad.START) vm.endQamTour() } }
+    LaunchedEffect(Unit) { InputBus.events.collect { pad -> if (pad == Pad.START) skips { vm.endQamTour() } } }
     val key = when (step) { 0 -> "qam-button"; 1 -> "qam-rail"; 2, 3 -> "qam-content"; else -> null }
     val dens = LocalDensity.current
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -403,7 +411,7 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
             }
         }
         Column(
-            place.width(cardW).fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
+            place.width(cardW).testTag("tour-card").fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TourTop("MENU " + (step + 1) + " OF " + QAM_TOUR_STEPS, step, QAM_TOUR_STEPS)
@@ -429,8 +437,8 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     SubLabel("Volume, brightness, Wi-Fi, Bluetooth, rotation lock and the theme, without leaving the screen you are on.", size = FireType.BODY, maxLines = 6)
                 }
                 3 -> {
-                    DTitle("This game")
-                    SubLabel("Options for the game you have focused. On the platform list this tab has the platform's settings instead.", size = FireType.BODY, maxLines = 6)
+                    DTitle("Activity")
+                    SubLabel("Activity shows downloads, searches and your last starts. " + (if (touch) "Hold a game for its own options." else "A game's own options are under " + LocalLetters.current.of("X") + " on the game."), size = FireType.BODY, maxLines = 6)
                 }
                 else -> {
                     DTitle("Closing it")
@@ -444,7 +452,8 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CButton(if (step == 0) "Skip tour" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
+                    if (step == 0 && !touch) StartSkips()
+                    else CButton(if (step == 0) "Skip tour" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
                     if (touch && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endQamTour() })
                 }
                 if (!touch && step > 0 && !last) StartSkips()
