@@ -2,34 +2,21 @@
 
 Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc28** (`d49a3ca`, a pre-release), versionCode 55, kit 41 (`d5612c8`). Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc29** (`e171f38`, a pre-release), versionCode 56, kit 42 (`cbb11ad`). Newest full version: 0.2.2.
 
-## 0.3.0-rc29: built and tested, not released
-31 December 2026. **It waits for Paul's answer.** `release-0.3.0` is still at `d49a3ca` (rc28), `main` at `81dd3fb`. The task is `docs/rc29-message.md`, kit 42 (`cbb11ad`), versionCode 56.
-Commit `551623f`, run 52986855925: 654 tests, 0 failed, 0 skipped. Every changed picture was looked at. The pictures are not saved in `docs/firelight-pictures` yet.
-
-**What Paul is asked** (his rule: stop when something overlaps, is cut off or scrolls that didn't before):
-1. The Start menu in a platform has six rows now and scrolls sideways, on 4:3 and square; five are in view, and nothing shows that "Add platform" follows. The same with the last row of a game's
-   menu on 16:9. Suggested: where a menu scrolls, its lower edge goes through the middle of a row.
-2. Tour of the quick menu, card 4 on 4:3: the card covers most of the tab it marks (the old card "This game" was at the same place). Suggested: the card at the lower edge there.
-3. Search on a square screen: one row of results is in view, and its lower edge fades, also with the focus. The size comes from the kit.
-
-**Then:** build what he picks, test, save the pictures, release steps from `CLAUDE.md`, empty this section, report in ten lines.
-
-**Faults found and fixed since the handover**
-- A window over a list or a row of tiles that was moved on: the focus went to the first item for a moment, the list went back, and the focus could not return (`DialogHost`; `windowPark` between two windows).
-- Behind the Start menu the hint "X Options" on Home went away and the others jumped.
-
-**Already so before, for the report:** each key of a hint had its own tap; "Back" and "Skip tour" were quiet buttons; the ember and coal in the question for the letter.
-
-**Choices Paul has not seen:** a list of hidden games without one says "Games you hide show up here."; "Accounts and keys" opens a window; "Learn the confirm button" in Settings, Controls keeps its name, because
-the message's "row below Hearth's rows" is about the other apps' setup. With "X Options" the bar on Home has no room for "B Library" on 4:3, nor for "Y Search" on a phone and a square screen: the
-guide's order. Not part of the message: on 4:3 the tour card "Your platforms" covers part of the card Continue; the tour says that the Start menu has the app switcher, which is only so with root and without the quick menu.
+## List for the next version
+Nothing is agreed yet. Noticed with rc29, for Paul to decide:
+- Tour of the quick menu, card 3 "Quick settings", on 4:3 and square: it covers part of what it marks, as card 4 did. Card 4 stands above the tab now.
+- First tour on 4:3: the card "Your platforms" covers part of the card Continue.
+- First tour, "Search and menu": it says the Start menu has the app switcher. That is only so with root and without the quick menu.
+- Search on a square screen: one result is in view and its lower edge fades. The size comes from the kit: a question for the guide chat.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
+- **rc29:** the new menus on a real handheld, above all with root and with the quick menu; "Notification access" and the tab coming and going; holding a tile on Home;
+  Start in a tour with a real controller; B in windows over a list that was moved on; the confirm button in the setup.
 - **rc28:** a tap on the hint "A" on a real handheld, right after moving with the D-pad: on a page, in a window and in the quick menu; "Look for new games" for
   one platform after deleting a game's file.
 - **rc27:** the setup on a real phone held upright and on a handheld (System, "Run the setup again"); hints tapped at the upper edge of the bar; the update from
@@ -62,6 +49,9 @@ guide's order. Not part of the message: on 4:3 the tour card "Your platforms" co
 - **The setup's last step** has "Back", "Use as home app" and "Start Hearth" on every screen. The setup has no hints, and a window in it has none either.
 - **A tap on the hint "A"** presses the item that had the focus last, on the layer the hint belongs to (page, quick menu, window). Without one, or when it is
   gone, nothing happens. "A Close" in a window closes it.
+- **A menu that scrolls** ends right below the words of a row, half faded, so it shows that it goes on. Paul agreed; not in the guide yet.
+- **Seen in the report of rc29, not decided against:** "Games you hide show up here." for a list of hidden games; "Accounts and keys" opens a window; "Learn the confirm button" in Settings
+  keeps its name; Home has no room for "B Library" on 4:3 and for "Y Search" on a phone and a square screen (the guide's order).
 - **One name for scanning:** "Look for new games".
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
 
@@ -91,4 +81,6 @@ guide's order. Not part of the message: on 4:3 the tour card "Your platforms" co
 - The QAM edition is only imitated in the pictures (`LocalFakeQam`): draw both editions.
 - The word "backup" in the changelog's first lines confuses the update window's warning; a test catches it.
 - Between two apps Android 15 ignores "no animation"; `LaunchEngine.startQuietly` uses "scale up" and a new `identifier` for each start.
+- A window that lets the page's focus go before it has it: Android gives it to the first item, and a list that was moved on goes back. `DialogHost` and `windowPark` avoid it.
+- In a test, close the quick menu and open it again in two steps: in one step it never slides open.
 - GitHub sorts releases by day and then by name, so versions are always compared.
