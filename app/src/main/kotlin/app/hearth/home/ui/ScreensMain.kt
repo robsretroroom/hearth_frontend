@@ -218,7 +218,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
     }
 
     fun openTile(t: Tile) { val g = t.game; if (g != null) vm.openGame(g) else vm.open(Screen.Games(t.id)) }
-    /** X, or holding: the options of the game on the card Continue, the menu of a platform, nothing on Recent and Favorites. */
+    /** X, or holding: the options of the game on the card Continue, the menu of a platform, nothing on Recent and Favorites (holding one is caught, or it would open when the finger lets go). */
     fun options(t: Tile): (() -> Unit)? = if (t.game != null) ({ vm.dialog = Dlg.GameMenu(t.game) }) else if (t.id.startsWith("__")) null else ({ vm.dialog = Dlg.PlatformMenu(t.id) })
     var focusedTile by remember { mutableStateOf<String?>(null) }
     // the tile's own place for the focus: while something else has it (a button, the header), X does nothing
@@ -319,7 +319,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
           Box(Modifier.weight(1f)) {
            if (sideways) HomeRow(tiles.size, last != null, Modifier.fillMaxSize()) { i, tileModifier, height ->
                val t = tiles[i]
-               FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).then(tileModifier), plain = true, onFocus = { onTile(t) }, onLongClick = options(t)) {
+               FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).then(tileModifier), plain = true, onFocus = { onTile(t) }, onLongClick = options(t) ?: {}) {
                    val on = LocalItemFocused.current
                    if (t.game != null) ContinueCard(vm, t.game, on, Modifier.fillMaxSize(), height)
                    else FireTile(t.name, t.short, p.fire, on, Modifier.fillMaxSize(), t.ok, LocalAnim.current)
@@ -337,7 +337,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
                 itemsIndexed(tiles, span = { _, t -> GridItemSpan(if (t.game != null) 2 else 1) }) { i, t ->
                     // the Continue card: its wide picture across the screen, with the words below it
                     val cardH = (wide - sidePad() * 2) / WIDE + CONTINUE_WORDS
-                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).fillMaxWidth().height(if (t.game != null) cardH else tileH), plain = true, onFocus = { onTile(t) }, onLongClick = options(t)) {
+                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile") else Modifier).fillMaxWidth().height(if (t.game != null) cardH else tileH), plain = true, onFocus = { onTile(t) }, onLongClick = options(t) ?: {}) {
                         val on = LocalItemFocused.current
                         if (t.game != null) {
                             ContinueCard(vm, t.game, on, Modifier.fillMaxSize(), cardH)
@@ -348,7 +348,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
            } else {
             LazyColumn(Modifier.fillMaxSize().fireBarFade(), contentPadding = PaddingValues(horizontal = sidePad(), vertical = FireSpec.EDGE), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(tiles) { i, t ->
-                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile", row = true) else Modifier).fillMaxWidth(), background = p.surface, onFocus = { onTile(t) }, onLongClick = options(t)) {
+                    FocusBox({ openTile(t) }, (if (i == 0) Modifier.focusRequester(fr).tourTarget(vm, "tile", row = true) else Modifier).fillMaxWidth(), background = p.surface, onFocus = { onTile(t) }, onLongClick = options(t) ?: {}) {
                         val q = LocalPal.current
                         Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1489,7 +1489,7 @@ private fun SetupPage(vm: AppViewModel, step: Int, steps: Int, buttons: @Composa
     // a message stands 12 above the upper edge of the buttons, also where they need two rows
     val dens = LocalDensity.current
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.setupMessage = null } }
-    val above = Modifier.onGloballyPositioned { at -> vm.setupMessage = with(dens) { (at.findRootCoordinates().size.height - at.positionInRoot().y).toDp() } - FireWideSpec.EDGE + FireSpec.EDGE }
+    val above = Modifier.onGloballyPositioned { at -> vm.setupMessage = with(dens) { (at.findRootCoordinates().size.height - at.positionInRoot().y).toDp() } - FireWideSpec.TOP + FireSpec.EDGE }
     if (compact && upright()) {
         FireSetupUpright(
             FireApp.Hearth, pal, steps, step, clear, LocalAnim.current,

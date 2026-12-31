@@ -2273,7 +2273,11 @@ abstract class FirelightShotsTest {
     private val up = androidx.compose.ui.input.key.Key.DirectionUp
     private fun onRow(name: String) = org.junit.Assert.assertTrue("$name has the focus: " + texts(focusedNode()), name in texts(focusedNode()))
     /** Down to the row with this name, as a player goes there. */
-    private fun to(name: String, settle: (Long) -> Unit) { for (n in 0..40) { if (name in texts(focusedNode())) break; press(down); settle(80); }; onRow(name) }
+    private fun to(name: String, settle: (Long) -> Unit) {
+        val way = mutableListOf<String>()
+        for (n in 0..40) { val at = texts(focusedNode()); if (name in at) return; way += at.firstOrNull() + " " + app.hearth.home.ui.LastFocus.bounds; press(down); settle(80) }
+        org.junit.Assert.fail("$name has the focus. The way: ${way.distinct()}, around it ${rule.onAllNodes(androidx.compose.ui.test.isFocusable()).fetchSemanticsNodes().map { (texts(it).firstOrNull() ?: "-") + " " + it.boundsInRoot }}")
+    }
     private fun notifRow(name: String) = real(name, library { quick(it).copy(controllerMode = 1) }, rows = true, open = { vm -> vm.openSettingsPage(SettingsPages.SYSTEM) }, then = { vm, settle ->
         to("Notification access", settle); press(enter); settle(900)
         org.junit.Assert.assertTrue("" + vm.dialog, vm.dialog is Dlg.NotifAccess); onRow("App info"); press(down); settle(200); onRow("Open")
@@ -2333,9 +2337,11 @@ abstract class FirelightShotsTest {
     @Test fun sortKeepsTheGameShowcase() = sorts("real_sort_showcase") { it.copy(gameStyle = 1) }
 
     // ---- X, or holding, on a game
+    /** A row, and not the title of the window with the same name. */
+    private fun pressable(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)
     private fun rows(): List<String> = listOf("Play", "Favorite", "How it plays", "Launch method", "Emulator", "Pin a launch shortcut", "Artwork and name", "Choose artwork", "Get again", "Rename", "Description", "Reset times played", "Hide this game", "Show again", "Remove from Android",
-        "Open", "Look for new games", "Add apps", "Get missing artwork", "Platform settings").filter { w -> rule.onAllNodes(has(w)).fetchSemanticsNodes().any { n -> generateSequence(n.layoutInfo) { it.parentInfo }.count() > 0 && texts(n).firstOrNull() == w } }
-        .sortedBy { w -> rule.onAllNodes(has(w)).fetchSemanticsNodes().filter { texts(it).firstOrNull() == w }.maxOf { it.positionInRoot.y } }
+        "Open", "Look for new games", "Add apps", "Get missing artwork", "Platform settings").filter { w -> rule.onAllNodes(has(w)).fetchSemanticsNodes().any { n -> pressable(n) && texts(n).firstOrNull() == w } }
+        .sortedBy { w -> rule.onAllNodes(has(w)).fetchSemanticsNodes().filter { pressable(it) && texts(it).firstOrNull() == w }.maxOf { it.positionInRoot.y } }
     /** The rows in their order, each only where it applies; a small window for what is asked less often; B goes back to the row it came from. */
     private fun gameMenu(name: String, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(perGameEmulator = true) }, open = snes, then = { vm, settle ->
         fun open(id: String) { rule.runOnUiThread { vm.dialog = Dlg.GameMenu(vm.gameById(id)!!) }; settle(700) }
@@ -2413,10 +2419,11 @@ abstract class FirelightShotsTest {
     @Test fun goneFromShowcase() = gone("real_gone_showcase") { it.copy(gameStyle = 1) }
 
     // ---- X, or holding, on Home
-    private fun homeMenu(name: String, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(controllerMode = 1) }, then = { vm, settle ->
+    /** [gone]: where the bar has no room for every hint, the kit leaves out B first, then Y; X, A and Start stay. */
+    private fun homeMenu(name: String, gone: List<String> = emptyList(), change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(controllerMode = 1) }, then = { vm, settle ->
         fun hints() = hintsShown("Open", "Options", "Search", "Library", "Menu")
         settle(500); onTile("Super Metroid")
-        org.junit.Assert.assertEquals(listOf("Open", "Options", "Search", "Library", "Menu"), hints())
+        org.junit.Assert.assertEquals(listOf("Open", "Options", "Search", "Library", "Menu") - gone.toSet(), hints())
         pad(Pad.X, settle); org.junit.Assert.assertEquals("the options of that game", "snes-8", (vm.dialog as Dlg.GameMenu).game.id); rule.runOnUiThread { vm.back() }; settle(500)
         var platform = false; var none = false
         for (n in 0..14) {
@@ -2424,11 +2431,14 @@ abstract class FirelightShotsTest {
             val t = texts(focusedNode()).firstOrNull() ?: continue
             val sys = vm.data.value.systems.find { it.name == t }
             pad(Pad.X, settle)
+            // the card Continue was looked at above
+            if (vm.dialog is Dlg.GameMenu) { rule.runOnUiThread { vm.back() }; settle(500); continue }
             when {
                 t == "Recent" || t == "Favorites" || t == "Add platform" || t == "Reorder" || t == "Apps" -> { none = true; org.junit.Assert.assertNull("$t: X does nothing", vm.dialog); org.junit.Assert.assertFalse("$t: no hint", "Options" in hints()) }
                 sys != null -> {
                     platform = true; org.junit.Assert.assertEquals(sys.id, (vm.dialog as Dlg.PlatformMenu).systemId); org.junit.Assert.assertEquals(listOf("Open", if (sys.id == "android") "Add apps" else "Look for new games", "Get missing artwork", "Platform settings"), rows()); onRow("Open")
-                    rule.runOnUiThread { vm.back() }; settle(500); org.junit.Assert.assertEquals("back on it", t, texts(focusedNode()).first()); org.junit.Assert.assertTrue("Options" in hints())
+                    rule.runOnUiThread { vm.back() }; val way = mutableListOf<String>(); repeat(32) { settle(16); way += texts(focusedNode()).toString() }
+                    org.junit.Assert.assertEquals("back on it, never by way of another one", listOf(t), way.map { it.trim('[', ']').substringBefore(',') }.distinct()); org.junit.Assert.assertTrue("Options" in hints())
                 }
             }
         }
@@ -2440,9 +2450,9 @@ abstract class FirelightShotsTest {
     })
     private fun onTile(t: String) = org.junit.Assert.assertTrue("$t: " + texts(focusedNode()), texts(focusedNode()).any { t in it })
     @Test fun homeMenu() = homeMenu("real_menu_home")
-    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun homeMenu43() = homeMenu("real_menu_home_43")
-    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun homeMenuSquare() = homeMenu("real_menu_home_square")
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun homeMenuPhone() = homeMenu("real_menu_home_phone")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun homeMenu43() = homeMenu("real_menu_home_43", listOf("Library"))
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun homeMenuSquare() = homeMenu("real_menu_home_square", listOf("Search", "Library"))
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun homeMenuPhone() = homeMenu("real_menu_home_phone", listOf("Search", "Library"))
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun homeMenuSide() = homeMenu("real_menu_home_side")
     @Test fun homeMenuLight() = homeMenu("real_menu_home_light") { it.copy(theme = ThemeMode.LIGHT) }
     @Test fun homeMenuAmoled() = homeMenu("real_menu_home_amoled") { it.copy(theme = ThemeMode.AMOLED) }
@@ -2481,7 +2491,7 @@ abstract class FirelightShotsTest {
     private fun access(yes: Boolean) { val c = org.robolectric.RuntimeEnvironment.getApplication(); android.provider.Settings.Secure.putString(c.contentResolver, "enabled_notification_listeners", if (yes) c.packageName + "/x" else "") }
     /** A tab that can't work isn't there, and L1 and R1 skip it; when it goes away while it is open, the menu is on Quick settings and keeps the focus. */
     private fun fourTabs(name: String) = real(name, artLibrary { quick(it).copy(rootGranted = true, controllerMode = 1) }, open = { vm -> snes(vm) }, then = { vm, settle ->
-        fun tabs(): List<String> { rule.runOnUiThread { vm.leaveQam(); vm.qamTab = "quick"; vm.qam = true }; settle(1300); val l = mutableListOf<String>(); while (vm.qamTab !in l) { l += vm.qamTab; pad(Pad.R1, settle) }; return l }
+        fun tabs(): List<String> { rule.runOnUiThread { vm.leaveQam() }; settle(300); rule.runOnUiThread { vm.qamTab = "quick"; vm.qam = true }; settle(1300); val l = mutableListOf<String>(); while (vm.qamTab !in l) { l += vm.qamTab; pad(Pad.R1, settle) }; return l }
         try {
             access(true); org.junit.Assert.assertEquals(listOf("quick", "apps", "activity", "notifications"), tabs())
             pad(Pad.L1, settle); org.junit.Assert.assertEquals("notifications", vm.qamTab); org.junit.Assert.assertTrue("empty, but there", inTheMenu("No notifications right now"))
@@ -2537,7 +2547,7 @@ abstract class FirelightShotsTest {
     })
     private val favNone = "No favorites yet"; private val pressY = "Press Y on a game to add it."; private val holdIt = "Hold a game, then tap Favorite."
     @Test fun noFavorites() = none("real_none_fav", "__fav", false, favNone, pressY)
-    @Test fun noFavoritesPrinted() = none("real_none_fav_x", "__fav", false, favNone, "Press X on a game to add it.") { it.copy(nintendoLayout = true, confirmLetter = "A") }
+    @Test fun noFavoritesPrinted() = none("real_none_fav_x", "__fav", false, favNone, "Press X on a game to add it.") { it.copy(nintendoLayout = true, confirmLetter = "B") }
     @Test fun noFavoritesShowcase() = none("real_none_fav_showcase", "__fav", false, favNone, pressY) { it.copy(gameStyle = 1) }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun noFavoritesPhone() = none("real_phone_none_fav", "__fav", true, favNone, holdIt)
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun noFavoritesPhoneShowcase() = none("real_phone_none_fav_showcase", "__fav", true, favNone, holdIt) { it.copy(gameStyle = 1) }

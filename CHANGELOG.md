@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0-rc29
+**Firelight:** shorter menus in one fixed order, and a menu for every platform on Home. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- The menus are shorter and have a fixed order.
+- X on a platform on Home opens a menu.
+- Start only ends a tour and opens no menu.
+- Quick menu: four tabs. "This game" and "Shortcuts" are gone; Android settings, Reboot and Power off are the last rows of Quick settings. "Notifications" is only there while Hearth may read them.
+- Start menu: "Sort by" and "Look for new games" are new there. "Switch apps" is only there without the quick menu.
+- A game's options: "How it plays" and "Artwork and name" open small windows, and Favorite leaves the menu open. When the game leaves the list, the next one is selected.
+- Holding a platform on Home opens its menu, holding the card Continue the options of that game.
+- Settings: in Library the platforms stand last. In Artwork the keys are behind "Accounts and keys". In System, "Notification access" is new (QAM edition).
+- "Platforms" instead of "Systems", and clearer words for empty lists and the search. On a square screen the results stand below the keys.
+- Tours: "Skip tour" is on every card, as a hint or as a button. The setup's cards and messages have the same spaces as in the other apps.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/cbb11ad
+
 ## 0.3.0-rc28
 **Firelight:** Hearth uses the same words and behaves the same as the other six apps. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 
