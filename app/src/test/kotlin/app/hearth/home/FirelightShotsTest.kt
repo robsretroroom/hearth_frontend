@@ -2322,19 +2322,19 @@ abstract class FirelightShotsTest {
     @Test fun startMenuRowsTurnedOff() = startMenus("real_start_menu_off", true, false)
     @Test fun startMenuRowsWithout() = startMenus("real_start_menu_without", true, null)
     @Test fun startMenuRowsNoRoot() = startMenus("real_start_menu_no_root", false, null)
-    /** A menu just opened: where it [scrolls], its lower edge goes through the middle of a row, else every row is whole. */
+    /** A menu just opened: where it [scrolls], its lower edge goes through a row, else every row is whole. */
     private fun goesOn(scrolls: Boolean) {
         val shares = rule.onAllNodes(androidx.compose.ui.test.isFocusable()).fetchSemanticsNodes().filter { pressable(it) && texts(it).firstOrNull() in menuNames }.map { it.boundsInRoot.height / it.size.height }.filter { it > 0f }
         org.junit.Assert.assertTrue("rows in view", shares.size > 1)
         val cut = shares.filter { it < 0.98f }
-        if (scrolls) org.junit.Assert.assertTrue("one row is cut in its middle: $shares", cut.size == 1 && cut[0] in 0.42f..0.58f) else org.junit.Assert.assertTrue("$shares", cut.isEmpty())
+        if (scrolls) org.junit.Assert.assertTrue("one row is cut below its words: $shares", cut.size == 1 && cut[0] in 0.66f..0.78f) else org.junit.Assert.assertTrue("$shares", cut.isEmpty())
     }
     private val menuNames = setOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform", "Switch apps", "Play", "Favorite", "How it plays", "Artwork and name", "Description", "Reset times played", "Hide this game")
     @Test fun menuEndsInARow() {
         val h = { a: List<Int>, b: Int, c: Int -> app.hearth.home.ui.menuHeight(a, b, c) }
         org.junit.Assert.assertEquals("all fit", 160, h(listOf(50, 50, 50), 2, 160)); org.junit.Assert.assertEquals("just", 154, h(listOf(50, 50, 50), 2, 154))
-        org.junit.Assert.assertEquals("between two rows", 77, h(listOf(50, 50, 50), 2, 103)); org.junit.Assert.assertEquals("the middle of the third", 129, h(listOf(50, 50, 50), 2, 140))
-        org.junit.Assert.assertEquals("a higher row", 87, h(listOf(50, 70, 50), 2, 125)); org.junit.Assert.assertEquals("not measured yet", 100, h(listOf(50, 0, 50), 2, 100)); org.junit.Assert.assertEquals("very low", 20, h(listOf(50, 50), 2, 20))
+        org.junit.Assert.assertEquals("between two rows", 88, h(listOf(50, 50, 50), 2, 103)); org.junit.Assert.assertEquals("into the third", 140, h(listOf(50, 50, 50), 2, 140))
+        org.junit.Assert.assertEquals("a higher row", 102, h(listOf(50, 70, 50), 2, 125)); org.junit.Assert.assertEquals("not measured yet", 100, h(listOf(50, 0, 50), 2, 100)); org.junit.Assert.assertEquals("very low", 20, h(listOf(50, 50), 2, 20))
     }
     /** The menu with its last row in view: where it is longer than the screen it scrolls there. */
     private fun startMenuEnd(name: String, scrolls: Boolean = true, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(controllerMode = 1, rootGranted = true) }, open = snes, then = { vm, settle -> startMenu(settle, vm); goesOn(scrolls); to("Switch apps", settle); settle(500) })

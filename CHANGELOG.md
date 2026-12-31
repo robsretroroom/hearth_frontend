@@ -11,6 +11,7 @@
 - A game's options: "How it plays" and "Artwork and name" open small windows, and Favorite leaves the menu open. When the game leaves the list, the next one is selected.
 - Holding a platform on Home opens its menu, holding the card Continue the options of that game.
 - Settings: in Library the platforms stand last. In Artwork the keys are behind "Accounts and keys". In System, "Notification access" is new (QAM edition).
+- A menu that is longer than the screen shows that it goes on. After closing a window, the selection is back where it was.
 - "Platforms" instead of "Systems", and clearer words for empty lists and the search. On a square screen the results stand below the keys.
 - Tours: "Skip tour" is on every card, as a hint or as a button. The setup's cards and messages have the same spaces as in the other apps.
 

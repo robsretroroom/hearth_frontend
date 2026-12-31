@@ -314,7 +314,7 @@ private fun ColumnScope.DLazy(
 ) = Airy { LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fireListFade(state), state, verticalArrangement = Arrangement.spacedBy(gap), content = content) }
 
 /**
- * The rows of a menu. Where not all of them fit, the list ends in the middle of a row, so it shows that it goes on: between two rows nothing would tell.
+ * The rows of a menu. Where not all of them fit, the list ends within a row, which then looks half faded, so it shows that it goes on: between two rows nothing would tell.
  */
 @Composable
 private fun ColumnScope.MenuList(count: Int, row: @Composable (Int) -> Unit) {
@@ -333,12 +333,15 @@ private fun ColumnScope.MenuList(count: Int, row: @Composable (Int) -> Unit) {
     }
 }
 
-/** How high the list of a menu may get in [room]: all of it where the [rows] fit, else down to the middle of the last row that reaches so far. */
+/** How much of the last row shows, in percent: right below its words, so the soft edge (24) lies over them and they can still be read. */
+private const val MENU_CUT = 72
+
+/** How high the list of a menu may get in [room]: all of it where the [rows] fit, else down into the last row of which so much shows ([MENU_CUT]). */
 internal fun menuHeight(rows: List<Int>, gap: Int, room: Int): Int {
     if (rows.any { it <= 0 } || rows.sum() + gap * (rows.size - 1) <= room) return room
     var top = 0
     var end = 0
-    for (h in rows) { if (top + h / 2 <= room) end = top + h / 2; top += h + gap }
+    for (h in rows) { val cut = h * MENU_CUT / 100; if (top + cut <= room) end = top + cut; top += h + gap }
     return if (end > 0) end else room
 }
 
