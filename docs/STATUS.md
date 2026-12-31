@@ -4,57 +4,27 @@ Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the desi
 
 **Newest test version: 0.3.0-rc28** (`d49a3ca`, a pre-release), versionCode 55, kit 41 (`d5612c8`). Newest full version: 0.2.2.
 
-## Handover
-31 December 2026: 0.3.0-rc29 is unfinished. Paul said "start" and then asked for a handover, because another Claude account finishes it. **Nothing of rc29 is released**,
-`release-0.3.0` is still at `d49a3ca` (rc28) and `main` at `81dd3fb`. No release was running. The version is still rc28 in `app/build.gradle.kts`, and `CHANGELOG.md` has no rc29 section yet.
+## 0.3.0-rc29: built and tested, not released
+31 December 2026. **It waits for Paul's answer.** `release-0.3.0` is still at `d49a3ca` (rc28), `main` at `81dd3fb`. The task is `docs/rc29-message.md`, kit 42 (`cbb11ad`), versionCode 56.
+Commit `551623f`, run 52986855925: 654 tests, 0 failed, 0 skipped. Every changed picture was looked at. The pictures are not saved in `docs/firelight-pictures` yet.
 
-**The task:** `docs/rc29-message.md`, Paul's whole message with every decision, word for word. Read it first, then "Kit 42" in `firelight_kit/CHANGES.md` and the newest `FIRELIGHT.md` on the
-kit's `main`. The submodule stands at kit 42 (`cbb11ad`). I compared the message with the guide and found no contradiction. The app code is all in `a5077b2`.
+**What Paul is asked** (his rule: stop when something overlaps, is cut off or scrolls that didn't before):
+1. The Start menu in a platform has six rows now and scrolls sideways, on 4:3 and square; five are in view, and nothing shows that "Add platform" follows. The same with the last row of a game's
+   menu on 16:9. Suggested: where a menu scrolls, its lower edge goes through the middle of a row.
+2. Tour of the quick menu, card 4 on 4:3: the card covers most of the tab it marks (the old card "This game" was at the same place). Suggested: the card at the lower edge there.
+3. Search on a square screen: one row of results is in view, and its lower edge fades, also with the focus. The size comes from the kit.
 
-**Done, code written and its test passed**
-- "Every action can be reached" (`reach…`, 18 tests, `FirelightShotsTest.kt`): passed on rc28's menus (`2986c0b`) and passes on the new ones. Since then two things in the test itself changed: it
-  counts the tab "Running apps" as the way to them, and it opens "Notification access". That last form has not run on the old menus. Actions of the device (Android settings, Reboot, tiles …) are
-  only asked for while the quick menu is on, because they were never anywhere else.
-- Start menu (`Beacon.kt`), "Sort by" keeping the focus on its game, "Switch apps" only without the quick menu.
-- Small windows of a game's menu open and draw, "Launch method" leaves them, the focus after a game left the list (`AfterMenu` in `ScreensMain.kt`), in all four views.
-- Last rows of Quick settings; notification window; order of Library; "Platforms" and "Library"; words for empty lists and the search; search on a square screen.
-- Tours: Start only ends them, on every card, forwards and back; hint or button "Skip tour", never both; "After the tour, Start opens the menu"; that card covers nothing in any shape.
-- "Confirm button", its card and its window. Drawn lines in licences: the kit does it, the word test stays.
-- An older fault, fixed in `Dialogs.kt` (`DialogHost`): a window that closed soon after opening could take the focus away from its row again.
+**Then:** build what he picks, test, save the pictures, release steps from `CLAUDE.md`, empty this section, report in ten lines.
 
-**Half done: 100 new tests ran, 69 passed, 31 failed.** Nothing was changed after that run.
-- *Fault in the app:* `setupSpaces…`, `setupMessageTwoRows`: a message in the setup stands about 6 above the large buttons, not 12. `SetupPage` in `ScreensMain.kt` (`above`) subtracts too much. The 12 and
-  24 between the cards are right.
-- *Fault in the app:* `homeHeld…`: holding Recent or Favorites on Home opens it when the finger lets go. Nothing should happen. `options()` in `PlatformsNormal`, `ScreensMain.kt`.
-- *Fault in the test:* `gameMenu…`: `rows()` counts the window's title "How it plays" as a row. What comes after that line in the test has not been checked yet.
-- *Cause not known:* `homeMenu`, `…Light`, `…Amoled`, `…Side`: after B in a platform's menu the focus is on Continue, not on the platform. `homeMenuList`: the walk found no platform.
-- *To look at:* `homeMenu43`, `…Phone`, `…Square`: with "X Options" the bar has no room for "B Library" (4:3) or for Search and Library (phone, square).
-- *Cause not known:* `keysWindow…` (not on the phone): the walk down stops at "Get details for new games". `quickTabs…`: after a tab went away, R1 finds only "Quick settings".
-- *Probably the test:* `noFavoritesPrinted`: I guessed which letter is printed.
-
-**Left**
-1. The points above, then the whole suite. Its last whole run was before the new tests: 549 tests, 8 failed, all because of names, tabs and windows that changed. Those 8 are adapted, not run again.
-2. Look at every picture; none of rc29 has been compared or saved in `docs/firelight-pictures`. The message lists the shapes and themes. Large letters change nothing: Hearth fixes its letter size (`AppRoot.kt`).
-3. Kit icons: `FireIcons.jump` and `FireShortcutTile` are not used here any more. Check for others that nothing uses.
-4. Version, changelog, release steps from `CLAUDE.md`, this page, the report in ten lines.
-
-**Pictures expected to change:** quick menu, Start menu, a game's menu, Home (hint "X Options"), lists (hint "Platforms"), empty lists, search, Settings (Library, Artwork, System, Home and layout), both tours, setup, licences,
-the update window and "What changed" (kit), the sample boards of the quick menu and of "Sort by". Gone: `hearth_qam_game`, `hearth_qam_shortcuts`, `real_qam_game`, `real_qam_shortcuts`, `real_qam_power`, `real_qam_power_light`.
+**Faults found and fixed since the handover**
+- A window over a list or a row of tiles that was moved on: the focus went to the first item for a moment, the list went back, and the focus could not return (`DialogHost`; `windowPark` between two windows).
+- Behind the Start menu the hint "X Options" on Home went away and the others jumped.
 
 **Already so before, for the report:** each key of a hint had its own tap; "Back" and "Skip tour" were quiet buttons; the ember and coal in the question for the letter.
 
-**Choices of mine that Paul has not seen:** a list of hidden games without one says "Games you hide show up here."; "Accounts and keys" opens a window; "Learn the confirm button" in Settings, Controls keeps its name, because
-the message's "row below Hearth's rows" is about the other apps' setup. Not part of the message, seen in a picture of rc28: on 4:3 the tour card "Your platforms" covers part of the card Continue.
-
-**Not in the repo:** Gradle, the SDK and my small helper scripts were only in my workspace. `.kotlin/` is a build folder and isn't committed.
-
-## List for the next version
-Both points are part of rc29 now (Paul said "start"); see "Handover".
-- **Start only ends the tour,** in both tours, on every card, also after going back to one. The page behind must not hear the same press, so the menu never opens
-  with it. Cause: a page that began to listen after the tour hears the press when the tour is already over. Test it on every card of both tours, forwards and
-  after going back, with a controller (`startSkipsTheTour` so far only checks that the first tour ends).
-- **"Scan again" on a platform without games** becomes "Look for new games", in the list (`ScreensMain.kt`) and in Showcase (`ScreensShowcase.kt`). What it does
-  stays the same. The sentences above the button say "then scan again": they follow the button's new name.
+**Choices Paul has not seen:** a list of hidden games without one says "Games you hide show up here."; "Accounts and keys" opens a window; "Learn the confirm button" in Settings, Controls keeps its name, because
+the message's "row below Hearth's rows" is about the other apps' setup. With "X Options" the bar on Home has no room for "B Library" on 4:3, nor for "Y Search" on a phone and a square screen: the
+guide's order. Not part of the message: on 4:3 the tour card "Your platforms" covers part of the card Continue; the tour says that the Start menu has the app switcher, which is only so with root and without the quick menu.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
@@ -92,7 +62,7 @@ Both points are part of rc29 now (Paul said "start"); see "Handover".
 - **The setup's last step** has "Back", "Use as home app" and "Start Hearth" on every screen. The setup has no hints, and a window in it has none either.
 - **A tap on the hint "A"** presses the item that had the focus last, on the layer the hint belongs to (page, quick menu, window). Without one, or when it is
   gone, nothing happens. "A Close" in a window closes it.
-- **One name for scanning:** "Look for new games". "Scan again" on a platform without games follows with the next version.
+- **One name for scanning:** "Look for new games".
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
 
 ## Decided against
