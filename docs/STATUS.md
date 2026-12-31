@@ -2,7 +2,7 @@
 
 Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc27** (`bedf19e`, a pre-release), versionCode 54, kit 41 (`d5612c8`). Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc28** (`d49a3ca`, a pre-release), versionCode 55, kit 41 (`d5612c8`). Newest full version: 0.2.2.
 
 ## List for the next version
 It starts when Paul says "start".
@@ -14,6 +14,8 @@ It starts when Paul says "start".
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
+- **rc28:** a tap on the hint "A" on a real handheld, right after moving with the D-pad: on a page, in a window and in the quick menu; "Look for new games" for
+  one platform after deleting a game's file.
 - **rc27:** the setup on a real phone held upright and on a handheld (System, "Run the setup again"); hints tapped at the upper edge of the bar; the update from
   rc26 to rc27 makes the first backup by itself.
 - **rc26:** "Play" with the SD card out, from Hearth and from Roost.
