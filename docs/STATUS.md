@@ -5,10 +5,12 @@ Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the desi
 **Newest test version: 0.3.0-rc28** (`d49a3ca`, a pre-release), versionCode 55, kit 41 (`d5612c8`). Newest full version: 0.2.2.
 
 ## List for the next version
-It starts when Paul says "start".
-- **The tour, Start:** on "A game", and on "Search and menu" after going back to it, Start ends the tour and the page behind opens its menu too. Cause: the
-  page began to listen after the tour did, so it hears the same press when the tour is already over. Older than rc28. Suggestion: Start only ends the tour, on
-  every card. Paul has not decided yet; until then it stays.
+Decided by Paul on 31 December 2026. Nothing is built until he says "start".
+- **Start only ends the tour,** in both tours, on every card, also after going back to one. The page behind must not hear the same press, so the menu never opens
+  with it. Cause: a page that began to listen after the tour hears the press when the tour is already over. Test it on every card of both tours, forwards and
+  after going back, with a controller (`startSkipsTheTour` so far only checks that the first tour ends).
+- **"Scan again" on a platform without games** becomes "Look for new games", in the list (`ScreensMain.kt`) and in Showcase (`ScreensShowcase.kt`). What it does
+  stays the same. The sentences above the button say "then scan again": they follow the button's new name.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
@@ -46,7 +48,7 @@ It starts when Paul says "start".
 - **The setup's last step** has "Back", "Use as home app" and "Start Hearth" on every screen. The setup has no hints, and a window in it has none either.
 - **A tap on the hint "A"** presses the item that had the focus last, on the layer the hint belongs to (page, quick menu, window). Without one, or when it is
   gone, nothing happens. "A Close" in a window closes it.
-- **One name for scanning:** "Look for new games". "Scan again" on a platform without games was not on Paul's list and stays.
+- **One name for scanning:** "Look for new games". "Scan again" on a platform without games follows with the next version.
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
 
 ## Decided against
