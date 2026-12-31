@@ -5,7 +5,10 @@ Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the desi
 **Newest test version: 0.3.0-rc27** (`bedf19e`, a pre-release), versionCode 54, kit 41 (`d5612c8`). Newest full version: 0.2.2.
 
 ## List for the next version
-Empty. It starts when Paul says "start".
+It starts when Paul says "start".
+- **The tour, Start:** on "A game", and on "Search and menu" after going back to it, Start ends the tour and the page behind opens its menu too. Cause: the
+  page began to listen after the tour did, so it hears the same press when the tour is already over. Older than rc28. Suggestion: Start only ends the tour, on
+  every card. Paul has not decided yet; until then it stays.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
@@ -39,7 +42,9 @@ Empty. It starts when Paul says "start".
 - **Roost:** only the real Roost gets an answer, hidden games are never told. `card` names Cauldron from 0.3.0-rc23 and Skewer from 0.3.0-rc11. A start from
   Hearth itself hands nothing new over. Both apps' versions stand in `Roost.kt`.
 - **The setup's last step** has "Back", "Use as home app" and "Start Hearth" on every screen. The setup has no hints, and a window in it has none either.
-- **A hint "A" on a page** does nothing by touch: it acts on what has the focus, and by touch nothing has it. "A Close" in a window closes it.
+- **A tap on the hint "A"** presses the item that had the focus last, on the layer the hint belongs to (page, quick menu, window). Without one, or when it is
+  gone, nothing happens. "A Close" in a window closes it.
+- **One name for scanning:** "Look for new games". "Scan again" on a platform without games was not on Paul's list and stays.
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
 
 ## Decided against

@@ -1173,7 +1173,7 @@ abstract class FirelightShotsTest {
     @Test fun realGameMenu() = real("real_game_menu", artLibrary { it.copy(gameGrid = true) }) { vm -> snes(vm); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.dialog = Dlg.GameMenu(vm.gameById("snes-2")!!) }, 700) }
     @Test fun realPick() = real("real_pick", library()) { vm -> vm.dialog = Dlg.Pick("Sort games by", listOf("Name", "Last played", "Most played"), 1) {} }
     @Test fun realConfirm() = real("real_confirm", library()) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} }
-    @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn the Switch button off?", "The button disappears. You can grant root again here at any time.", danger = false) {} }
+    @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can grant root again here at any time.", danger = false) {} }
     @Test fun realSetupPlatform() = real("real_setup_platform", library()) { vm -> vm.dialog = Dlg.SetupSystem("snes") }
     @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, "The emulator did not answer.", "Standard") }
     /** The game's file is not there: only Close, no other method. */
@@ -2048,6 +2048,93 @@ abstract class FirelightShotsTest {
             }
         } finally { job.cancel() }
     })
+
+    // ---- a tap on the hint "A"
+    /** What Android does when a finger touches the screen: nothing has the focus any more. */
+    private fun finger(settle: (Long) -> Unit) {
+        val view = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.node.RootForTest as androidx.compose.ui.platform.ViewRootForTest).view
+        val modes = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(view, "getInputModeManager")
+        rule.runOnUiThread { modes.javaClass.methods.first { it.name.startsWith("setInputMode") }.apply { isAccessible = true }.invoke(modes, 1) }; settle(300)
+        org.junit.Assert.assertNull("by touch nothing has the focus", focusedNode())
+    }
+    /** It presses the item that had the focus last, on the page the hint belongs to. */
+    @Test fun hintAPressesTheLastItem() = real("real_hint_a", artLibrary { it.copy(controllerMode = 1, platformGrid = false) }, then = { vm, settle ->
+        press(down); settle(200)
+        val on = texts(focusedNode()).first(); finger(settle); tapAbove("Open", settle)
+        val at = vm.current as Screen.Games
+        org.junit.Assert.assertTrue("$on: $at", at.systemId.startsWith("__") || on.startsWith(vm.systemCfg(at.systemId)!!.name))
+        // a new page, and nothing on it had the focus: the item of the page before is gone
+        val dlg = vm.dialog; rule.runOnUiThread { vm.goHome(); vm.openSettingsPage(SettingsPages.SYSTEM) }; settle(900)
+        val page = vm.current; if (focusedNode() == null) { tapAbove("Select", settle); org.junit.Assert.assertEquals(dlg, vm.dialog); org.junit.Assert.assertEquals(page, vm.current) }
+    })
+    /** In a window it presses the window's button, never what lies on the page behind it. */
+    @Test fun hintAInAWindow() = real("real_hint_a_window", artLibrary { it.copy(controllerMode = 1) }, open = snes, then = { vm, settle ->
+        finger(settle)
+        var yes = 0
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay.") { yes++ } }; settle(2500)
+        val inside = focusedNode() != null
+        tapAbove("Select", settle); org.junit.Assert.assertNull("nothing on the page behind started", vm.launching); org.junit.Assert.assertEquals("no yes by itself", 0, yes)
+        if (!inside) org.junit.Assert.assertTrue("nothing had the focus here, so nothing happens", vm.dialog is Dlg.Confirm)
+        rule.runOnUiThread { vm.dialog = null }; settle(600)
+        // with a controller: the button that had it last
+        rule.runOnUiThread { val v = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view; val m = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(v, "getInputModeManager"); m.javaClass.methods.first { it.name.startsWith("setInputMode") }.apply { isAccessible = true }.invoke(m, 2) }; settle(300)
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay.") { yes++ } }; settle(900)
+        press(androidx.compose.ui.input.key.Key.DirectionRight); settle(300); val word = texts(focusedNode())
+        finger(settle); tapAbove("Select", settle)
+        org.junit.Assert.assertNull(vm.dialog); org.junit.Assert.assertEquals("$word", if ("Cancel" in word) 0 else 1, yes)
+    })
+    /** Only on its own layer, and never after it is gone. */
+    @Test fun theLastItemOnlyWhileItIsThere() {
+        val f = app.hearth.home.ui.LastFocus; val item = Any(); val page = Any(); var n = 0
+        f.remember(item, page) { n++ }
+        org.junit.Assert.assertFalse("from a window", f.press(Any())); org.junit.Assert.assertTrue(f.press(page)); org.junit.Assert.assertEquals(1, n)
+        f.forget(Any()); org.junit.Assert.assertTrue(f.press(page)); f.forget(item); org.junit.Assert.assertFalse("gone", f.press(page)); org.junit.Assert.assertEquals(2, n)
+    }
+
+    // ---- the words that are the same in all seven apps
+    private fun row(t: String, settle: (Long) -> Unit) { rule.onAllNodes(has(t), useUnmergedTree = true)[0].performTouchInput { click() }; settle(700) }
+    @Test fun buttonHelpNamesTheMenus() = real("real_button_help", library { it.copy(controllerMode = 1, qam = true) }, then = { vm, settle ->
+        fun help(): String { rule.runOnUiThread { vm.dialog = null; vm.goHome(); vm.openSettingsPage(SettingsPages.CONTROLS) }; settle(900); repeat(12) { if (shown("Button help") == 0) { press(down); settle(80) } }; row("Button help", settle); return (vm.dialog as Dlg.Info).body }
+        org.junit.Assert.assertTrue(help().endsWith("Start: menu\nSelect: quick menu"))
+        rule.runOnUiThread { vm.set { it.copy(qam = false) } }; settle(300); org.junit.Assert.assertTrue(help().endsWith("Start: menu"))
+        rule.runOnUiThread { vm.set { it.copy(qam = true) } }; settle(300); help()
+    })
+    /** "Start Skip tour" stands on the cards between the first and the last while a controller is in use, and it is no target of the tour. */
+    private fun skips(name: String, pad: Boolean, start: (AppViewModel) -> Unit, go: (AppViewModel, Int) -> Unit, over: (AppViewModel) -> Boolean) = real(name, artLibrary { quick(it).copy(controllerMode = if (pad) 1 else 2) }, then = { vm, settle ->
+        for (st in 0..4) {
+            rule.runOnUiThread { go(vm, st) }; settle(700)
+            val words = rule.onAllNodes(has("Skip tour"), useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0 }
+            org.junit.Assert.assertEquals("card $st", if (st == 4) 0 else 1, words.size)
+        }
+        rule.runOnUiThread { go(vm, 2) }; settle(700)
+        rule.onAllNodes(has("Skip tour"), useUnmergedTree = true)[0].performTouchInput { click() }; settle(700); org.junit.Assert.assertTrue("it ends the tour", over(vm))
+        rule.runOnUiThread { start(vm); go(vm, 2) }; settle(900)
+    }) { vm -> snes(vm); start(vm) }
+    @Test fun tourSkipWithAController() = skips("real_tour_skip", true, { it.startTour() }, { vm, s -> vm.tourGo(s) }) { it.dialog !is Dlg.Tour }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun tourSkip43() = skips("real_tour_skip_43", true, { it.startTour() }, { vm, s -> vm.tourGo(s) }) { it.dialog !is Dlg.Tour }
+    @Test fun qamTourSkipWithAController() = skips("real_tour_qam_skip", true, { it.startQamTour() }, { vm, s -> vm.qamTourGo(s) }) { it.dialog == null }
+    @Test fun tourSkipByTouch() = skips("real_tour_skip_touch", false, { it.startTour() }, { vm, s -> vm.tourGo(s) }) { it.dialog !is Dlg.Tour }
+    /** Start ends the tour on every card, on the way forward and after going back. On some the page behind opens its menu too, see docs/STATUS.md. */
+    @Test fun startSkipsTheTour() = real("real_tour_start", artLibrary { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        val got = mutableListOf<String>()
+        for (way in listOf(listOf(1), listOf(1, 2), listOf(1, 2, 3), listOf(1, 2, 3, 2), listOf(1, 2, 3, 2, 1), listOf(1, 2, 3, 4, 3))) {
+            rule.runOnUiThread { vm.dialog = null; vm.goHome() }; settle(700); rule.runOnUiThread { vm.startTour() }; settle(700)
+            for (s in way) { rule.runOnUiThread { vm.tourGo(s) }; settle(700) }
+            pad(Pad.START); settle(700); got += "$way " + (if (vm.dialog is Dlg.Tour) "still there" else "over")
+        }
+        org.junit.Assert.assertTrue("$got", got.all { it.endsWith("over") }); rule.runOnUiThread { vm.dialog = null; vm.goHome() }; settle(700)
+    })
+    /** Lines of dashes or equals signs are left out, and not one word or other sign changes. */
+    @Test fun licencesWithoutRules() {
+        val rule = Regex("""[ \t]*(-{5,}|={5,})[ \t]*""")
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication(); val all = app.hearth.home.ui.licences(ctx)
+        for (l in all) org.junit.Assert.assertTrue(l.name, l.text.lines().none { rule.matches(it) })
+        for ((n, file) in listOf("Fraunces" to "FRAUNCES-OFL.txt", "Public Suffix List" to "MPL-2.0.txt")) {
+            val raw = ctx.assets.open("licences/$file").bufferedReader().use { it.readText() }.trim('\n').lines()
+            org.junit.Assert.assertTrue(raw.any { rule.matches(it) })
+            org.junit.Assert.assertTrue(n, all.first { it.name == n }.text.trim('\n').endsWith(raw.joinToString("\n") { if (rule.matches(it)) "" else it }.trim('\n')))
+        }
+    }
 
     // ---- the search and the bar
     private fun pad(p: Pad) = org.junit.Assert.assertTrue(app.hearth.home.InputBus.events.tryEmit(p))

@@ -118,6 +118,9 @@ object Sounds {
     /** A finger on a button hint: what the button does has its own sound, nearly always. When nothing comes, this. */
     fun hintTapped() { main.removeCallbacks(hint); main.postDelayed(hint, 80) }
 
+    /** The hint "A" had nothing to press: it stays silent. */
+    fun hintEmpty() { main.removeCallbacks(hint) }
+
     /** The focus is about to move by itself, not by a press: that has no sound. */
     fun hush(ms: Long = 150) { quietUntil = maxOf(quietUntil, System.currentTimeMillis() + ms) }
 

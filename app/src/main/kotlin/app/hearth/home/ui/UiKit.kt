@@ -256,7 +256,24 @@ object LastFocus {
     @Volatile var bounds: androidx.compose.ui.geometry.Rect? = null
     /** The item with the focus is only there to be read: A does nothing on it, so its hint leaves the bar. */
     var readOnly by mutableStateOf(false)
+
+    private var owner: Any? = null
+    private var layer: Any? = null
+    private var act: (() -> Unit)? = null
+    /** What a press does on the item [own] that has the focus now; it lies on [on], see [LocalLayer]. */
+    fun remember(own: Any, on: Any?, press: () -> Unit) { owner = own; layer = on; act = press }
+    /** The item left the screen: it can't be pressed any more. */
+    fun forget(own: Any) { if (owner === own) { owner = null; layer = null; act = null } }
+    /** For a finger on the hint "A": presses the item that had the focus last, when it is still there, on the same layer as the hint. */
+    fun press(from: Any?): Boolean { val a = act?.takeIf { layer === from } ?: return false; a(); return true }
 }
+
+/** What an item lies on: a page, the quick menu or a window. So a hint in a window never presses something on the page behind it. */
+val LocalLayer = staticCompositionLocalOf<Any?> { null }
+
+/** One layer of its own for [content], a new one for every [key]. */
+@Composable
+internal fun Layer(key: Any?, content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayer provides remember(key) { Any() }, content = content)
 
 /** The last place of an item. Not a state: nothing is drawn from it. */
 private class Place { var at: androidx.compose.ui.layout.LayoutCoordinates? = null; fun rect() = at?.takeIf { it.isAttached }?.boundsInRoot() }
@@ -318,6 +335,9 @@ fun FocusBox(
     val held = remember(onLongClick != null) { if (onLongClick == null) null else ({ holder[0]?.invoke(); Unit }) }
     // the held A button runs the long-press action of the item that has focus
     androidx.compose.runtime.SideEffect { if (focused) LongPress.current = held }
+    val layer = LocalLayer.current
+    val press = androidx.compose.runtime.rememberUpdatedState { if (!readOnly) app.hearth.home.Sounds.tap(FireSound.Select) { onClick() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LastFocus.forget(own) } }
     Box(
         modifier
             .then(if (plain) Modifier else Modifier.fireItem(lit, kind, cornerOf(shape), surface, LocalAnim.current, rest, keep))
@@ -325,10 +345,10 @@ fun FocusBox(
             .focusRequester(own)
             .onFocusChanged {
                 focused = it.isFocused
-                if (it.isFocused) { LastFocus.current = own; LastFocus.bounds = place.rect(); LastFocus.readOnly = readOnly; LongPress.current = held; app.hearth.home.Sounds.focus(onFocus) } else if (LongPress.current === held) LongPress.current = null
+                if (it.isFocused) { LastFocus.current = own; LastFocus.bounds = place.rect(); LastFocus.readOnly = readOnly; LastFocus.remember(own, layer) { press.value() }; LongPress.current = held; app.hearth.home.Sounds.focus(onFocus) } else if (LongPress.current === held) LongPress.current = null
             }
             // no indication: the kit draws the focus, and the default one laid a dark rectangle over the whole focused row
-            .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = { if (!readOnly) app.hearth.home.Sounds.tap(FireSound.Select) { onClick() } }, onLongClick = held),
+            .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = { press.value() }, onLongClick = held),
         contentAlignment = contentAlignment,
     ) {
         // on the cream fill the content reads a dark palette
@@ -344,10 +364,13 @@ fun FocusBox(
 internal fun Modifier.kitItem(focused: (Boolean) -> Unit, quiet: Boolean = false, onClick: () -> Unit): Modifier {
     val own = remember { androidx.compose.ui.focus.FocusRequester() }
     val place = remember { Place() }
+    val layer = LocalLayer.current
+    val press = androidx.compose.runtime.rememberUpdatedState { app.hearth.home.Sounds.tap(if (quiet) null else FireSound.Select) { onClick() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LastFocus.forget(own) } }
     return this.onGloballyPositioned { place.at = it }.focusRequester(own).onFocusChanged {
         focused(it.isFocused)
-        if (it.isFocused) { LastFocus.current = own; LastFocus.bounds = place.rect(); LastFocus.readOnly = false; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
-    }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.tap(if (quiet) null else FireSound.Select) { onClick() } }
+        if (it.isFocused) { LastFocus.current = own; LastFocus.bounds = place.rect(); LastFocus.readOnly = false; LastFocus.remember(own, layer) { press.value() }; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
+    }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { press.value() }
 }
 
 /** Page is the main action of a page (Play, Next), Primary that of a dialog: both in the accent. Focused, all but Red turn cream. */
@@ -610,18 +633,19 @@ internal fun HintKey(key: String, inert: Boolean, /** The quiet badge beside tab
 }
 
 /**
- * What a tap on a hint does: the same as the button on the controller. A has none on a page: it acts on the item that has the focus, and by touch nothing
- * has it. [confirm] is for a bar where A always does the same (the only button of a window).
+ * What a tap on a hint does: the same as the button on the controller. A presses the item that had the focus last, because by touch nothing has it; when there is
+ * none, or it is gone, nothing happens. [confirm] is for a bar where A always does the same (the only button of a window).
  */
 @Composable
 private fun hintAction(key: String, inert: Boolean, confirm: (() -> Unit)? = null): (() -> Unit)? {
     val back = LocalBackTap.current
     val pad = padFor(key)
+    val layer = LocalLayer.current
     return when {
         inert -> null
         pad != null -> ({ app.hearth.home.InputBus.events.tryEmit(pad); Unit })
         key == "B" -> back
-        key == "A" -> confirm
+        key == "A" -> confirm ?: ({ if (!LastFocus.press(layer)) app.hearth.home.Sounds.hintEmpty() })
         else -> null
     }
 }
@@ -661,7 +685,7 @@ fun HintBar(
 }
 
 @Composable
-private fun HintItem(k: String, v: String, inert: Set<String>, confirm: (() -> Unit)?) {
+internal fun HintItem(k: String, v: String, inert: Set<String> = emptySet(), confirm: (() -> Unit)? = null) {
     val f = LocalPal.current.fire
     // centred, so the badge and its word share one centre line. The space to the next hint is outside the tour's ring
     // one key: its word can be tapped too. Two keys ("L1/R1") are tapped one by one

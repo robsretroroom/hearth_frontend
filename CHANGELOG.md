@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0-rc28
+**Firelight:** Hearth uses the same words and behaves the same as the other six apps. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Tapping the hint "A" presses the selected item.
+- "Look for new games" is the one name for scanning.
+- With a controller, the tours show how to skip them.
+- A tap on the hint "A" presses the item that had the focus last. When there is none, or it is gone, nothing happens.
+- After looking in one platform, the message also counts games that are gone.
+- Button help names the menu on Start and the quick menu on Select. Root access is described as what it does: it lists running apps and closes them.
+- Setup: the first title is "Welcome to Hearth", and the text under every title looks as in the other apps.
+- Licences: lines made only of dashes or equals signs are left out. No word is changed.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/d5612c8
+
 ## 0.3.0-rc27
 **Firelight:** the setup has large buttons, and an open window says what the buttons do. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

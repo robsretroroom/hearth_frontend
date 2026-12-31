@@ -437,7 +437,7 @@ private fun LibraryPage(vm: AppViewModel) {
                 else Dlg.Info("The Hearth folder", s0.suiteFolder + "\n\nAll Hearth apps use it: Roms for the games, Backups, Shared for favorites, and Saves for Cauldron.")
             }
         }
-        item { SettingRow("Scan every platform again", "Finds new games and removes missing ones") { vm.rescan() } }
+        item { SettingRow("Look for new games", "Finds new games and removes missing ones") { vm.rescan() } }
         item { SectionTitle("Platforms") }
         d.systems.forEach { s ->
             item {
@@ -638,10 +638,11 @@ private fun ControlsPage(vm: AppViewModel) {
         if ((BuildConfig.QAM || all) && s.qam) item { SettingRow("Show the menu tour", "Five cards about the Quick Access Menu") { vm.startQamTour() } }
         item {
             val l = LocalLetters.current
+            val quick = LocalQamOpen.current != null
             SettingRow("Button help", "What every button does") {
                 vm.dialog = Dlg.Info(
                     "Button help",
-                    "D-pad or stick: move\n" + l.of("A") + ": select\n" + l.of("B") + ": back, or switch between the platform chooser and the game launcher\n" + l.of("X") + ": game menu\n" + l.of("Y") + ": favorite, or search on the platform list\nL1 / R1: switch platform, or page in settings\nStart: settings",
+                    "D-pad or stick: move\n" + l.of("A") + ": select\n" + l.of("B") + ": back, or switch between the platform chooser and the game launcher\n" + l.of("X") + ": game menu\n" + l.of("Y") + ": favorite, or search on the platform list\nL1 / R1: switch platform, or page in settings\nStart: menu" + if (quick) "\nSelect: quick menu" else "",
                 )
             }
         }
@@ -669,11 +670,11 @@ private fun SystemPage(vm: AppViewModel) {
         item { SettingRow("All files access", "Needed to read your ROM folders", if (vm.hasStorageAccess()) "Allowed" else "Not allowed") { vm.requestStorageAccess() } }
         item {
             SettingRow(
-                "Root access", "Optional. Adds a Switch button that lists running apps and closes them. Hearth only asks when you press this",
+                "Root access", "Optional. Lists running apps and closes them. Hearth only asks when you press this",
                 if (!vm.rootAvailable) "No root found" else if (s.rootGranted) "Granted" else "Not granted",
             ) {
                 if (!vm.rootAvailable) vm.fail("This device has no su binary")
-                else if (s.rootGranted) vm.dialog = Dlg.Confirm("Turn the Switch button off?", "The button disappears. You can grant root again here at any time.", danger = false) { vm.revokeRootButton() }
+                else if (s.rootGranted) vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can grant root again here at any time.", danger = false) { vm.revokeRoot() }
                 else vm.requestRoot()
             }
         }

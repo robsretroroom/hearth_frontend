@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -124,6 +125,13 @@ private val DEMO_SYSTEMS = listOf(
     TourSystem("GBA", 2, listOf("Tiny Tactics", "Lantern Run")),
     TourSystem("PSX", 1, listOf("Neon Harbor")),
 )
+
+/**
+ * "Start Skip tour" between Back and Next while a controller is in use. As in Wildfire the first card says it on its own button, and on the last there is
+ * nothing left to skip. It is no target of the tour itself.
+ */
+@Composable
+private fun StartSkips() = CompositionLocalProvider(LocalTourMark provides { Modifier }) { HintItem("Start", "Skip tour") }
 
 /** A made-up library with three platforms and sample games, so the steps work the same on an empty library. Marked as a demo. */
 @Composable
@@ -333,6 +341,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     // by touch there is no Start button, so every card can end the tour; the last one does it anyway
                     if (compact && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endTour() })
                 }
+                if (!compact && step > 0 && !last) StartSkips()
                 val (word, go) = when {
                     step == 0 -> "Start the tour" to { vm.tourGo(1) }
                     // the folder is there already: use it when none was chosen, else there is nothing left to do
@@ -438,6 +447,7 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     CButton(if (step == 0) "Skip tour" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
                     if (touch && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endQamTour() })
                 }
+                if (!touch && step > 0 && !last) StartSkips()
                 CButton(if (last) "Done" else "Next", { if (last) vm.endQamTour() else vm.qamTourGo(step + 1) }, Modifier.focusRequester(fr), page = true)
             }
         }

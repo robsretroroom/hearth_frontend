@@ -270,7 +270,7 @@ fun QamPanel(vm: AppViewModel) {
     val (title, sub) = when (tab) {
         "quick" -> "Quick settings" to batteryText(ctx)
         "game" -> if (g != null) (d.meta[g.id]?.titleOverride ?: g.title) to gameLine(d, g) else "System settings" to when (cur) {
-            is Screen.Platforms -> "Rescan, reorder and add platforms"
+            is Screen.Platforms -> "Look for new games, reorder, add platforms"
             is Screen.Games -> d.systems.find { it.id == cur.systemId }?.name ?: "Platform"
             else -> "Open a platform or a game to see its options here"
         }
@@ -776,14 +776,14 @@ private fun LazyListScope.gameTab(vm: AppViewModel, d: AppData, close: () -> Uni
         else item { QRow(if (m?.hidden == true) "Show again" else "Hide this game", icon = QIcons.hide) { if (m?.hidden != true) app.hearth.home.Sounds.play(FireSound.Back); vm.setHidden(g, m?.hidden != true) } }
         item { QRow("Platform settings", null, sysName, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(g.systemId)) } }
     } else if (cur is Screen.Platforms) {
-        item { QRow("Rescan", "Scan every platform again", icon = QIcons.rescan) { close(); vm.rescan() } }
+        item { QRow("Look for new games", "In every platform", icon = QIcons.rescan) { close(); vm.rescan() } }
         item { QRow("Reorder", "Move platforms up and down", icon = QIcons.reorder) { close(); vm.reorderMode = true } }
         item { QRow("Add platform", icon = Icons.addPlatform) { vm.dialog = Dlg.AddSystem } }
     } else if (cur is Screen.Games && d.systems.any { it.id == cur.systemId }) {
         val sys = d.systems.first { it.id == cur.systemId }
         if (cur.systemId == "android") item { QRow("Add apps", "Pick installed apps to show here", icon = QIcons.add) { vm.dialog = Dlg.AddApps } }
         if (cur.systemId == "pc") item { QRow("Add game", "Add a .pcgame or a Windows game", icon = QIcons.add) { vm.dialog = Dlg.AddPcGame } }
-        if (cur.systemId != "android") item { QRow("Rescan this platform", "Look for new games in its folder", icon = QIcons.rescan) { close(); vm.rescanSystem(cur.systemId) } }
+        if (cur.systemId != "android") item { QRow("Look for new games", "In this platform's folder", icon = QIcons.rescan) { close(); vm.rescanSystem(cur.systemId) } }
         item { QRow("Platform settings", null, sys.name, Icons.platform, chevron = true) { close(); vm.open(Screen.SystemEdit(cur.systemId)) } }
     } else {
         item { SubLabel("Open a platform or a game to see its options here.", Modifier.padding(10.dp), FireType.BODY, 3) }
@@ -1007,7 +1007,7 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
 
 private fun LazyListScope.shortcutsTab(vm: AppViewModel, d: AppData, ctx: Context, close: () -> Unit) {
     item { QRow("Hearth settings", logo = true, chevron = true) { close(); vm.open(Screen.Settings) } }
-    item { QRow("Rescan all platforms", icon = QIcons.rescan) { close(); vm.rescan() } }
+    item { QRow("Look for new games", icon = QIcons.rescan) { close(); vm.rescan() } }
     item { QRow("Android settings", icon = QIcons.phone, chevron = true) { startIntent(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) } }
     if (d.settings.rootGranted) {
         item { QRow("Reboot", icon = QIcons.reboot, tag = "Root") { vm.dialog = Dlg.Confirm("Reboot the device?", "Apps you have open will close.", true) { vm.rootPower(true) } } }

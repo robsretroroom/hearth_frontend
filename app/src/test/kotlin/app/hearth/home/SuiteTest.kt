@@ -487,6 +487,18 @@ class SuiteTest {
         } finally { Net.testAnswer = null; Net.testOnline = null }
     }
 
+    /** After looking in one platform the message counts new games and those that are gone. */
+    @Test fun onePlatformSaysWhatIsGone() {
+        val roms = File(inner, "Hearth/Roms"); file(roms, "snes/one.sfc")
+        val vm = hearth(library(roms)); wait("the first scan") { vm.busy == null && vm.data.value.games["snes"].orEmpty().size == 1 }
+        val name = vm.systemCfg("snes")!!.name
+        fun look(want: String) { vm.toast = null; vm.rescanSystem("snes"); wait(want) { vm.toast == name + ": " + want } }
+        look("no changes")
+        file(roms, "snes/two.sfc"); file(roms, "snes/three.sfc"); look("2 new games")
+        File(roms, "snes/two.sfc").delete(); look("1 game gone")
+        vm.stopFetch()
+    }
+
     /** The real activity starts and draws, with the switch for the animations built into it. */
     @Test fun theAppStarts() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()

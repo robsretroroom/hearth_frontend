@@ -224,11 +224,11 @@ fun AppRoot(vm: AppViewModel) {
                     val covered = remember(vm, showsHints) { { showsHints && ownBar(vm) } }
                     CompositionLocalProvider(LocalBarCovered provides covered) {
                     Crossfade(vm.current, animationSpec = tween(if (LocalAnim.current) 180 else 0), label = "screen") { s ->
-                        ScreenSwitch(vm, s)
+                        Layer(s) { ScreenSwitch(vm, s) }
                     }
-                    QamPanel(vm)
+                    Layer(Unit) { QamPanel(vm) }
                     }
-                    DialogHost(vm)
+                    Layer(vm.dialog) { DialogHost(vm) }
                     Overlays(vm)
                     if (vm.setupSplash) SetupSplash(vm)
                     AnimatedVisibility(vm.splash, enter = appears(), exit = goes(250)) { Splash() }

@@ -284,10 +284,10 @@ private fun PlatformsNormal(vm: AppViewModel) {
             EmptyState(
                 "No platforms yet",
                 if (d.settings.romRoot.isBlank()) "Choose the folder that holds your games, or add a platform yourself."
-                else "Copy your games into the platform folders in " + d.settings.romRoot.substringAfter("/storage/").let { "…/" + it.substringAfter('/', it) } + ", then press Rescan. Hearth adds each platform it finds games for.",
+                else "Copy your games into the platform folders in " + d.settings.romRoot.substringAfter("/storage/").let { "…/" + it.substringAfter('/', it) } + ", then press Look for new games. Hearth adds each platform it finds games for.",
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CButton("Rescan", { vm.rescan() }, Modifier.focusRequester(fr), page = true)
+                    CButton("Look for new games", { vm.rescan() }, Modifier.focusRequester(fr), page = true)
                     HButton({ vm.dialog = Dlg.AddSystem }, Modifier.tourTarget(vm, "add"), icon = Icons.addPlatform, label = "Add platform", size = 44.dp)
                 }
                 Spacer(Modifier.height(4.dp))
@@ -1073,7 +1073,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
     Frame(
         sys.name, listOf("A" to "Select", "B" to "Back"),
         trailing = {
-            if (id != "android") CButton("Sync · " + games.size, { vm.syncSystem(id) }, page = true)
+            if (id != "android") CButton("Look for new games", { vm.rescanSystem(id) }, page = true)
         },
     ) {
         Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1089,7 +1089,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
                 ) {
                     vm.pickFolder?.invoke { path ->
                         vm.updateSystem(id) { it.copy(folder = path) }
-                        vm.syncSystem(id)
+                        vm.rescanSystem(id)
                     }
                 }
             }
@@ -1275,8 +1275,8 @@ fun FirstRunScreen(vm: AppViewModel) {
                     page({ SetupButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known || !learn) Modifier.focusRequester(fr) else Modifier), main = true) }) {
                     // held upright the logo stands at the top of every step
                     if (compactScreen && !upright()) Mark(FireSetupSpec.LOGO_COMPACT)
-                    Label("Hearth", size = 40.sp, weight = FontWeight.SemiBold)
-                    SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
+                    Label("Welcome to Hearth", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+                    SetupText("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.")
                     // the focus starts on it until it is learned, then on Next
                     if (learn) SetupCards(
                         listOf(SetupCard("Confirm button", if (known) LocalLetters.current.confirms + " confirms. Press here to change it" else "Press here, then press the button you use to confirm") { vm.askConfirmButton() }),
@@ -1327,7 +1327,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     LaunchedEffect(vm.restores) { if (vm.restores != restored && step == d.settings.firstRunStep) { delay(250); if (vm.dialog == null) runCatching { (if (done) nextFr else fr).requestFocus() } } }
                     page({ SetupButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), main = done) }) {
                     Label("Where are your games?", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
+                    SetupText("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.")
                     SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
                     }
                 }
@@ -1340,7 +1340,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
                     page({ SetupButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, main = done) }) {
                     Label("Artwork and details", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
+                    SetupText("Covers come by themselves. With a free key, Hearth finds more and better ones.")
                     val list = rememberScrollState()
                     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rememberAir(FireSpec.LIST_AIR)) { Column(Modifier.weight(1f, fill = false).fireGlass(pal.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).fireListFade(list).verticalScroll(list).padding(6.dp)) {
                         keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
@@ -1361,7 +1361,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                                 subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"),
                             ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
                         })
-                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted. The Switch button is on" else "Lists your running apps and closes them", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
+                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted" else "Lists your running apps and closes them", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
                         if (menu) add(SetupCard("Brightness control", if (canWrite) "Allowed" else "For the slider in the quick menu. Android asks once", FireSetupTask(canWrite)) {
                             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         })
@@ -1373,14 +1373,14 @@ fun FirstRunScreen(vm: AppViewModel) {
                     }
                     page({ SetupButton(fireSetupNext(true, done), { next() }, main = done) }) {
                     Label("A few extras", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
+                    SetupText("All optional. You find them in Settings too.")
                     SetupCards(if (menu) cards + quick else cards, fr, 0)
                     }
                 }
                 "Look" -> {
                     page({ SetupButton("Next", { next() }, main = true) }) {
                     Label("Make it yours", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
-                    SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
+                    SetupText("You find both in Settings too.")
                     SetupBody {
                         Segmented(THEME_NAMES, d.settings.theme.ordinal, { i -> vm.byHand("theme"); vm.set { it.copy(theme = app.hearth.home.ThemeMode.values()[i]) } }, focus = fr)
                         val onAccent = remember { mutableStateOf<Int?>(null) }
@@ -1397,8 +1397,8 @@ fun FirstRunScreen(vm: AppViewModel) {
                         SetupButton("Use as home app", { vm.openHomeSettings() })
                         SetupButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), main = true)
                     }) {
-                    Label("The fire is lit.", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold)
-                    SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
+                    Label("The fire is lit", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold)
+                    SetupText("Anything marked Later is in Settings whenever you want it.")
                     SetupBody {
                         val files = vm.hasStorageAccess()
                         SettingRow("Games", if (!files) "File access is missing. Settings, System" else if (gamesDone) "Games folder found, " + app.hearth.home.counted(d.systems.size, "platform") else "No games found yet. Settings, Library", if (gamesDone && files) "Done" else "Later") { setStep(steps.indexOf("Games")) }
@@ -1444,6 +1444,12 @@ private fun SetupPage(step: Int, steps: Int, buttons: @Composable () -> Unit, wo
         FireSetupBar(start = start + side, end = side, buttons = buttons)
     }
 }
+
+/** The text under a step's title, as in the kit's FireSetupFrame. */
+@Composable
+private fun SetupText(text: String) = BasicText(
+    text, Modifier.padding(vertical = 10.dp), style = fireText(FireType.SETUP_TEXT, LocalPal.current.fire.sub, FontWeight.Normal).copy(lineHeight = 24.sp),
+)
 
 /** A button of the setup's large row, drawn by the kit; focus, clicks and sounds as everywhere in Hearth. */
 @Composable

@@ -38,6 +38,9 @@ import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.fireScreenWidth
 import kotlinx.coroutines.delay
 
+/** A line made only of dashes or equals signs, which underlines a heading in the files. An empty line takes its place; no word ever changes. */
+private val ruleLine = Regex("""(?m)^[ \t]*(-{5,}|={5,})[ \t]*$""")
+
 /** Everything Hearth contains, one entry for each part, with the texts that are copied into the app when it is built. NOTICE.md lists the same parts; a test compares them. */
 internal fun licences(ctx: Context): List<FireLicence> {
     fun read(name: String) = runCatching { ctx.assets.open("licences/$name").bufferedReader().use { it.readText() } }.getOrElse { "The text could not be read. It is in the source code: $name" }
@@ -47,7 +50,7 @@ internal fun licences(ctx: Context): List<FireLicence> {
     val apache = part("APACHE LICENSE 2.0", null).trim('\n')
     val isc = part("ISC LICENSE (LUCIDE)", "APACHE LICENSE 2.0").trim('\n')
     fun apache(name: String, owner: String) = FireLicence(name, "Apache License 2.0", owner, apache)
-    return listOf(
+    val all = listOf(
         FireLicence("Hearth", "GPL 3.0", FireAboutWords.COPYRIGHT, notice.substringBefore("\nTHIRD-PARTY SOFTWARE\n").trim('\n') + "\n\n" + read("LICENSE").trim('\n')),
         FireLicence("Fraunces", "SIL Open Font License 1.1", "Copyright 2020 The Fraunces Project Authors", read("FRAUNCES-OFL.txt").trim('\n')),
         apache("AndroidX and Jetpack Compose", "The Android Open Source Project"),
@@ -63,6 +66,7 @@ internal fun licences(ctx: Context): List<FireLicence> {
         FireLicence("Public Suffix List", "Mozilla Public License 2.0", "Mozilla and contributors, included in OkHttp", "https://publicsuffix.org/list/public_suffix_list.dat\n\n" + (read("MPL-2.0.txt"))),
         FireLicence("Bluetooth icon from Lucide", "ISC License", "Copyright (c) Lucide Icons and Contributors", isc),
     )
+    return all.map { it.copy(text = it.text.replace(ruleLine, "")) }
 }
 
 /**

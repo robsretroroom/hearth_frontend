@@ -950,7 +950,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rescan() { viewModelScope.launch { scanAll() } }
-    /** Looks for new games in one platform's folder only. */
+    /** Re-reads one platform's folder only (for GameNative: its export folder) and says what is new or gone. */
     fun rescanSystem(id: String) {
         val name = systemCfg(id)?.name ?: return
         viewModelScope.launch {
@@ -959,24 +959,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             scanSystem(id)
             busy = null
             val diff = data.value.games[id].orEmpty().size - before
-            say(if (diff > 0) name + ": " + counted(diff, "new game") else name + ": no changes")
+            say(name + ": " + if (diff > 0) counted(diff, "new game") else if (diff < 0) counted(-diff, "game") + " gone" else "no changes")
         }
     }
     /** Coming back to Hearth with a ROM folder set but no platforms yet: look again quietly (the user may have just copied games in). */
     fun resumeScan() { if (data.value.systems.isEmpty() && data.value.settings.romRoot.isNotBlank() && busy == null) viewModelScope.launch { scanAll(silent = true) } }
-
-    /** Re-reads one platform's folder (for GameNative: its export folder) and reports what it found. */
-    fun syncSystem(id: String) {
-        viewModelScope.launch {
-            val before = data.value.games[id].orEmpty().size
-            busy = "Syncing…"
-            scanSystem(id)
-            busy = null
-            val after = data.value.games[id].orEmpty().size
-            val diff = after - before
-            say("Synced: " + counted(after, "game") + if (diff > 0) " (+$diff new)" else if (diff < 0) " (${-diff} gone)" else "")
-        }
-    }
 
     /** The game with the name the player gave it, if any. Everything shown and searched uses this. */
     fun named(g: GameEntry): GameEntry = data.value.meta[g.id]?.titleOverride?.takeIf { it.isNotBlank() }?.let { g.copy(title = it) } ?: g
@@ -1354,12 +1341,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) { Root.grant() }
             busy = null
             set { it.copy(rootGranted = ok) }
-            say(if (ok) "Root access granted. The Switch button is on." else "Root was not granted", bad = !ok)
+            say(if (ok) "Root access granted." else "Root was not granted", bad = !ok)
             onDone(ok)
         }
     }
 
-    fun revokeRootButton() { if (data.value.settings.stickLights) setStickLights(false); set { it.copy(rootGranted = false) }; say("Switch button turned off") }
+    fun revokeRoot() { if (data.value.settings.stickLights) setStickLights(false); set { it.copy(rootGranted = false) }; say("Root access turned off") }
 
     fun openSwitcher() {
         if (!data.value.settings.rootGranted) { fail("Grant root first under Settings, System"); return }

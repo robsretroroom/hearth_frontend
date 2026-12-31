@@ -713,7 +713,7 @@ private fun ColumnScope.CreateFolderDialog(vm: AppViewModel) {
         CButton("Create folders", {
             vm.dialog = null
             vm.createHearthFolders(choices[sel].second)
-                .onSuccess { n -> vm.say(if (n > 0) "Created $n folders. Copy your games in, then rescan." else "The folders already exist") }
+                .onSuccess { n -> vm.say(if (n > 0) "Created $n folders. Copy your games in, then press Look for new games." else "The folders already exist") }
                 .onFailure { vm.fail(it.message ?: "Could not create the folders") }
         }, primary = true)
     }
@@ -1026,7 +1026,7 @@ private fun ColumnScope.SetupSystemDialog(vm: AppViewModel, id: String) {
             ) {
                 vm.pickFolder?.invoke { path ->
                     vm.updateSystem(id) { it.copy(folder = path) }
-                    vm.syncSystem(id)
+                    vm.rescanSystem(id)
                 }
             }
         }
