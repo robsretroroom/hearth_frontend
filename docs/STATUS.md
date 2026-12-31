@@ -1,8 +1,8 @@
 # Status
 
-Up to date on 30 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
+Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc26** (`921e06d`, a pre-release), versionCode 53, kit 40 (`56e4fca`). Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc27** (`bedf19e`, a pre-release), versionCode 54, kit 41 (`d5612c8`). Newest full version: 0.2.2.
 
 ## List for the next version
 Empty. It starts when Paul says "start".
@@ -11,7 +11,9 @@ Empty. It starts when Paul says "start".
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
-- **rc26:** "Play" with the SD card out, from Hearth and from Roost. The backup before an update shows only with the update after rc26.
+- **rc27:** the setup on a real phone held upright and on a handheld (System, "Run the setup again"); hints tapped at the upper edge of the bar; the update from
+  rc26 to rc27 makes the first backup by itself.
+- **rc26:** "Play" with the SD card out, from Hearth and from Roost.
 - **rc25:** a start from Roost shows no status bar, and Roost's card goes over into Cauldron's and Skewer's without a gap; the setup on a real phone.
 - **rc24:** a start from Roost with another emulator and right after waking the device; an SD card with only the games, out and in again.
 - **rc23:** the Hearth folder on the SD card after a reboot and after the lock screen: no "not found" when the card only needs a moment.
