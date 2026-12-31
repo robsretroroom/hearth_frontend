@@ -2091,6 +2091,195 @@ abstract class FirelightShotsTest {
         f.forget(Any()); org.junit.Assert.assertTrue(f.press(page)); f.forget(item); org.junit.Assert.assertFalse("gone", f.press(page)); org.junit.Assert.assertEquals(2, n)
     }
 
+    // ---- every action can be reached
+    /** One action of the menus: where one is when one wants it, and the names its row may have. [menu]: only in the edition with the quick menu, and only while it is on. */
+    private class Act(val name: String, val at: String, vararg val rows: String, val menu: Boolean = false)
+    /** Every action the menus of 0.3.0-rc28 had. A row may move or get another name, but none may be missing. */
+    private val everyAction = listOf(
+        // the Start menu, and the tabs "This game" and "Shortcuts" of the quick menu
+        Act("Settings", "home", "Settings"), Act("Settings", "platform", "Settings"), Act("View", "home", "View"), Act("View", "platform", "View"), Act("View", "apps", "View"),
+        Act("Look for new games, everywhere", "home", "Look for new games", menu = true), Act("Look for new games, everywhere", "settings", "Look for new games"),
+        Act("Order of platforms", "home", "Reorder"), Act("Order of platforms", "settings", "Order of platforms"),
+        Act("Add platform", "home", "Add platform"), Act("Add platform", "platform", "Add platform"),
+        Act("Look for new games, one platform", "platform", "Look for new games"), Act("Platform settings", "platform", "Platform settings"), Act("Platform settings", "android", "Platform settings"),
+        Act("Add game", "pc", "Add game"), Act("Add apps", "android", "Add apps"),
+        Act("Switch apps", "home", "Switch apps", "Running apps"), Act("Switch apps", "platform", "Switch apps", "Running apps"),
+        Act("Android settings", "home", "Android settings", menu = true), Act("Reboot", "home", "Reboot", menu = true), Act("Power off", "home", "Power off", menu = true),
+        // the options of a game, in a list and on its page
+        *listOf("game", "page").flatMap { at -> listOf(
+            Act("Play", at, "Play"), Act("Read the description", at, "Read the description", "Description"), Act("Choose artwork", at, "Choose artwork"), Act("Get again", at, "Get again"),
+            Act("Favorite", at, "Favorite", "Add to favorites", "Remove from favorites"), Act("Rename", at, "Rename"), Act("Reset times played", at, "Reset times played"),
+            Act("Launch method", at, "Launch method"), Act("Emulator", at, "Emulator"), Act("Hide this game", at, "Hide this game"),
+        ) }.toTypedArray(),
+        Act("Pin a launch shortcut", "shortcut", "Pin a launch shortcut"), Act("Show again", "hidden", "Show again"),
+        Act("Remove from Android", "androidGame", "Remove from Android"), Act("Favorite", "androidGame", "Favorite", "Add to favorites"), Act("Get again", "androidGame", "Get again"), Act("Rename", "androidGame", "Rename"),
+        Act("Open", "app", "Open"), Act("Uninstall", "app", "Uninstall"), Act("App info", "app", "App info"),
+        // the other tabs of the quick menu
+        *listOf("Brightness", "Volume", "Wi-Fi", "Bluetooth", "Do not disturb", "Rotation lock", "Copy launch log", "Close all", "Refresh").map { Act(it, "home", it, menu = true) }.toTypedArray(),
+        Act("Theme", "home", "Theme", menu = true), Act("Keep awake", "home", "Keep awake", menu = true),
+        Act("Clear all, activity", "home", "Clear all", menu = true), Act("Notification access, step 1", "home", "Allow restricted settings", menu = true), Act("Notification access, step 2", "home", "Turn on Hearth", menu = true),
+        // rows of the settings
+        *listOf("Sort by|Sort games by", "Show Favorites", "Show Recent", "Get missing artwork", "Get missing details", "Copy launch log", "Root access", "Main ROM folder", "Clean up game names", "Reset times played", "SteamGridDB key", "TheGamesDB key",
+            "IGDB client id", "IGDB client secret", "ScreenScraper developer id", "ScreenScraper developer password", "ScreenScraper user name", "ScreenScraper password", "Start screen", "Learn the confirm button").map { Act(it, "settings", *it.split("|").toTypedArray()) }.toTypedArray(),
+    )
+    /** The rows that only open more rows. */
+    private val opensMore = listOf("How it plays", "Artwork and name", "Accounts and keys", "Notification access")
+
+    /** [pad] with a controller: each row has to get the focus. Else by touch: each row has to come into view. [quick]: null is the edition without the quick menu, false is turned off. */
+    private fun everythingInReach(name: String, pad: Boolean, quick: Boolean?) {
+        val base = artLibrary { quick(it).copy(controllerMode = if (pad) 1 else 2, rootGranted = true, perGameEmulator = true, qam = quick == true, gamePageFirst = true) }
+        val pkg = org.robolectric.RuntimeEnvironment.getApplication().packageName
+        val data = base.copy(
+            systems = base.systems + listOf(SystemCfg("pc", "PC", "/roms/pc", listOf("pcgame"), "sample"), SystemCfg("android", "Android", "", emptyList(), ""), SystemCfg("pinned", "Pinned", "/roms/pinned", listOf("zip"), "learned")),
+            games = base.games + ("pc" to listOf(GameEntry("pc-0", "pc", "Moss and Lantern", "/roms/pc/0.pcgame"))) + ("android" to listOf(GameEntry("android-0", "android", "Star Courier", "manual:android", extra = pkg))) +
+                ("pinned" to listOf(GameEntry("pinned-0", "pinned", "Neon Harbor", "/roms/pinned/0.zip"))),
+            meta = base.meta + ("snes-3" to base.meta["snes-3"]!!.copy(hidden = true)),
+            customEmulators = base.customEmulators + sampleEmulator().copy(id = "learned", name = "Learned", kind = app.hearth.home.LaunchKind.LEARNED),
+        )
+        val seen = sortedMapOf<String, MutableSet<String>>()
+        real(name, data, qam = quick != null, rows = quick != null, then = { vm, settle ->
+            fun note(at: String, words: Collection<String>) { seen.getOrPut(at) { mutableSetOf() } += words }
+            val size = rule.onRoot().fetchSemanticsNode().size
+            fun inView() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
+                .filter { it.layoutInfo.isPlaced && it.boundsInRoot.height > 2 && it.boundsInRoot.width > 2 }
+            fun words() = inView().flatMap { texts(it) }.toSet()
+            /** The list on top is moved on until nothing new comes. */
+            fun scrolling(at: String, more: () -> Unit) {
+                more()
+                val list = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes().lastOrNull() ?: return
+                val by = list.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { null }?.action ?: return
+                repeat(30) {
+                    val r = list.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+                    if (r.value() >= r.maxValue()) return
+                    rule.runOnUiThread { by(0f, size.height * 0.25f) }; settle(150); more()
+                }
+            }
+            /** With the D-pad: up to the first row, then down to the last, and to the right of a tile. */
+            fun walk(at: String, way: androidx.compose.ui.input.key.Key = down) {
+                val tab = vm.qamTab
+                fun here() = texts(focusedNode()) to app.hearth.home.ui.LastFocus.bounds
+                org.junit.Assert.assertNotNull("$at: something has the focus", focusedNode())
+                val up = androidx.compose.ui.input.key.Key.DirectionUp
+                // above the first row of the quick menu stand its tabs, and it opens on the first row
+                if ((!vm.qamUp || vm.dialog != null) && way == down) for (n in 0..20) { val a = here(); press(up); settle(60); if (here() == a) break }
+                for (n in 0..40) {
+                    if (vm.qamTab != tab) break // below the last row stand the round buttons of the tabs
+                    val a = here(); note(at, a.first)
+                    val b = a.second
+                    if (vm.qamUp && vm.dialog == null && vm.qamTab == "quick" && b != null && b.left < size.width * 0.75f) {
+                        // two tiles stand beside each other; right of the second one the tabs begin
+                        val wide = inView().filter { "Quick settings" in texts(it) }.minOf { it.boundsInRoot.left }
+                        if (b.width < (size.width - wide) * 0.6f) {
+                            val (there, home) = (right to androidx.compose.ui.input.key.Key.DirectionLeft).let { if (b.left < wide + b.width / 2) it else it.second to it.first }
+                            press(there); settle(60); note(at, here().first); press(home); settle(60)
+                        }
+                    }
+                    press(way); settle(60)
+                    if (here() == a) break
+                }
+            }
+            fun rowsOf(at: String) { if (pad) walk(at) else scrolling(at) { note(at, words()) } }
+            /** The rows of the window that is open, and of the small windows behind its rows. */
+            fun window(at: String) {
+                val menu = vm.dialog
+                org.junit.Assert.assertNotNull("$at: a menu is open", menu)
+                rowsOf(at)
+                for (m in opensMore) if (m in seen[at].orEmpty()) {
+                    open(m, settle); org.junit.Assert.assertNotEquals("$at: $m opens", menu, vm.dialog); rowsOf(at)
+                    rule.runOnUiThread { vm.back() }; settle(500)
+                }
+                rule.runOnUiThread { vm.dialog = null }; settle(500); rule.runOnUiThread { vm.dialog = null }; settle(300)
+            }
+            /** A finger on the lowest or the only place that shows [word], for [held] milliseconds. */
+            fun touch(word: String, low: Boolean, held: Long = 0) {
+                val at = inView().filter { word in texts(it) && it.boundsInRoot.bottom <= size.height && (!low || it.boundsInRoot.top > size.height * 0.8f) }.first().boundsInRoot.center
+                rule.onRoot().performTouchInput { down(at); if (held > 0) advanceEventTime(held); up() }; settle(900)
+            }
+            fun start(at: String) { if (pad) pad(Pad.START, settle) else touch("Menu", true); window(at) }
+            fun options(at: String, on: String) { if (pad) pad(Pad.X, settle) else touch(on, false, 900); window(at) }
+            fun quickMenu(at: String) {
+                if (quick != true) return
+                rule.runOnUiThread { vm.qamTab = "quick"; vm.qam = true }; settle(900)
+                val tabs = mutableListOf<String>()
+                while (vm.qamTab !in tabs) { tabs += vm.qamTab; pad(Pad.R1, settle) }
+                /** With R1 from the first tab. Held upright the menu opens with the focus on the tabs: A goes into the list. */
+                fun openAt(tab: String) {
+                    rule.runOnUiThread { vm.leaveQam() }; settle(300); rule.runOnUiThread { vm.runningState = 1; vm.qamTab = "quick"; vm.qam = true }; settle(900)
+                    repeat(tabs.indexOf(tab)) { pad(Pad.R1, settle) }
+                    // root is asked on another thread, and until it answers the tab of the running apps has no row
+                    if (tab == "apps") for (i in 1..60) { if (vm.runningState == 3) break; Thread.sleep(50); settle(50) }
+                    if (pad && texts(focusedNode()).isEmpty()) { press(enter); settle(300) }
+                    org.junit.Assert.assertEquals(tab, vm.qamTab)
+                }
+                for (tab in tabs) {
+                    openAt(tab)
+                    // the two steps of the access to notifications are cards with a button: their names count where they are in view
+                    if (tab == "notifications") note(at, words())
+                    rowsOf(at)
+                    // from a round button A goes to the row beside it, so the rows above are walked too
+                    if (pad) { openAt(tab); walk(at, androidx.compose.ui.input.key.Key.DirectionUp) }
+                    if (tab == "apps") { openAt(tab); if (pad) { rule.runOnUiThread { vm.back() }; settle(300) }; rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(500); if (pad && texts(focusedNode()).isEmpty()) { press(enter); settle(300) }; rowsOf(at) }
+                }
+                rule.runOnUiThread { vm.leaveQam() }; settle(500)
+            }
+            fun go(vararg s: Screen) { rule.runOnUiThread { vm.dialog = null; vm.jumpToLast = false; vm.stack = listOf<Screen>(Screen.Platforms) + s }; settle(900) }
+
+            vm.apps = listOf(AppInfo("Hearth", pkg))
+            rule.runOnUiThread { vm.finished = listOf("Finding artwork" to "Finished at 16:40") }
+            go(); note("home", words()); start("home"); quickMenu("home")
+            vm.focusMemory["snes"] = "snes-2"
+            go(Screen.Games("snes")); start("platform"); quickMenu("platform"); options("game", "EarthBound")
+            // in the platform's own list the tab named after the game counted too
+            go(Screen.SystemEdit("snes")); note("platform", words())
+            go(Screen.Games("snes"), Screen.Game("snes-2"))
+            if (pad) options("page", "EarthBound") else { rule.runOnUiThread { InputBus.events.tryEmit(Pad.X) }; settle(700); window("page") }
+            go(Screen.Games("snes", true)); options("hidden", "F-Zero")
+            go(Screen.Games("pc")); start("pc")
+            go(Screen.Games("android")); start("android"); options("androidGame", "Star Courier")
+            go(Screen.Games("pinned")); options("shortcut", "Neon Harbor")
+            go(Screen.Apps); start("apps"); options("app", "Hearth")
+            for (p in listOf(SettingsPages.LIBRARY, SettingsPages.ARTWORK, SettingsPages.VIEWS, SettingsPages.CONTROLS, SettingsPages.SYSTEM)) {
+                rule.runOnUiThread { vm.goHome(); vm.openSettingsPage(p) }; settle(900)
+                // here it is enough that the row is there
+                scrolling("settings") { note("settings", words()) }
+                for (m in opensMore) if (m in seen["settings"].orEmpty() && words().contains(m) || (m == "Notification access" && p == SettingsPages.SYSTEM && quick == true && m in seen["settings"].orEmpty())) {
+                    rule.runOnUiThread { vm.goHome(); vm.openSettingsPage(p) }; settle(700)
+                    scrolling("none") { if (vm.dialog == null && m in words()) { row(m, settle); scrolling("settings") { note("settings", words()); if (m == "Notification access") note("home", words()) } } }
+                    rule.runOnUiThread { vm.dialog = null }; settle(500)
+                }
+            }
+            rule.runOnUiThread { vm.goHome() }; settle(700)
+        })
+        val missing = everyAction.filter { a -> (!a.menu || quick == true) && a.rows.none { it in seen[a.at].orEmpty() } }.map { it.name + " (" + it.at + ")" }
+        org.junit.Assert.assertTrue("missing: $missing\nseen: " + missing.map { it.substringAfterLast('(').dropLast(1) }.toSet().map { it + "=" + seen[it] }, missing.isEmpty())
+    }
+    /** Presses the row with this name: with the controller if something has the focus, else with a finger. */
+    private fun open(name: String, settle: (Long) -> Unit) {
+        if (focusedNode() == null) { row(name, settle); return }
+        val up = androidx.compose.ui.input.key.Key.DirectionUp
+        repeat(20) { press(up); settle(40) }
+        for (n in 0..20) { if (name in texts(focusedNode())) break; press(down); settle(60) }
+        org.junit.Assert.assertTrue("$name has the focus: " + texts(focusedNode()), name in texts(focusedNode())); press(enter); settle(700)
+    }
+    @Test fun reachSidewaysPadOn() = everythingInReach("real_reach_sideways_pad_on", true, true)
+    @Test fun reachSidewaysPadOff() = everythingInReach("real_reach_sideways_pad_off", true, false)
+    @Test fun reachSidewaysPadWithout() = everythingInReach("real_reach_sideways_pad_without", true, null)
+    @Test fun reachSidewaysTouchOn() = everythingInReach("real_reach_sideways_touch_on", false, true)
+    @Test fun reachSidewaysTouchOff() = everythingInReach("real_reach_sideways_touch_off", false, false)
+    @Test fun reachSidewaysTouchWithout() = everythingInReach("real_reach_sideways_touch_without", false, null)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun reachUprightPadOn() = everythingInReach("real_reach_upright_pad_on", true, true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun reachUprightPadOff() = everythingInReach("real_reach_upright_pad_off", true, false)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun reachUprightPadWithout() = everythingInReach("real_reach_upright_pad_without", true, null)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun reachUprightTouchOn() = everythingInReach("real_reach_upright_touch_on", false, true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun reachUprightTouchOff() = everythingInReach("real_reach_upright_touch_off", false, false)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun reachUprightTouchWithout() = everythingInReach("real_reach_upright_touch_without", false, null)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun reachAt43PadOn() = everythingInReach("real_reach_at43_pad_on", true, true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun reachAt43PadOff() = everythingInReach("real_reach_at43_pad_off", true, false)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun reachAt43PadWithout() = everythingInReach("real_reach_at43_pad_without", true, null)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun reachAt43TouchOn() = everythingInReach("real_reach_at43_touch_on", false, true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun reachAt43TouchOff() = everythingInReach("real_reach_at43_touch_off", false, false)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun reachAt43TouchWithout() = everythingInReach("real_reach_at43_touch_without", false, null)
+
     // ---- the words that are the same in all seven apps
     private fun row(t: String, settle: (Long) -> Unit) { rule.onAllNodes(has(t), useUnmergedTree = true)[0].performTouchInput { click() }; settle(700) }
     @Test fun buttonHelpNamesTheMenus() = real("real_button_help", library { it.copy(controllerMode = 1, qam = true) }, then = { vm, settle ->
