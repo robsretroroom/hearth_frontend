@@ -511,7 +511,9 @@ class SuiteTest {
         vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_B); (vm.dialog as Dlg.Pick).onPick(0)
         assertEquals("A", vm.data.value.settings.confirmLetter); assertEquals("Confirm button set", vm.toast)
         vm.confirmWith("B"); assertFalse(vm.data.value.settings.nintendoLayout); assertEquals("B", vm.data.value.settings.confirmLetter)
-        wait("the answer") { ThemeShare.read(context).letter == "B" }
+        // before the first save the answer comes from the library itself, while an older state may still be on its way: so it waits for what is saved
+        wait("the answer") { context.getSharedPreferences("shared-look", 0).getString("letter", null) == "B" }
+        assertEquals("B", ThemeShare.read(context).letter)
         org.robolectric.Robolectric.setupContentProvider(ThemeProvider::class.java).query(ThemeShare.uri(context), null, null, null, null)!!.use { c ->
             c.moveToFirst(); assertEquals("B", c.getString(c.getColumnIndexOrThrow("confirmLetter"))); assertEquals("bottom", c.getString(c.getColumnIndexOrThrow("confirm"))); assertEquals(1, c.getInt(c.getColumnIndexOrThrow("format")))
         }

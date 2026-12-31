@@ -153,9 +153,13 @@ fun DialogHost(vm: AppViewModel) {
         .focusRequester(dialogFr)
         .onFocusChanged { hasFocus = it.hasFocus }
         .focusGroup()
+    // an open window has its own hints in the bar, and it and its dimmed layer end above them
+    val hints = windowHints(vm)
     Box(
         Modifier.fillMaxSize(),
     ) {
+      if (hints != null) WindowBar(vm, hints, Modifier.align(Alignment.BottomCenter))
+      Box(Modifier.fillMaxSize().padding(bottom = if (hints != null) FireSpec.BAR else 0.dp)) {
       // the dimmed layer behind the card, not around it: around it, it would merge the card's TalkBack titles into its own, which crashes
       val close = Modifier
             .focusProperties { canFocus = false }
@@ -202,7 +206,7 @@ fun DialogHost(vm: AppViewModel) {
         }
         Column(
             (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.TwoFolders) 640.dp else 520.dp).fillMaxWidth())
-                .heightIn(max = if (popup) screen.height - FireSpec.BAR - FireSpec.EDGE * 2 else screen.height - 16.dp - LocalTopInset.current * 2)
+                .heightIn(max = if (popup) screen.height - FireSpec.BAR - FireSpec.EDGE * 2 else screen.height - 16.dp - LocalTopInset.current * 2 - if (hints != null) FireSpec.BAR else 0.dp)
                 .clip(shape).fireSolid(p.fire, shape).then(inside).padding(if (popup) 10.dp else 22.dp),
         ) {
             when (dlg) {
@@ -231,7 +235,39 @@ fun DialogHost(vm: AppViewModel) {
         }
       }
       }
+      }
     }
+}
+
+/**
+ * The hints of the window that is open now. Null where the bar stays as it is: without a window, for a menu that opens from the bar, for what is a page or a
+ * tour with a bar of its own, in the setup (it has no bar), and where no hints show at all.
+ */
+@Composable
+internal fun windowHints(vm: AppViewModel): List<Pair<String, String>>? =
+    if (!LocalShowsHints.current || !ownBar(vm)) null else when (val d = vm.dialog) {
+        // the next press only tells which button confirms
+        is Dlg.Info -> if (d.title == AppViewModel.LEARN_CONFIRM_TITLE) emptyList() else listOf("A" to "Close")
+        is Dlg.About, is Dlg.Changes -> listOf("A" to "Close")
+        else -> listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back")
+    }
+
+/** Whether the window that is open now takes the bar over, see [windowHints]. */
+internal fun ownBar(vm: AppViewModel): Boolean = vm.current !is app.hearth.home.Screen.FirstRun && when (val d = vm.dialog) {
+    null, is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Text, is Dlg.Licences, is Dlg.AddPcGame -> false
+    is Dlg.Pick -> !d.menu
+    else -> true
+}
+
+/** The bar under an open window, in the place of the page's or the quick menu's, which draw nothing meanwhile ([LocalBarCovered]). */
+@Composable
+private fun WindowBar(vm: AppViewModel, hints: List<Pair<String, String>>, modifier: Modifier) {
+    // in the quick menu the hints stand left of its tabs
+    val beside = if (vm.qamUp && !LocalCompact.current) 60.dp else 0.dp
+    Box(
+        // what lies under it does nothing now
+        modifier.fillMaxWidth().height(FireSpec.BAR).pointerInput(Unit) { detectTapGestures { } }.padding(LocalCameraSides.current).padding(end = beside),
+    ) { HintBar(hints, confirm = if (hints.singleOrNull()?.first == "A") ({ vm.back(); Unit }) else null) }
 }
 
 private fun addPcGame(vm: AppViewModel) = Dlg.Text("Add a PC game", "", note = "Its title and its Steam app id: Title,12345") { v ->
@@ -804,7 +840,8 @@ private fun ColumnScope.SliderDialog(vm: AppViewModel, d: Dlg.Slider) {
             if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { val n = (v + if (right) d.step else -d.step).coerceIn(d.min, d.max); val moved = n != v; put(n); app.hearth.home.Sounds.step(moved) }
             true
         },
-        RoundedCornerShape(50), contentAlignment = Alignment.CenterStart,
+        // left and right change it, A does nothing here
+        RoundedCornerShape(50), readOnly = true, contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val frac = (v - d.min).toFloat() / (d.max - d.min).coerceAtLeast(1)
@@ -871,7 +908,7 @@ private fun MiddleSlider(name: String, value: Int, modifier: Modifier = Modifier
             if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) { val n = (v + if (right) step else -step).coerceIn(-most, most); val moved = n != v; put(n); app.hearth.home.Sounds.step(moved) }
             true
         },
-        RoundedCornerShape(50), contentAlignment = Alignment.CenterStart,
+        RoundedCornerShape(50), readOnly = true, contentAlignment = Alignment.CenterStart,
     ) {
         val ink = LocalPal.current
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {

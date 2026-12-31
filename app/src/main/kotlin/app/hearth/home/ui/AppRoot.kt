@@ -220,10 +220,14 @@ fun AppRoot(vm: AppViewModel) {
                 Box(Modifier.fillMaxSize()) {
                     Backdrop(d)
                     BackHandler(enabled = vm.canBack()) { vm.back() }
+                    val showsHints = LocalShowsHints.current
+                    val covered = remember(vm, showsHints) { { showsHints && ownBar(vm) } }
+                    CompositionLocalProvider(LocalBarCovered provides covered) {
                     Crossfade(vm.current, animationSpec = tween(if (LocalAnim.current) 180 else 0), label = "screen") { s ->
                         ScreenSwitch(vm, s)
                     }
                     QamPanel(vm)
+                    }
                     DialogHost(vm)
                     Overlays(vm)
                     if (vm.setupSplash) SetupSplash(vm)

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0-rc27
+**Firelight:** the setup has large buttons, and an open window says what the buttons do. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- The setup has one row of large buttons.
+- An open window shows its own button hints.
+- Button hints are easier to tap.
+- Setup: the buttons stand in the same row on every screen, and there are no button hints any more. With a controller, "Back" shows the key that goes back.
+- Setup on a phone held upright: the logo and the steps stand at the top, and the words, the cards and the buttons near the thumb.
+- An open window shows "Select" and "Back", or "Close", in the bar in place of the page's hints. The window and the dimmed layer end above it.
+- The touch area of a button hint is as high as the whole bar.
+- The texts of the licences fill the width better.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/d5612c8
+
 ## 0.3.0-rc26
 **Firelight:** Hearth looks for a game's file before it starts it, and saves your library before every update. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

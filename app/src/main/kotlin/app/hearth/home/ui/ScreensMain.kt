@@ -17,6 +17,7 @@ import app.hearth.home.ui.firelight.fireBarFade
 import app.hearth.home.ui.firelight.FireSetupSpec
 import app.hearth.home.ui.firelight.fireListFade
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import app.hearth.home.ui.firelight.fireSetupCount
 import app.hearth.home.ui.firelight.fireSetupNext
 import app.hearth.home.ui.firelight.FireSetupLogo
@@ -124,6 +125,9 @@ import app.hearth.home.ui.firelight.FireSearchEmpty
 import app.hearth.home.ui.firelight.fireSearchHints
 import app.hearth.home.ui.firelight.FireHint
 import app.hearth.home.ui.firelight.FireSetupBar
+import app.hearth.home.ui.firelight.FireSetupUpright
+import app.hearth.home.ui.firelight.FireWideButton
+import app.hearth.home.ui.firelight.FireWideSpec
 import androidx.compose.runtime.rememberCoroutineScope
 
 // ======================= Platforms =======================
@@ -1250,8 +1254,9 @@ fun FirstRunScreen(vm: AppViewModel) {
     val goesBack = step > 0 || vm.stack.size > 1
     // a step: its words with what it holds, and its buttons, Back first. The focus stays where each step puts it.
     val page = @Composable { own: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit ->
-        SetupPage(compactScreen, fireSetupCount(step, steps.size), if (goesBack) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Select"), {
-            if (goesBack) CButton("Back", { vm.setupBack() })
+        SetupPage(step, steps.size, {
+            // the key that goes back, with the letter printed on it, while a controller is in use
+            if (goesBack) SetupButton("Back", { vm.setupBack() }, key = if (LocalController.current) LocalLetters.current.of("B") else null)
             own()
         }, words)
     }
@@ -1259,7 +1264,7 @@ fun FirstRunScreen(vm: AppViewModel) {
       CameraStrip()
       Box(Modifier.weight(1f).fillMaxWidth()) {
             // the arch on the left: its flame grows with every step that is done
-            if (!compactScreen) Box(Modifier.padding(bottom = FireSpec.BAR)) { SetupSide(steps, step) }
+            if (!compactScreen) SetupSide(steps, step)
             when (steps[step]) {
                 "Welcome" -> {
                     // without a controller there is no button to learn
@@ -1267,8 +1272,9 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val known = d.settings.confirmLetter.isNotBlank()
                     val nextFr = remember { FocusRequester() }
                     if (learn) androidx.compose.runtime.DisposableEffect(Unit) { vm.focusOnceChosen = nextFr; onDispose { if (vm.focusOnceChosen === nextFr) vm.focusOnceChosen = null } }
-                    page({ CButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known || !learn) Modifier.focusRequester(fr) else Modifier), page = true) }) {
-                    if (compactScreen) Mark(64.dp)
+                    page({ SetupButton("Next", { next() }, Modifier.focusRequester(nextFr).then(if (known || !learn) Modifier.focusRequester(fr) else Modifier), main = true) }) {
+                    // held upright the logo stands at the top of every step
+                    if (compactScreen && !upright()) Mark(FireSetupSpec.LOGO_COMPACT)
                     Label("Hearth", size = 40.sp, weight = FontWeight.SemiBold)
                     SubLabel("Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     // the focus starts on it until it is learned, then on Next
@@ -1319,7 +1325,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     // window that asked has given the focus back
                     val restored = remember { vm.restores }
                     LaunchedEffect(vm.restores) { if (vm.restores != restored && step == d.settings.firstRunStep) { delay(250); if (vm.dialog == null) runCatching { (if (done) nextFr else fr).requestFocus() } } }
-                    page({ CButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), page = done) }) {
+                    page({ SetupButton(fireSetupNext(true, done), { next() }, Modifier.focusRequester(nextFr), main = done) }) {
                     Label("Where are your games?", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Allow file access first, then choose the folder with one folder per platform, for example Roms/snes.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     SetupCards(cards, fr, cards.indexOfFirst { it.task?.next == true }.let { if (it >= 0) it else first.coerceAtLeast(0) })
@@ -1332,7 +1338,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     var more by remember { mutableStateOf(false) }
                     val moreFr = remember { FocusRequester() }
                     LaunchedEffect(more) { if (more) { delay(60); runCatching { moreFr.requestFocus() } } }
-                    page({ CButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, page = done) }) {
+                    page({ SetupButton(fireSetupNext(true, done), { next() }, if (done) Modifier.focusRequester(fr) else Modifier, main = done) }) {
                     Label("Artwork and details", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("Covers come by themselves. With a free key, Hearth finds more and better ones.", Modifier.padding(vertical = 10.dp), FireType.ROW, 4)
                     val list = rememberScrollState()
@@ -1365,14 +1371,14 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val quick = SetupCard("Quick Access Menu", if (d.settings.qam) "On. Select opens it. Press here to turn it off" else "Off. Press here to turn it on. Select then opens it", FireSetupTask(d.settings.qam)) {
                         app.hearth.home.Sounds.switched(); vm.set { x -> x.copy(qam = !x.qam) }
                     }
-                    page({ CButton(fireSetupNext(true, done), { next() }, page = done) }) {
+                    page({ SetupButton(fireSetupNext(true, done), { next() }, main = done) }) {
                     Label("A few extras", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("All optional. You find them in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupCards(if (menu) cards + quick else cards, fr, 0)
                     }
                 }
                 "Look" -> {
-                    page({ CButton("Next", { next() }, page = true) }) {
+                    page({ SetupButton("Next", { next() }, main = true) }) {
                     Label("Make it yours", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
                     SubLabel("You find both in Settings too.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupBody {
@@ -1387,9 +1393,10 @@ fun FirstRunScreen(vm: AppViewModel) {
                     // the closing summary: what is done, and what is left for Settings. A row jumps back to its step.
                     val keyed = app.hearth.home.ui.keyRows(vm, d.settings).any { it.state == "Set" }
                     val gamesDone = d.settings.romRoot.isNotBlank() && d.settings.romRoot != vm.missingRoms && d.systems.isNotEmpty()
-                    page({ CButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), page = true)
-                        // on a narrow phone the long name does not fit beside the other two
-                        CButton(if (upright()) "Use as home app" else "Use Hearth as home app", { vm.openHomeSettings() }) }) {
+                    page({
+                        SetupButton("Use as home app", { vm.openHomeSettings() })
+                        SetupButton("Start Hearth", { vm.finishFirstRun() }, Modifier.focusRequester(fr), main = true)
+                    }) {
                     Label("The fire is lit.", size = FireType.SETUP_TITLE, weight = FontWeight.SemiBold)
                     SubLabel("Anything marked Later is in Settings whenever you want it.", Modifier.padding(vertical = 10.dp), FireType.ROW, 2)
                     SetupBody {
@@ -1407,27 +1414,46 @@ fun FirstRunScreen(vm: AppViewModel) {
 }
 
 /**
- * The words of a setup step and its buttons. The buttons stand in the last line on every screen, with and without hints, starting under the words, at the
- * same place in every step (the kit's FireSetupBar): so the focus stays on its button when a controller's first press brings the hints. The line stays
- * clear of Android's own bar and of an open keyboard; while neither shows, nothing moves.
+ * A setup step like the kit's FireSetupFrame: its words, and below them the large row of its buttons, at the same place in every step, with and without a
+ * controller. The setup has no hints. Held upright the logo and the embers stand at the top and the words right above the buttons. The row stays clear of
+ * Android's own bar and of an open keyboard; while neither shows, nothing moves.
  */
 @Composable
-private fun SetupPage(
-    compact: Boolean, count: String, hints: List<Pair<String, String>>, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) {
+private fun SetupPage(step: Int, steps: Int, buttons: @Composable () -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val compact = LocalCompact.current
+    val pal = LocalPal.current.fire
     val side = if (compact) FireSetupSpec.WORDS_COMPACT else FireSetupSpec.WORDS
     val start = if (compact) 0.dp else FireSpec.EDGE + FireSetupSpec.PANEL_WIDTH
     val android = androidx.compose.foundation.layout.WindowInsets
-    Column(Modifier.fillMaxSize().windowInsetsPadding(android.navigationBars.union(android.ime).only(WindowInsetsSides.Bottom))) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(start = start + side, end = side, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.Center) {
-            BasicText(count, style = fireCaps(LocalPal.current.accent), maxLines = 1)
-            Spacer(Modifier.height(8.dp))
-            words()
-        }
-        FireSetupBar(LocalPal.current.fire, barHints(hints), start = start + side, side = if (compact) side else 28.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
-        }
+    val clear = Modifier.fillMaxSize().windowInsetsPadding(android.navigationBars.union(android.ime).only(WindowInsetsSides.Bottom))
+    val all: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        BasicText(fireSetupCount(step, steps), style = fireCaps(pal.accent), maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        words()
     }
+    if (compact && upright()) {
+        FireSetupUpright(
+            FireApp.Hearth, pal, steps, step, clear, LocalAnim.current,
+            words = { Column(Modifier.fillMaxWidth().padding(horizontal = side), content = all) },
+            buttons = { FireSetupBar(start = FireWideSpec.EDGE, upright = true, buttons = buttons) },
+        )
+        return
+    }
+    Column(clear) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = start + side, end = side, top = 14.dp, bottom = 7.dp), verticalArrangement = Arrangement.Center, content = all) // so a list that scrolls (SETUP_BLEED) ends above the row
+        FireSetupBar(start = start + side, end = side, buttons = buttons)
+    }
+}
+
+/** A button of the setup's large row, drawn by the kit; focus, clicks and sounds as everywhere in Hearth. */
+@Composable
+private fun SetupButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, main: Boolean = false, key: String? = null) {
+    var on by remember { mutableStateOf(false) }
+    FireWideButton(
+        text, LocalPal.current.fire, on,
+        modifier.testTag(buttonTag(FireWideSpec.BUTTON)).kitItem({ on = it }) { if (text == "Back") app.hearth.home.Sounds.play(FireSound.Back); onClick() },
+        main = main, key = key, animate = LocalAnim.current,
+    )
 }
 
 /** The setup's steps, also their names in the panel. */
@@ -1436,21 +1462,22 @@ internal val SETUP_STEPS = listOf("Welcome", "Games", "Artwork", "Extras", "Look
 /** A card of a setup step: with [task] a task with its ember, [quiet] an alternative beside the tasks. */
 private data class SetupCard(val title: String, val sub: String, val task: FireSetupTask? = null, val quiet: Boolean = false, val act: () -> Unit)
 
-/** The cards of a step, two to a row. [fr] goes to the one at [at]. */
+/** The cards of a step, two to a row, held upright one. [fr] goes to the one at [at]. */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.SetupCards(cards: List<SetupCard>, fr: FocusRequester? = null, at: Int = -1) {
     val f = LocalPal.current.fire
     Spacer(Modifier.height(6.dp))
+    val each = if (LocalCompact.current && upright()) 1 else 2
     SetupBody(FireSpec.GAP) {
-        cards.chunked(2).forEachIndexed { r, row ->
+        cards.chunked(each).forEachIndexed { r, row ->
             // two cards beside each other are equally high
             Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
                 row.forEachIndexed { c, card ->
-                    FocusBox(card.act, Modifier.weight(1f).fillMaxHeight().then(if (fr != null && r * 2 + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
+                    FocusBox(card.act, Modifier.weight(1f).fillMaxHeight().then(if (fr != null && r * each + c == at) Modifier.focusRequester(fr) else Modifier), plain = true) {
                         FireOptionCard(card.title, card.sub, f, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current, task = card.task, quiet = card.quiet)
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < each) Spacer(Modifier.weight(1f))
             }
         }
     }

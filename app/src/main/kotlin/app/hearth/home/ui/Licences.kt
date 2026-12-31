@@ -41,16 +41,15 @@ import kotlinx.coroutines.delay
 /** Everything Hearth contains, one entry for each part, with the texts that are copied into the app when it is built. NOTICE.md lists the same parts; a test compares them. */
 internal fun licences(ctx: Context): List<FireLicence> {
     fun read(name: String) = runCatching { ctx.assets.open("licences/$name").bufferedReader().use { it.readText() } }.getOrElse { "The text could not be read. It is in the source code: $name" }
-    fun tidy(t: String) = licenceParagraphs(t.trim('\n')).joinToString("\n\n") { p -> p.lines().joinToString("\n") { it.trimStart() } }
     val notice = read("NOTICE.md")
     // the part of NOTICE.md under a heading, up to the next one
     fun part(from: String, to: String?) = notice.substringAfter("\n$from\n", "").let { if (to == null) it else it.substringBefore("\n$to\n") }
-    val apache = tidy(part("APACHE LICENSE 2.0", null))
-    val isc = tidy(part("ISC LICENSE (LUCIDE)", "APACHE LICENSE 2.0"))
+    val apache = part("APACHE LICENSE 2.0", null).trim('\n')
+    val isc = part("ISC LICENSE (LUCIDE)", "APACHE LICENSE 2.0").trim('\n')
     fun apache(name: String, owner: String) = FireLicence(name, "Apache License 2.0", owner, apache)
     return listOf(
-        FireLicence("Hearth", "GPL 3.0", FireAboutWords.COPYRIGHT, tidy(notice.substringBefore("\nTHIRD-PARTY SOFTWARE\n")) + "\n\n" + tidy(read("LICENSE"))),
-        FireLicence("Fraunces", "SIL Open Font License 1.1", "Copyright 2020 The Fraunces Project Authors", tidy(read("FRAUNCES-OFL.txt"))),
+        FireLicence("Hearth", "GPL 3.0", FireAboutWords.COPYRIGHT, notice.substringBefore("\nTHIRD-PARTY SOFTWARE\n").trim('\n') + "\n\n" + read("LICENSE").trim('\n')),
+        FireLicence("Fraunces", "SIL Open Font License 1.1", "Copyright 2020 The Fraunces Project Authors", read("FRAUNCES-OFL.txt").trim('\n')),
         apache("AndroidX and Jetpack Compose", "The Android Open Source Project"),
         apache("Kotlin", "JetBrains s.r.o. and contributors"),
         apache("kotlinx.coroutines", "JetBrains s.r.o. and contributors"),
@@ -61,7 +60,7 @@ internal fun licences(ctx: Context): List<FireLicence> {
         apache("Okio", "Square, Inc."),
         apache("Accompanist", "The Android Open Source Project"),
         apache("Guava (ListenableFuture)", "The Guava Authors"),
-        FireLicence("Public Suffix List", "Mozilla Public License 2.0", "Mozilla and contributors, included in OkHttp", "https://publicsuffix.org/list/public_suffix_list.dat\n\n" + tidy(read("MPL-2.0.txt"))),
+        FireLicence("Public Suffix List", "Mozilla Public License 2.0", "Mozilla and contributors, included in OkHttp", "https://publicsuffix.org/list/public_suffix_list.dat\n\n" + (read("MPL-2.0.txt"))),
         FireLicence("Bluetooth icon from Lucide", "ISC License", "Copyright (c) Lucide Icons and Contributors", isc),
     )
 }

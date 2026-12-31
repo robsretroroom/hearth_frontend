@@ -36,7 +36,8 @@ Empty. It starts when Paul says "start".
 - **Peanuts Native** stays the default for Switch for now. Hearth may install Skewer.
 - **Roost:** only the real Roost gets an answer, hidden games are never told. `card` names Cauldron from 0.3.0-rc23 and Skewer from 0.3.0-rc11. A start from
   Hearth itself hands nothing new over. Both apps' versions stand in `Roost.kt`.
-- **The setup's last step** says "Use as home app" on a phone held upright: the long name doesn't fit beside two buttons at 360 wide.
+- **The setup's last step** has "Back", "Use as home app" and "Start Hearth" on every screen. The setup has no hints, and a window in it has none either.
+- **A hint "A" on a page** does nothing by touch: it acts on what has the focus, and by touch nothing has it. "A Close" in a window closes it.
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
 
 ## Decided against

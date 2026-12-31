@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -341,9 +343,10 @@ fun FocusBox(
 @Composable
 internal fun Modifier.kitItem(focused: (Boolean) -> Unit, quiet: Boolean = false, onClick: () -> Unit): Modifier {
     val own = remember { androidx.compose.ui.focus.FocusRequester() }
-    return this.focusRequester(own).onFocusChanged {
+    val place = remember { Place() }
+    return this.onGloballyPositioned { place.at = it }.focusRequester(own).onFocusChanged {
         focused(it.isFocused)
-        if (it.isFocused) { LastFocus.current = own; LastFocus.readOnly = false; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
+        if (it.isFocused) { LastFocus.current = own; LastFocus.bounds = place.rect(); LastFocus.readOnly = false; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
     }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { app.hearth.home.Sounds.tap(if (quiet) null else FireSound.Select) { onClick() } }
 }
 
@@ -606,15 +609,19 @@ internal fun HintKey(key: String, inert: Boolean, /** The quiet badge beside tab
     Box(Modifier.heightIn(min = 40.dp).widthIn(min = 40.dp).fingerOnly(act), contentAlignment = Alignment.Center) { FireHintKey(LocalLetters.current.of(key), p.fire, dim = dim, size = badge) }
 }
 
-/** What a tap on a hint does: the same as the button on the controller. A has none, it acts on the item that has the focus. */
+/**
+ * What a tap on a hint does: the same as the button on the controller. A has none on a page: it acts on the item that has the focus, and by touch nothing
+ * has it. [confirm] is for a bar where A always does the same (the only button of a window).
+ */
 @Composable
-private fun hintAction(key: String, inert: Boolean): (() -> Unit)? {
+private fun hintAction(key: String, inert: Boolean, confirm: (() -> Unit)? = null): (() -> Unit)? {
     val back = LocalBackTap.current
     val pad = padFor(key)
     return when {
         inert -> null
         pad != null -> ({ app.hearth.home.InputBus.events.tryEmit(pad); Unit })
         key == "B" -> back
+        key == "A" -> confirm
         else -> null
     }
 }
@@ -631,37 +638,45 @@ internal fun Modifier.fingerOnly(act: (() -> Unit)?): Modifier = if (act == null
 private fun ordered(hints: List<Pair<String, String>>, first: ((String) -> Int)? = null): List<FireHint> =
     fireInOrder(hints.map { (k, v) -> if (first == null) FireHint(k, v) else FireHint(k, v, first(k)) })
 
-/** The bar at the bottom of a screen: [left] for Hearth's own button, the hints at the right. */
+/** True while an open window shows its own hints in the place of the page's bar ([WindowBar]). Only read while drawing. */
+val LocalBarCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/** The bar at the bottom of a screen: [left] for Hearth's own button, the hints at the right. A hint's touch area is as high as the bar. */
 @Composable
 fun HintBar(
     hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), order: ((String) -> Int)? = null, modifier: Modifier = Modifier,
+    confirm: (() -> Unit)? = null,
     left: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     if (!LocalShowsHints.current) return  // a phone held upright is used by touch: the hint keys would only take space
-    FireBottomBar(LocalPal.current.fire, ordered(hints, order), modifier, side = sidePad(), item = { HintItem(it.key, it.label, inert) }, left = left)
-}
-
-/** The same hints for a bar that the kit draws whole (the setup's): with the letters on the buttons and what a tap on them does. */
-@Composable
-internal fun barHints(hints: List<Pair<String, String>>): List<FireHint> {
-    if (!LocalShowsHints.current) return emptyList()
-    val letters = LocalLetters.current
-    return ordered(hints).map { h ->
-        val act = hintAction(h.key, false)
-        FireHint(letters.of(h.key), h.label, h.priority, onClick = act?.let { { app.hearth.home.Sounds.hintTapped(); it() } })
+    val covered = LocalBarCovered.current
+    val all = ordered(hints, order).map { h ->
+        val act = hintAction(h.key, h.key in inert, confirm)
+        h.copy(onClick = act?.let { { app.hearth.home.Sounds.hintTapped(); it() } })
     }
+    FireBottomBar(
+        LocalPal.current.fire, all, modifier.graphicsLayer { alpha = if (covered()) 0f else 1f }, side = sidePad(),
+        item = { HintItem(it.key, it.label, inert, confirm) }, left = left,
+    )
 }
 
 @Composable
-private fun HintItem(k: String, v: String, inert: Set<String>) {
+private fun HintItem(k: String, v: String, inert: Set<String>, confirm: (() -> Unit)?) {
     val f = LocalPal.current.fire
     // centred, so the badge and its word share one centre line. The space to the next hint is outside the tour's ring
     // one key: its word can be tapped too. Two keys ("L1/R1") are tapped one by one
     val one = '/' !in k
-    Row(LocalTourMark.current("hint-$k").fingerOnly(if (one) hintAction(k, k in inert) else null), verticalAlignment = Alignment.CenterVertically) {
+    Row(LocalTourMark.current("hint-$k").fingerOnly(if (one) hintAction(k, k in inert, confirm) else null), verticalAlignment = Alignment.CenterVertically) {
         k.split("/").forEachIndexed { n, part ->
             if (n > 0) Spacer(Modifier.width(4.dp))
-            Box(LocalTourMark.current("key-$part")) { HintKey(part, part in inert, tappable = !one) }
+            Box(LocalTourMark.current("key-$part")) {
+                HintKey(part, part in inert, tappable = false)
+                // as high as the bar, without making the row any higher
+                if (!one) Box(Modifier.matchParentSize().layout { m, c ->
+                    val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, FireSpec.BAR.roundToPx()))
+                    layout(c.maxWidth, c.maxHeight) { pl.place(0, (c.maxHeight - pl.height) / 2) }
+                }.fingerOnly(hintAction(part, part in inert)))
+            }
         }
         // a label starting with ~ is shown struck through
         if (v.isNotEmpty()) BasicText(

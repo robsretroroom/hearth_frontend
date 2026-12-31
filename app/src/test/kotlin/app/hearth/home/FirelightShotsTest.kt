@@ -36,6 +36,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.unit.sp
 import org.junit.Rule
 import org.junit.Test
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -148,7 +150,7 @@ abstract class FirelightShotsTest {
 
     @Test fun setup() = board("setup") { pal ->
         FireSetupFrame(
-            FireApp.Hearth, pal, HearthSetupSteps, 1, "Where are your games?",
+            FireApp.Hearth, pal, HearthSetupSteps, 1, "Where are your games?", compact = false, upright = false,
             text = "Pick the folder that holds one folder per platform, for example Roms/snes. Hearth adds a platform when its folder holds games. You can change everything later.",
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(FireSpec.GAP)) {
@@ -162,18 +164,17 @@ abstract class FirelightShotsTest {
                     }
                 }
             },
-            buttons = { FireButton("Back", pal, false, height = 48.dp); FireButton("Next", pal, false, style = FireButtonStyle.Primary, height = 48.dp) },
+            buttons = { app.hearth.home.ui.firelight.FireWideButton("Back", pal, false, key = "B"); app.hearth.home.ui.firelight.FireWideButton("Next", pal, false, main = true) },
         )
     }
 
-    /** A phone held upright: no panel, the small logo above the title of the first step. */
+    /** A phone held upright: no panel, the logo and the embers at the top, the words right above the buttons. */
     @Test @Config(qualifiers = "w412dp-h916dp-port-hdpi") fun setupNarrow() = board("setup_narrow") { pal ->
         FireSetupFrame(
-            FireApp.Hearth, pal, HearthSetupSteps, 0, "Hearth", compact = true,
+            FireApp.Hearth, pal, HearthSetupSteps, 0, "Hearth", compact = true, upright = true,
             text = "Your retro games, gathered in one warm place. Hearth starts your emulators, keeps your library tidy and gets artwork. Everything stays on your device.",
-            hints = listOf(FireHint("A", "Select"), FireHint("Start", "Next")),
             content = { },
-            buttons = { FireButton("Next", pal, true, style = FireButtonStyle.Primary, height = 48.dp) },
+            buttons = { app.hearth.home.ui.firelight.FireWideButton("Next", pal, true, main = true) },
         )
     }
 
@@ -1603,6 +1604,21 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneLook() = edition("real_phone_setup_5_look", 4, 2)
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneDone() = edition("real_phone_setup_6_done", 5, 2)
 
+    // every step by touch, and the step with cards on every shape, by touch and with a controller
+    @Test fun touchWelcome() = edition("real_touch_setup_1_welcome", 0, 2)
+    @Test fun touchGames() = edition("real_touch_setup_2_games", 1, 2)
+    @Test fun touchArtwork() = edition("real_touch_setup_3_artwork", 2, 2)
+    @Test fun touchExtras() = edition("real_touch_setup_4_extras", 3, 2)
+    @Test fun touchLook() = edition("real_touch_setup_5_look", 4, 2)
+    @Test fun touchDone() = edition("real_touch_setup_6_done", 5, 2)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun cards43() = edition("real_setup_cards_43", 1, 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun cards43Touch() = edition("real_setup_cards_43_touch", 1, 2)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun cardsSquare() = edition("real_setup_cards_square", 1, 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun cardsSquareTouch() = edition("real_setup_cards_square_touch", 1, 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun cardsSideways() = edition("real_setup_cards_sideways", 1, 1)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun cardsSidewaysTouch() = edition("real_setup_cards_sideways_touch", 1, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun cardsUpright() = edition("real_setup_cards_upright", 1, 1)
+
     /** The focus starts on "Confirm button"; once it is learned it goes on to Next. */
     @Test fun setupLearnsTheConfirmButton() = real("real_setup_learned", setupData(0) { it.copy(controllerMode = 1) }, then = { vm, settle ->
         val card = app.hearth.home.ui.LastFocus.bounds!!
@@ -1880,18 +1896,21 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun windowsKeepTheirButtons() = windows("real_small_window")
     @Test @Config(qualifiers = "w360dp-h640dp-port-mdpi") fun windowsKeepTheirButtonsUpright() = windows("real_small_window_upright")
 
-    /** In every step down leads from what it holds to its buttons, and up back. Back stands at the same place each time, in the line of the hints. */
+    /** In every step down leads from what it holds to its buttons, and up back. They stand in the same row each time, the main one at the right. */
     @Test fun setupButtons() = setupLine("real_setup_line")
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun setupButtonsSmall() = setupLine("real_setup_line_small")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43() = setupLine("real_setup_line_43")
-    /** The same screen without a controller has no hints: the buttons stand in the last line all the same, and the first press on a controller moves nothing. */
+    /** The setup has no hints. A controller's first press moves nothing: only the key that goes back comes into "Back". */
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun setupButtons43ByTouch() = real("real_setup_43_touch", library { it.copy(firstRunDone = false, firstRunStep = 4, controllerMode = 2) }, then = { vm, settle ->
-        val h = rule.onRoot().fetchSemanticsNode().size.height
-        fun places() = listOf("Back", "Next").map { w -> rule.onAllNodes(has(w), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.left < 300 }.maxByOrNull { it.boundsInRoot.top }!!.boundsInRoot }
-        val touch = places(); for (n in touch) org.junit.Assert.assertTrue("in the last line: $n", n.top > h * 0.88f)
+        val root = rule.onRoot().fetchSemanticsNode()
+        fun places() = tagged().map { it.boundsInRoot }
+        val touch = places(); org.junit.Assert.assertEquals(2, touch.size)
+        org.junit.Assert.assertEquals("equally wide", touch[0].width, touch[1].width, 1.5f)
+        val key = { shot: String -> rule.onRoot().captureRoboImage("build/tmp-$shot.png"); android.graphics.BitmapFactory.decodeFile("build/tmp-$shot.png").let { b -> touch[0].let { t -> (t.left.toInt()..t.right.toInt()).sumOf { x -> android.graphics.Color.red(b.getPixel(x.coerceIn(0, root.size.width - 1), t.center.y.toInt())) } } } }
+        val without = key("touch")
         rule.runOnUiThread { vm.set { it.copy(controllerMode = 1) } }; settle(600)
-        org.junit.Assert.assertTrue("the hints are there", hintsShown("Next", "Select", "Back").isNotEmpty())
-        org.junit.Assert.assertEquals(touch, places())
+        org.junit.Assert.assertEquals("no hints", emptyList<String>(), hintsShown("Select")); org.junit.Assert.assertEquals(touch, places())
+        org.junit.Assert.assertTrue("the key stands in Back", key("pad") > without + 1000)
         rule.runOnUiThread { vm.set { it.copy(controllerMode = 2) } }; settle(600)
         org.junit.Assert.assertEquals(touch, places())
     })
@@ -1926,7 +1945,11 @@ abstract class FirelightShotsTest {
             val den = buttons()[0].layoutInfo.density.density
             org.junit.Assert.assertEquals("step $st", if (st == 0) 1 else if (st == 5) 3 else 2, buttons().size)
             whole("step $st, mode $pad")
-            for (n in buttons()) org.junit.Assert.assertTrue("step $st: in the last line ${n.boundsInRoot} of ${height()}", n.boundsInRoot.top >= height() - 56 * den && n.boundsInRoot.bottom <= height())
+            // one row 16 above the edge; of three buttons the middle one may stand above the other two
+            val low = buttons().filter { it.boundsInRoot.bottom > height() - 17 * den }
+            org.junit.Assert.assertTrue("step $st: ${low.size} in the last line", low.size == buttons().size || (st == 5 && low.size == 2))
+            for (n in buttons()) org.junit.Assert.assertTrue("step $st: ${n.boundsInRoot} of ${height()}", n.boundsInRoot.bottom <= height() - 15 * den && n.boundsInRoot.height >= 56 * den - 1.5f)
+            org.junit.Assert.assertEquals("step $st: as wide as the screen but 16 at each side", rule.onRoot().fetchSemanticsNode().size.width - 32 * den, low.maxOf { it.boundsInRoot.right } - low.minOf { it.boundsInRoot.left }, 2f)
         }
         // the last step: onto a button, then the bar, the keyboard, both and nothing again
         repeat(8) { press(down); settle(80) }
@@ -1942,6 +1965,89 @@ abstract class FirelightShotsTest {
     })
     @Test @Config(qualifiers = "w360dp-h640dp-port-mdpi") fun setupPhone360() = setupNarrowPhone("real_phone360_setup_done")
     @Test @Config(qualifiers = "w411dp-h891dp-port-mdpi") fun setupPhone411() = setupNarrowPhone("real_phone411_setup_done")
+
+    // ---- held upright on a phone with a real camera
+    /** Android itself reports a camera of 52 by 60 in the top edge, in the middle: the strip is as high as it, and the header follows right below. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneCutout() = real("real_phone_cutout", artLibrary { it.copy(controllerMode = 2) }, open = snes, then = { _, settle ->
+        val view = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.node.RootForTest as androidx.compose.ui.platform.ViewRootForTest).view
+        fun back() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.TestTag, "button:44")).fetchSemanticsNodes().minByOrNull { it.boundsInRoot.top }!!.let { it.boundsInRoot.top to it.layoutInfo.density.density }
+        val (before, den) = back()
+        rule.runOnUiThread {
+            val hole = android.view.DisplayCutout(android.graphics.Insets.of(0, 60, 0, 0), null, android.graphics.Rect(262, 0, 314, 60), null, null)
+            val root = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(view, "getViewRootImpl")
+            val state = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(root, "getInsetsController"), "getState")
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(state, "setDisplayCutout", org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.view.DisplayCutout::class.java, hole))
+            org.robolectric.util.ReflectionHelpers.setField(root, "mLastWindowInsets", null)
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view.parent as android.view.View, androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(
+                // a device names the camera's room as insets too
+                android.view.WindowInsets.Builder(view.rootWindowInsets).setInsets(android.view.WindowInsets.Type.displayCutout(), android.graphics.Insets.of(0, 60, 0, 0)).setDisplayCutout(hole).build(),
+            ))
+        }
+        settle(900)
+        org.junit.Assert.assertEquals("Android reports it", 60, view.rootWindowInsets.displayCutout!!.safeInsetTop)
+        org.junit.Assert.assertEquals("the strip grew from 24 to the camera's height, and nothing more", 60 - 24 * den, back().first - before, 1.5f)
+    })
+
+    // ---- the hints of a window, and how high a hint can be tapped
+    private val pageWords = arrayOf("Play", "Options", "Favorite", "Systems", "Menu", "Tab", "Page")
+    /** A tap at the very top of the bar, over the middle of a hint. */
+    private fun tapAbove(word: String, settle: (Long) -> Unit) {
+        val root = rule.onRoot().fetchSemanticsNode(); val den = tagged().firstOrNull()?.layoutInfo?.density?.density ?: root.layoutInfo.density.density
+        val at = rule.onAllNodes(has(word), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.top > root.size.height * 0.88f }.maxByOrNull { it.boundsInRoot.left }!!.boundsInRoot
+        rule.onRoot().performTouchInput { click(Offset(at.center.x, root.size.height - 54 * den)) }; settle(700)
+    }
+    private fun covered(vm: AppViewModel) = app.hearth.home.ui.ownBar(vm)
+    private fun windowBar(name: String, change: (Settings) -> Settings = { it }) = real(name, artLibrary { change(it.copy(controllerMode = 1)) }, open = snes, then = { vm, settle ->
+        org.junit.Assert.assertTrue("the page's own first", "Play" in hintsShown(*pageWords)); org.junit.Assert.assertFalse(covered(vm))
+        // Close is the only button
+        for (w in listOf(Dlg.Info("What happened", "A sentence."), Dlg.About)) {
+            rule.runOnUiThread { vm.dialog = w }; settle(700)
+            org.junit.Assert.assertTrue(covered(vm)); org.junit.Assert.assertEquals(listOf("Close"), hintsShown("Close", "Select", "Back"))
+            tapAbove("Close", settle); org.junit.Assert.assertNull("A Close closes it", vm.dialog)
+        }
+        // the others, and the menu of a game
+        for (w in listOf(Dlg.Confirm("Remove SNES?", "The games stay.") {}, Dlg.GameMenu(vm.gameById("snes-2")!!), Dlg.Pick("Sort games by", listOf("Name", "Last played"), 0) {}, Dlg.Slider("Background blur", 0, 30, 12, "") {})) {
+            rule.runOnUiThread { vm.dialog = w }; settle(900)
+            org.junit.Assert.assertTrue(covered(vm)); org.junit.Assert.assertEquals("" + w.javaClass.simpleName, if (w is Dlg.Slider) listOf("Back") else listOf("Select", "Back"), hintsShown("Select", "Back"))
+            tapAbove("Back", settle); org.junit.Assert.assertNull("B Back closes it", vm.dialog)
+        }
+        // the Start menu opens from the bar, and a page has a bar of its own
+        for (w in listOf(Dlg.Pick("Menu", listOf("One"), -1, menu = true) {}, Dlg.Text("Name", "") {}, Dlg.Licences(), Dlg.Tour)) { rule.runOnUiThread { vm.dialog = w }; org.junit.Assert.assertFalse("" + w.javaClass.simpleName, covered(vm)); rule.runOnUiThread { vm.dialog = null }; settle(300) }
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.") {} }; settle(900)
+    })
+    @Test fun windowHintsInTheBar() = windowBar("real_window_hints")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowHintsInTheBar43() = windowBar("real_window_hints_43")
+    @Test fun windowHintsLight() = windowBar("real_window_hints_light") { it.copy(theme = ThemeMode.LIGHT) }
+    /** Over the quick menu they stand where its own were. */
+    @Test fun windowHintsInTheQuickMenu() = real("real_window_hints_qam", artLibrary { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Restart the device?", "Apps that are open are closed.") {} }; settle(900)
+        org.junit.Assert.assertEquals(listOf("Select", "Back"), hintsShown("Select", "Back"))
+    }) { vm -> snes(vm); vm.qamTab = "shortcuts"; vm.qam = true }
+    /** Without hints, and in the setup, a window has none either. */
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneWindowWithoutHints() = real("real_phone_window", artLibrary { it.copy(controllerMode = 2) }, open = snes, then = { vm, settle ->
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.") {} }; settle(900); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select", "Back"))
+    })
+    @Test fun setupWindowWithoutHints() = real("real_setup_window", setupData(1) { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        rule.runOnUiThread { vm.dialog = Dlg.CreateFolder }; settle(900); org.junit.Assert.assertFalse(covered(vm)); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select"))
+    })
+    /** A tap at the upper edge of the bar counts for each hint, for L1 and R1 one by one. */
+    @Test fun hintsAreAsHighAsTheBar() = real("real_hints_tapped", artLibrary { it.copy(controllerMode = 1, gameStyle = 0) }, open = snes, then = { vm, settle ->
+        val got = mutableListOf<Pad>()
+        val job = with(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { this.launch { app.hearth.home.InputBus.events.collect { got += it } } }
+        try {
+            tapAbove("Favorite", settle); org.junit.Assert.assertEquals(listOf(Pad.Y), got.toList())
+            tapAbove("Options", settle); org.junit.Assert.assertEquals(listOf(Pad.Y, Pad.X), got.toList())
+            rule.runOnUiThread { vm.dialog = null }; settle(500)
+            rule.runOnUiThread { vm.openSettingsPage(SettingsPages.LIBRARY) }; settle(900); got.clear()
+            val root = rule.onRoot().fetchSemanticsNode().size
+            for ((k, p) in listOf("L1" to Pad.L1, "R1" to Pad.R1)) {
+                val b = rule.onAllNodes(has(k), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.top > root.height * 0.88f }
+                val at = b.first().boundsInRoot; val den = tagged()[0].layoutInfo.density.density
+                rule.onRoot().performTouchInput { click(Offset(at.center.x, root.height - 54 * den)) }; settle(500)
+                org.junit.Assert.assertEquals(k, p, got.lastOrNull())
+            }
+        } finally { job.cancel() }
+    })
 
     // ---- the search and the bar
     private fun pad(p: Pad) = org.junit.Assert.assertTrue(app.hearth.home.InputBus.events.tryEmit(p))
@@ -2005,8 +2111,11 @@ abstract class FirelightShotsTest {
             val b = tagged()
             org.junit.Assert.assertTrue("step $st: its buttons", b.size >= if (st == 0) 1 else 2)
             val den = b[0].layoutInfo.density.density
-            for (n in b) org.junit.Assert.assertTrue("step $st: ${texts(n)} is in the line of the hints and full: ${n.boundsInRoot}", n.boundsInRoot.top >= h - 56 * den && n.boundsInRoot.height >= 44 * den - 1.5f)
-            places += b.minOf { it.boundsInRoot.left }
+            for (n in b) { org.junit.Assert.assertEquals("step $st: ${texts(n)} is in the last line", h - 72 * den, n.boundsInRoot.top, 2f); org.junit.Assert.assertEquals("and full", 56 * den, n.boundsInRoot.height, 2f) }
+            org.junit.Assert.assertEquals("step $st: no hints", emptyList<String>(), hintsShown("Select"))
+            org.junit.Assert.assertEquals("step $st", if (st == 0) 1 else if (st == 5) 3 else 2, b.size)
+            org.junit.Assert.assertTrue("step $st: the main one at the right", texts(b.maxByOrNull { it.boundsInRoot.left }!!).any { it in listOf("Next", "Skip", "Start Hearth") })
+            places += b.maxOf { it.boundsInRoot.right }
             // from the first thing in the step
             repeat(12) { press(up); settle(60) }
             org.junit.Assert.assertFalse("step $st: up leads into the step", onButton())
