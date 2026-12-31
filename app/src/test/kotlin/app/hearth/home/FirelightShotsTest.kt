@@ -2316,18 +2316,32 @@ abstract class FirelightShotsTest {
             m.options.indexOf(look).let { if (it >= 0) org.junit.Assert.assertEquals(FireIcons.lookForGames, m.icons!![it]) }
             onRow("Settings"); rule.runOnUiThread { vm.dialog = null }; settle(300)
         }
-        rule.runOnUiThread { vm.stack = listOf(Screen.Platforms, Screen.Games("snes")) }; settle(700); startMenu(settle, vm)
+        rule.runOnUiThread { vm.stack = listOf(Screen.Platforms, Screen.Games("snes")) }; settle(700); startMenu(settle, vm); goesOn(true)
     })
     @Test fun startMenuRows() = startMenus("real_start_menu", true, true)
     @Test fun startMenuRowsTurnedOff() = startMenus("real_start_menu_off", true, false)
     @Test fun startMenuRowsWithout() = startMenus("real_start_menu_without", true, null)
     @Test fun startMenuRowsNoRoot() = startMenus("real_start_menu_no_root", false, null)
+    /** A menu just opened: where it [scrolls], its lower edge goes through the middle of a row, else every row is whole. */
+    private fun goesOn(scrolls: Boolean) {
+        val shares = rule.onAllNodes(androidx.compose.ui.test.isFocusable()).fetchSemanticsNodes().filter { pressable(it) && texts(it).firstOrNull() in menuNames }.map { it.boundsInRoot.height / it.size.height }.filter { it > 0f }
+        org.junit.Assert.assertTrue("rows in view", shares.size > 1)
+        val cut = shares.filter { it < 0.98f }
+        if (scrolls) org.junit.Assert.assertTrue("one row is cut in its middle: $shares", cut.size == 1 && cut[0] in 0.42f..0.58f) else org.junit.Assert.assertTrue("$shares", cut.isEmpty())
+    }
+    private val menuNames = setOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform", "Switch apps", "Play", "Favorite", "How it plays", "Artwork and name", "Description", "Reset times played", "Hide this game")
+    @Test fun menuEndsInARow() {
+        val h = { a: List<Int>, b: Int, c: Int -> app.hearth.home.ui.menuHeight(a, b, c) }
+        org.junit.Assert.assertEquals("all fit", 160, h(listOf(50, 50, 50), 2, 160)); org.junit.Assert.assertEquals("just", 154, h(listOf(50, 50, 50), 2, 154))
+        org.junit.Assert.assertEquals("between two rows", 77, h(listOf(50, 50, 50), 2, 103)); org.junit.Assert.assertEquals("the middle of the third", 129, h(listOf(50, 50, 50), 2, 140))
+        org.junit.Assert.assertEquals("a higher row", 87, h(listOf(50, 70, 50), 2, 125)); org.junit.Assert.assertEquals("not measured yet", 100, h(listOf(50, 0, 50), 2, 100)); org.junit.Assert.assertEquals("very low", 20, h(listOf(50, 50), 2, 20))
+    }
     /** The menu with its last row in view: where it is longer than the screen it scrolls there. */
-    private fun startMenuEnd(name: String, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(controllerMode = 1, rootGranted = true) }, open = snes, then = { vm, settle -> startMenu(settle, vm); to("Switch apps", settle); settle(500) })
+    private fun startMenuEnd(name: String, scrolls: Boolean = true, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(controllerMode = 1, rootGranted = true) }, open = snes, then = { vm, settle -> startMenu(settle, vm); goesOn(scrolls); to("Switch apps", settle); settle(500) })
     @Test fun startMenuEnd() = startMenuEnd("real_start_menu_end")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun startMenuEnd43() = startMenuEnd("real_start_menu_end_43")
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun startMenuEndSquare() = startMenuEnd("real_start_menu_end_square")
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun startMenuEndPhone() = startMenuEnd("real_start_menu_end_phone")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun startMenuEndPhone() = startMenuEnd("real_start_menu_end_phone", false)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun startMenuEndSide() = startMenuEnd("real_start_menu_end_side")
     @Test fun startMenuEndLight() = startMenuEnd("real_start_menu_end_light") { it.copy(theme = ThemeMode.LIGHT) }
     @Test fun startMenuEndAmoled() = startMenuEnd("real_start_menu_end_amoled") { it.copy(theme = ThemeMode.AMOLED) }
@@ -2379,6 +2393,10 @@ abstract class FirelightShotsTest {
         val h = rule.onRoot().fetchSemanticsNode().size.height; val low = rule.onAllNodes(has("Hide this game")).fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.bottom } ?: 0f
         org.junit.Assert.assertTrue("above the bar: $low of $h", low <= h - 56 * tagged()[0].layoutInfo.density.density + 1)
     })
+    private fun gameMenuGoesOn(name: String, scrolls: Boolean) = real(name, more { it.copy(perGameEmulator = true, controllerMode = 1) }, open = snes, then = { _, settle -> pad(Pad.X, settle); settle(400); goesOn(scrolls) })
+    @Test fun gameMenuGoesOn() = gameMenuGoesOn("real_menu_goes_on", true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun gameMenuGoesOn43() = gameMenuGoesOn("real_menu_goes_on_43", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun gameMenuGoesOnPhone() = gameMenuGoesOn("real_menu_goes_on_phone", false)
     @Test fun gameMenu() = gameMenu("real_menu_game")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun gameMenu43() = gameMenu("real_menu_game_43")
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun gameMenuSquare() = gameMenu("real_menu_game_square")
@@ -2612,12 +2630,16 @@ abstract class FirelightShotsTest {
 
     /** The fourth card of the quick menu's tour: the tab Activity is open and marked. */
     private fun activityCard(name: String, pad: Int) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, open = { vm -> snes(vm); vm.startQamTour() }, then = { vm, settle ->
-        rule.runOnUiThread { vm.qamTourGo(3) }; settle(900); org.junit.Assert.assertEquals("activity", vm.qamTab); org.junit.Assert.assertNotNull(vm.tourTargets["qam-content"])
+        rule.runOnUiThread { vm.qamTourGo(3) }; settle(900); org.junit.Assert.assertEquals("activity", vm.qamTab); 
+        val card = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tour-card")).fetchSemanticsNodes().single().boundsInRoot; val tab = vm.tourTargets["qam-content"]!!
+        org.junit.Assert.assertFalse("the tab $tab under the card $card", tab.overlaps(card))
         val text = "Activity shows downloads, searches and your last starts. " + if (pad == 1) "A game's own options are under X on the game." else "Hold a game for its own options."
         org.junit.Assert.assertTrue(rule.onAllNodes(has(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     })
     @Test fun activityCard() = activityCard("real_tour_activity", 1)
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun activityCard43() = activityCard("real_tour_activity_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun activityCardSquare() = activityCard("real_tour_activity_square", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun activityCardTouch43() = activityCard("real_tour_activity_touch_43", 2)
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun activityCardPhone() = activityCard("real_tour_activity_phone", 2)
 
     // ---- the setup

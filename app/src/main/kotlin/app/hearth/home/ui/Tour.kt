@@ -405,6 +405,11 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                 val x = (target.center.x - cardWpx / 2).coerceIn(edge + camL, maxOf(edge + camL, wPx - cardWpx - edge - camR))
                 Modifier.align(Alignment.TopStart).offset { IntOffset(x.toInt(), (target.bottom + gap).toInt()) }
             }
+            // on 4:3 and a square screen the menu is a sheet too: the card stands above the open tab it marks, not over it
+            step == 3 && LocalCompact.current -> Modifier.align(Alignment.TopCenter).layout { m, c ->
+                val pl = m.measure(c)
+                layout(pl.width, pl.height) { pl.place(0, (target.top - 6.dp.toPx() - pl.height).coerceIn(4.dp.toPx(), edge).toInt()) }
+            }
             else -> {
                 val x = (target.left - gap - cardWpx).coerceIn(edge + camL, maxOf(edge + camL, wPx - cardWpx - edge - camR))
                 Modifier.align(Alignment.CenterStart).offset { IntOffset(x.toInt(), 0) }

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.border
 import app.hearth.home.ui.firelight.hearth.LocalOnSolid
 import app.hearth.home.ui.firelight.FireIcons
@@ -312,6 +313,35 @@ private fun ColumnScope.DLazy(
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) = Airy { LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fireListFade(state), state, verticalArrangement = Arrangement.spacedBy(gap), content = content) }
 
+/**
+ * The rows of a menu. Where not all of them fit, the list ends in the middle of a row, so it shows that it goes on: between two rows nothing would tell.
+ */
+@Composable
+private fun ColumnScope.MenuList(count: Int, row: @Composable (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    val gap = 2.dp
+    // as high as each row really is: one with its value on a second line is higher
+    val heights = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    Airy {
+        Column(
+            Modifier.weight(1f, fill = false).layout { m, c ->
+                val pl = m.measure(c.copy(minHeight = 0, maxHeight = menuHeight(List(count) { heights[it] ?: 0 }, gap.roundToPx(), c.maxHeight)))
+                layout(pl.width, pl.height) { pl.place(0, 0) }
+            }.fireListFade(scroll).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) { repeat(count) { i -> Box(Modifier.onSizeChanged { heights[i] = it.height }) { row(i) } } }
+    }
+}
+
+/** How high the list of a menu may get in [room]: all of it where the [rows] fit, else down to the middle of the last row that reaches so far. */
+internal fun menuHeight(rows: List<Int>, gap: Int, room: Int): Int {
+    if (rows.any { it <= 0 } || rows.sum() + gap * (rows.size - 1) <= room) return room
+    var top = 0
+    var end = 0
+    for (h in rows) { if (top + h / 2 <= room) end = top + h / 2; top += h + gap }
+    return if (end > 0) end else room
+}
+
 /** The name of the game or app over its small menu. */
 @Composable
 private fun MenuTitle(text: String) = Label(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), FireType.MENU_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
@@ -344,11 +374,10 @@ private fun ColumnScope.MenuRows(title: String, rows: List<MenuRow>, at: String?
     val fr = rememberAutoFocus()
     val first = remember { rows.indexOfFirst { it.name == at }.coerceAtLeast(0) }
     MenuTitle(title)
-    DBody(gap = 2.dp) {
-        rows.forEachIndexed { i, r ->
-            androidx.compose.runtime.key(r.name) {
-                SettingRow(r.name, r.sub, r.value, if (i == first) Modifier.focusRequester(fr) else Modifier, icon = r.icon, dot = r.dot) { press(r.name); r.act() }
-            }
+    MenuList(rows.size) { i ->
+        val r = rows[i]
+        androidx.compose.runtime.key(r.name) {
+            SettingRow(r.name, r.sub, r.value, if (i == first) Modifier.focusRequester(fr) else Modifier, icon = r.icon, dot = r.dot) { press(r.name); r.act() }
         }
     }
 }
@@ -511,15 +540,14 @@ private fun ColumnScope.LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod
 private fun ColumnScope.PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
     val fr = rememberAutoFocus()
     if (!pick.menu) DTitle(pick.title)
-    DLazy(gap = 2.dp) {
-        itemsIndexed(pick.options) { i, name ->
-            SettingRow(name, pick.subs?.getOrNull(i), if (pick.selected < 0) pick.values?.getOrNull(i) else if (i == pick.selected) "✓" else "☐", if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
-                pick.next?.let { vm.focusAfterDialog(it) }
-                vm.dialog = null
-                pick.onPick(i)
-            }
+    val row = @Composable { i: Int ->
+        SettingRow(pick.options[i], pick.subs?.getOrNull(i), if (pick.selected < 0) pick.values?.getOrNull(i) else if (i == pick.selected) "✓" else "☐", if (i == pick.selected.coerceIn(0, pick.options.lastIndex)) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i)) {
+            pick.next?.let { vm.focusAfterDialog(it) }
+            vm.dialog = null
+            pick.onPick(i)
         }
     }
+    if (pick.menu) MenuList(pick.options.size) { row(it) } else DLazy(gap = 2.dp) { items(pick.options.size) { row(it) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
