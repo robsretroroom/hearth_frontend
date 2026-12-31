@@ -2424,6 +2424,7 @@ abstract class FirelightShotsTest {
         fun hints() = hintsShown("Open", "Options", "Search", "Library", "Menu")
         settle(500); onTile("Super Metroid")
         org.junit.Assert.assertEquals(listOf("Open", "Options", "Search", "Library", "Menu") - gone.toSet(), hints())
+        val bar = hints(); startMenu(settle, vm); org.junit.Assert.assertEquals("the bar behind the Start menu stays as it was", bar, hints()); rule.runOnUiThread { vm.back() }; settle(500); onTile("Super Metroid")
         pad(Pad.X, settle); org.junit.Assert.assertEquals("the options of that game", "snes-8", (vm.dialog as Dlg.GameMenu).game.id); rule.runOnUiThread { vm.back() }; settle(500)
         var platform = false; var none = false
         for (n in 0..14) {
@@ -2599,6 +2600,16 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun tourCardClearTouchSquare() = cardClear("real_tour_clear_touch_square", 2)
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun tourCardClearTouchPhone() = cardClear("real_tour_clear_touch_phone", 2)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun tourCardClearTouchSide() = cardClear("real_tour_clear_touch_side", 2)
+
+    /** The fourth card of the quick menu's tour: the tab Activity is open and marked. */
+    private fun activityCard(name: String, pad: Int) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, open = { vm -> snes(vm); vm.startQamTour() }, then = { vm, settle ->
+        rule.runOnUiThread { vm.qamTourGo(3) }; settle(900); org.junit.Assert.assertEquals("activity", vm.qamTab); org.junit.Assert.assertNotNull(vm.tourTargets["qam-content"])
+        val text = "Activity shows downloads, searches and your last starts. " + if (pad == 1) "A game's own options are under X on the game." else "Hold a game for its own options."
+        org.junit.Assert.assertTrue(rule.onAllNodes(has(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+    })
+    @Test fun activityCard() = activityCard("real_tour_activity", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun activityCard43() = activityCard("real_tour_activity_43", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun activityCardPhone() = activityCard("real_tour_activity_phone", 2)
 
     // ---- the setup
     /** Rows of cards stand 12 apart, two cards beside each other 24, and a message stands 12 above the large buttons. */

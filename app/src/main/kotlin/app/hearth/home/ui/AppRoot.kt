@@ -23,6 +23,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -229,6 +233,11 @@ fun AppRoot(vm: AppViewModel) {
                     }
                     Layer(Unit) { QamPanel(vm) }
                     }
+                    // where the focus waits while one window is swapped for another
+                    Box(
+                        Modifier.focusRequester(vm.windowPark).onFocusChanged { vm.windowParked = it.isFocused; if (!it.isFocused) vm.windowParkOn = false }
+                            .focusProperties { canFocus = vm.windowParkOn }.focusable(),
+                    )
                     Layer(vm.dialog) { DialogHost(vm) }
                     Overlays(vm)
                     if (vm.setupSplash) SetupSplash(vm)

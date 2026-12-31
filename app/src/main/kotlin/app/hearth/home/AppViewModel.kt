@@ -154,12 +154,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var dialogState by mutableStateOf<Dlg?>(null)
     /** The windows that wait under the open one, see [Dlg.Base]. */
     private var under: List<Dlg> = emptyList()
+    /**
+     * Where the focus waits between two windows, out of sight and beside the page. Without it Android would give it to the first item of the page behind: a list
+     * that was moved on goes back to that, and the row that opened the first window is gone when the focus should return to it. It stands in AppRoot.
+     */
+    val windowPark = androidx.compose.ui.focus.FocusRequester()
+    /** Only then it can take the focus, so the D-pad never finds it. */
+    var windowParkOn = false
+    var windowParked = false
+    private fun parkBetweenWindows() {
+        windowParkOn = true
+        dialogLetsGo = true
+        runCatching { windowPark.requestFocus() }
+        dialogLetsGo = false
+        // by touch nothing has the focus, so there is nothing to keep
+        viewModelScope.launch { delay(600); if (!windowParked) windowParkOn = false }
+    }
     /** Closes the open window and those that wait under it: what comes now starts a game, opens another app or leads to another page. */
     fun leaveWindows() { under = emptyList(); dialog = null }
     var dialog: Dlg?
         get() = dialogState
         set(v) {
             val now = dialogState
+            // from one window to the next, there and back: the row with the focus goes away before the new one has it
+            if (now != null && v !== now && (v != null || under.isNotEmpty())) parkBetweenWindows()
             if (v != null && now is Dlg.Base && (now !is Dlg.GameMenu || v is Dlg.GamePart)) under = under + now
             if (v == null && now != null && under.isNotEmpty()) { dialogState = under.last(); under = under.dropLast(1); Sounds.closed(); return }
             if (v != null && dialogState == null) { focusBeforeDialog = app.hearth.home.ui.LastFocus.current; screenBeforeDialog = stack.lastOrNull() }

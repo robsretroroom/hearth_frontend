@@ -224,7 +224,11 @@ private fun PlatformsNormal(vm: AppViewModel) {
     // the tile's own place for the focus: while something else has it (a button, the header), X does nothing
     var tileFocus by remember { mutableStateOf<FocusRequester?>(null) }
     fun onTile(t: Tile) { focusedTile = t.id; tileFocus = LastFocus.current }
-    val x = if (tileFocus != null && tileFocus === LastFocus.current) tiles.find { it.id == focusedTile }?.let { options(it) } else null
+    // Behind the Start menu and the quick menu the bar stays as it was, or its hints would jump when one of them opens. A tour marks hints of its own, without X
+    val tileHad = remember { booleanArrayOf(false) }
+    if (vm.dialog == null && !vm.qamUp) tileHad[0] = tileFocus != null && tileFocus === LastFocus.current
+    else if (vm.dialog is Dlg.Tour || vm.dialog is Dlg.QamTour) tileHad[0] = false
+    val x = if (tileHad[0]) tiles.find { it.id == focusedTile }?.let { options(it) } else null
     // the game of the card Continue was hidden or removed in its options, and the card is gone with it
     var asked by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(vm.dialog == null, last?.id) {
