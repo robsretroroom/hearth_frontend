@@ -64,7 +64,7 @@ Hearth draws that tile itself (`HearthTileSmallName`). Also in it:
   and `CLAUDE.md` and this file come along. Until then a new chat is told the branch. When: only Paul's word.
 - **Order of the full versions of 0.3.0:** Ember, Wildfire and Woodpile first, then Cauldron and Skewer, then Hearth, Roost last. Each one only when Paul
   says so.
-- **Google's check of developers from 2027 on** concerns all seven apps. The guide chat takes care of it; nothing to do here.
+- **Google's check of developers from 2027 on** concerns all seven apps. Paul decides about it before the full versions; nothing to do here.
 - **Icon:** stays as it is. The smaller keys (33) on the page for typing a text stay. No "more" button: holding opens the options.
 - **"Include pre-releases"** is on at first with a test version. Whether Paul has set it is kept outside the library file and the backups.
 - **A game with its `.nutshell`** is one entry: the picked emulator starts it, else the app that made it, else the platform. Only equal title IDs count, never
