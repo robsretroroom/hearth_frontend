@@ -10,6 +10,8 @@ the release: he gets the report first and says "release". Then steps 4 to 6 of `
 ## List for the next version
 Nothing is agreed yet. Noticed with rc30, for Paul to decide:
 - Home on a square screen: long names of platforms are cut ("Game Boy Ad…") or broken inside a word ("PlayStati-on"). It was so before.
+- Setup, Extras, in the edition with the quick menu on a very low screen (640 x 320): five cards need a third row, so the step scrolls there, and "Quick menu" is out of
+  sight at first. On 16:9 all five fit.
 - The window "The game did not start" still shows Android's own words for the error.
 
 ## Open faults
