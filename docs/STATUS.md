@@ -26,11 +26,33 @@ Only words change: what the rows do, their order, icons, the focus and his own p
    To watch: `MenuRows` and the `Dlg.Pick` of `askAgain` have only a title so far, the line with the name is new. The focus comes back by a row's name (`dlg.at`), so a name is the
    same everywhere. By calculation all lines fit; the tightest is "The right name finds better artwork" (206 of about 214 beside a "›"). Only the pictures prove it.
 
-**Kit 44** is planned, not built: wait for Paul's message and leave the submodule as it is. On the guide chat's list for it is a smaller size for a name in `FireTile`; until then
-Hearth draws that tile itself (`HearthTileSmallName`). Also in it:
-- **The Start menu and the menu on X** become the same blurred glass, 82 % solid; fully solid on AMOLED and over a game. Hearth draws its X menu itself (`Dialogs.kt`), so that one is
-  work of its own here. Paul sees it in Light first.
-- `FireScrollTabs` keeps the open tab whole when its row gets narrower.
+**Decided by Paul after the big check (1 January), waits for his next message and "start".** The numbers, pictures and exact words are in `firelight_kit`, branch `main`,
+`mockups/README.md`: read it at GitHub, the submodule stays. Where a picture and the guide differ, the guide counts.
+- **3** Settings: shorter second lines for Start screen, Return to the last game, Icon pack and Interface sounds. The whole text stays in "About this setting".
+- **4** View Cards: by touch on 4:3 and square a smaller cover, so the details fit whole; "Play" on a phone gets the filled play sign.
+- **5** "Order of platforms": the header of every page (back, time, battery), "Done" stays at the right. B, the arrow and "Done" all keep the order.
+- **6** Phone upright: a download is only an ember and its percentage in the header. Wide screens keep the card.
+- **7** A game's page on 3:2: the last line gets all the room beside the measured hints, else it stands above them. With a picture on 3:2.
+- **15** Rows under "Access": ember or coal, "Allowed" or "Not allowed", "Allow in Android settings" below the name after a no; Hearth's own window says why first.
+- **17** Words: a question's button says what happens, not "Confirm"; "Done" for "OK" when a platform is set up, without "B cancels."; "Games folder", "Folder", "Looking for new games".
+- **21** The chime is for news: the last column of the table counts.
+- **23** The tour's cards: "Back" with "Skip tour" right beside it, "Next" at the far right; where they don't fit, "Next" alone below at the right.
+- **The sign after a value:** "›" on every row that opens a choice.
+
+Asked, Paul hasn't answered yet:
+- 15: the root row after a no. "Allow in Android settings" isn't true there, the root app asks. Suggested: its line stays "Lists and closes running apps", and "No root found" stays.
+- 17: questions the table doesn't name. Suggested: "Turn off" (root), "Apply" (launch profiles), "Use SteamGridDB", "Continue" (allow installing emulators; its text names "Confirm" too).
+- 21: changes sounds in the update, which stays as in rc30. Suggested: only the sounds change, nothing else.
+- The sign after a value: its picture also has shorter second lines for "Button layout" and "Letter on the button". Suggested: take them too.
+
+**Kit 44** is planned, not built: wait for Paul's message, leave the submodule as it is and build none of this here.
+- **1** waits for kit 44: "Starting", a name in two lines is centred.
+- **2** waits for kit 44: the kit darkens the accent on Light. Then Hearth's own darkening (22 %, `accentFor` in `UiKit.kt`) goes out, or it is done twice.
+- **16** waits for kit 44: the menu on X is the kit's small card, 300 wide, beside the game. It and the Start menu become the same blurred glass, 82 % solid; fully solid on AMOLED and over
+  a game. Hearth draws its X menu itself today (`Dialogs.kt`). Paul sees it in Light first.
+- **19** waits for kit 44: one second line for each shared setting, from the kit.
+- **22** waits for kit 44: a preview of the theme in "Look and sound".
+- Also in it: `FireScrollTabs` keeps the open tab whole when its row gets narrower; `FireTile` gets a smaller size for a name (until then `HearthTileSmallName`).
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
