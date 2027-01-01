@@ -2,7 +2,8 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc30** (`e9496ff`, a pre-release), versionCode 57, kit 43 (`e81ab4d`): Paul's answer to `docs/GUIDE-CHECK.md`, which stays until the guide chat has checked it. Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc30** (`e9496ff`, a pre-release), versionCode 57, kit 43 (`e81ab4d`). The guide chat has checked it. Newest full version: 0.2.2.
+`docs/GUIDE-CHECK.md` stays until the guide chat's big check of all seven apps is done.
 
 ## List for the next version
 **Agreed with Paul, waits for his "start": clearer words for the artwork of a game.** Hearth and Cauldron get exactly the same; the guide on `main` (`adb102e`) has them.
@@ -22,8 +23,8 @@ Only words change: what the rows do, their order, icons, the focus and his own p
 
    Hearth's settings have no search, so that part falls away here.
 
-Noticed with rc30:
-- For the guide chat: the kit's `FireTile` has no size for its name. Hearth draws a tile with a smaller name itself (`HearthTileSmallName`), the same look.
+**Kit 44** is planned, not built: wait for Paul's message and leave the submodule as it is. On the guide chat's list for it is a smaller size for a name in `FireTile`; until then
+Hearth draws that tile itself (`HearthTileSmallName`).
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
