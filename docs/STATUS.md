@@ -5,14 +5,13 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version
-**Decided by Paul (1 January), waits for his message and "start":** one small sign for running work, in place of the loading line, the pill at the top and the card of a download. The rule
-stands in the guide (`FIRELIGHT.md` on the kit's `main`).
-
-Noticed with rc31, to ask Paul about:
-- **A page after a crash:** `rounds/rc31.md` asks for a picture of Hearth's own, but Hearth has no such page at all. There is only the kit's drawing of one with Hearth's words
-  (the test picture `crash`). Suggested: build it as the guide says ("Hearth stopped", Continue, Copy details) and show a picture first.
-- On a square screen with the quick menu the title "Home and layout" ends in "…". It did before too. Suggested: the title gets smaller letters where it doesn't fit.
-- In Settings, System the line under "Simulate screen" is longer than two lines on a phone. Suggested: "Shows Hearth as on another screen".
+**Decided by Paul (1 January). Build nothing of it before his "start":**
+- **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
+- **A page after a crash** (Hearth has none today), as the guide has it: "Hearth stopped", one sentence that also says what is safe, "Continue" and "Copy details". Nothing is sent by
+  itself, and the details contain no keys or passwords. If Hearth crashes again right away it must not go round in a circle, because it is also the Home app: with a test.
+  **Show Paul a picture first,** in 16:9 and on a phone upright.
+- **"Home and layout"** on a square screen with the quick menu: smaller letters where the title doesn't fit.
+- **"Simulate screen":** the line is "Shows Hearth as on another screen".
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
