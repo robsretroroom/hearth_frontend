@@ -3,7 +3,7 @@
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
 **Newest test version: 0.3.0-rc30** (`e9496ff`, a pre-release), versionCode 57, kit 43 (`e81ab4d`). The guide chat has checked it. Newest full version: 0.2.2.
-`docs/GUIDE-CHECK.md` stays until the guide chat's big check of all seven apps is done.
+`docs/GUIDE-CHECK.md` stays until the guide chat's big check of all seven apps is done. Nothing is being built.
 
 ## List for the next version
 **Agreed with Paul, waits for his "start": clearer words for the artwork of a game.** Hearth and Cauldron get exactly the same; the guide on `main` (`adb102e`) has them.
@@ -16,15 +16,16 @@ Only words change: what the rows do, their order, icons, the focus and his own p
 3. The window behind "Download again": that title, below it the game's or the platform's name. "Artwork": "Cover, background and logo". "Details": "Release date, genre,
    description and more". The warning about pictures he chose himself stays, word for word.
 4. A platform's page: "Get again" -> "Download again". The rest of the row and "Get missing artwork" stay.
-5. "Wide capsule" -> "Wide cover" wherever one can read it: the tab in the window for the artwork, the settings, their search, the README. Names in the code stay.
-6. All else that says "Get again", "Rename" or "Choose artwork" for this follows: messages, TalkBack, button help, the tour's card "A game", the search in the settings. The old
-   words still find the rows there.
+5. "Wide capsule" -> "Wide cover" wherever one can read it: the tab in the window for the artwork, the settings. The README doesn't have it. Names in the code stay.
+6. All else that says "Get again", "Rename" or "Choose artwork" for this follows: messages, TalkBack, button help, the tour's card "A game"
+   ("artwork, name and emulator"). Hearth's settings have no search, so nothing to do there.
 7. Tests: no word cut and no line below a row broken, in 16:9, 4:3, square, on a phone upright and sideways, for the small menu too. New pictures of both windows in every shape.
 
-   Hearth's settings have no search, so that part falls away here.
-
 **Kit 44** is planned, not built: wait for Paul's message and leave the submodule as it is. On the guide chat's list for it is a smaller size for a name in `FireTile`; until then
-Hearth draws that tile itself (`HearthTileSmallName`).
+Hearth draws that tile itself (`HearthTileSmallName`). Also in it:
+- **The Start menu and the menu on X** become the same blurred glass, 82 % solid; fully solid on AMOLED and over a game. Hearth draws its X menu itself (`Dialogs.kt`), so that one is
+  work of its own here. Paul sees it in Light first.
+- `FireScrollTabs` keeps the open tab whole when its row gets narrower.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
@@ -49,6 +50,7 @@ Hearth draws that tile itself (`HearthTileSmallName`).
   leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
 
 ## Decisions that stand neither in the guide nor in the code
+- **Checking the screens (1 January):** all of them to the end first. If something is cut off, overlaps or newly scrolls, stop once and show Paul everything together, with a proposal for each.
 - **Setup, Extras, on very low screens** (640 x 320) scrolls with its five cards: Paul leaves it so.
 - **The window that waits for the confirm button** has no focus, because A and B are both the answer: Start or a tap on "Cancel" leaves it.
 - **"The game did not start"** never shows Android's words: each reason has its own sentence (`NoStart`), the raw error is only in the launch log.
