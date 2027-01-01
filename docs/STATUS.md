@@ -1,20 +1,23 @@
 # Status
 
-Up to date on 31 December 2026. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
+Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
 **Newest test version: 0.3.0-rc29** (`e171f38`, a pre-release), versionCode 56, kit 42 (`cbb11ad`). Newest full version: 0.2.2.
 
+**0.3.0-rc30 is built and tested on `firelight-kit`, not released:** versionCode 57, kit 43 (`e81ab4d`), Paul's answer to `docs/GUIDE-CHECK.md`. It stops before
+the release: he gets the report first and says "release". Then steps 4 to 6 of `CLAUDE.md`. `docs/GUIDE-CHECK.md` stays until the guide chat has checked rc30.
+
 ## List for the next version
-Nothing is agreed yet. Noticed with rc29, for Paul to decide:
-- Tour of the quick menu, card 3 "Quick settings", on 4:3 and square: it covers part of what it marks, as card 4 did. Card 4 stands above the tab now.
-- First tour on 4:3: the card "Your platforms" covers part of the card Continue.
-- First tour, "Search and menu": it says the Start menu has the app switcher. That is only so with root and without the quick menu.
-- Search on a square screen: one result is in view and its lower edge fades. The size comes from the kit: a question for the guide chat.
+Nothing is agreed yet. Noticed with rc30, for Paul to decide:
+- Home on a square screen: long names of platforms are cut ("Game Boy Ad…") or broken inside a word ("PlayStati-on"). It was so before.
+- The window "The game did not start" still shows Android's own words for the error.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
+- **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
+  controller; the quick menu from below on 4:3; the list of notifications after allowing it in the setup; TalkBack; the sound of a bar dragged with a finger.
 - **rc29:** the new menus on a real handheld, above all with root and with the quick menu; "Notification access" and the tab coming and going; holding a tile on Home;
   Start in a tour with a real controller; B in windows over a list that was moved on; the confirm button in the setup.
 - **rc28:** a tap on the hint "A" on a real handheld, right after moving with the D-pad: on a page, in a window and in the quick menu; "Look for new games" for
@@ -31,6 +34,9 @@ Nothing is agreed yet. Noticed with rc29, for Paul to decide:
   leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
 
 ## Decisions that stand neither in the guide nor in the code
+- **rc30:** B never stops a search for artwork; "Stop" is in the header and in the quick menu, Activity. A backup before an update is made without a Hearth folder
+  too (`Documents/Hearth`), and with "Weekly backup" off; only when none can be made Hearth asks "Update anyway" or "Not now". The card "Notification access"
+  in the setup opens the window with the two steps, because Android needs both. The cards in Extras have one short line, so that five fit on 16:9.
 - **This page** may always be pushed to `firelight-kit` without asking, with `[skip ci]`. Only this page: everything else waits for Paul's word.
 - **The final 0.3.0** goes from `release-0.3.0` into `main`: version name `0.3.0`, one changelog section that sums up the test versions, README checked,
   and `CLAUDE.md` and this file come along. Until then a new chat is told the branch. When: only Paul's word.
@@ -49,7 +55,6 @@ Nothing is agreed yet. Noticed with rc29, for Paul to decide:
 - **The setup's last step** has "Back", "Use as home app" and "Start Hearth" on every screen. The setup has no hints, and a window in it has none either.
 - **A tap on the hint "A"** presses the item that had the focus last, on the layer the hint belongs to (page, quick menu, window). Without one, or when it is
   gone, nothing happens. "A Close" in a window closes it.
-- **A menu that scrolls** ends right below the words of a row, half faded, so it shows that it goes on. Paul agreed; not in the guide yet.
 - **Seen in the report of rc29, not decided against:** "Games you hide show up here." for a list of hidden games; "Accounts and keys" opens a window; "Learn the confirm button" in Settings
   keeps its name; Home has no room for "B Library" on 4:3 and for "Y Search" on a phone and a square screen (the guide's order).
 - **One name for scanning:** "Look for new games".

@@ -1929,6 +1929,69 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun windowsKeepTheirButtons() = windows("real_small_window")
     @Test @Config(qualifiers = "w360dp-h640dp-port-mdpi") fun windowsKeepTheirButtonsUpright() = windows("real_small_window_upright")
 
+    /** The windows of rc30 in every shape, each with the focus where it starts. */
+    private fun window(name: String, kind: String, pad: Int) {
+        val emu = Catalog.emulators.first { Installer.sources[it.id]?.let { x -> x.repo != null && x.assetPrefix == null } == true }
+        Net.testOnline = true
+        if (kind == "NoAnswer") Net.testAnswer = { throw java.io.IOException("Unable to resolve host api.github.com") }
+        try {
+            real(name, library { it.copy(controllerMode = pad) }, then = { vm, settle ->
+                when (kind) {
+                    "AddApps" -> vm.apps = listOf("Calendar", "Camera", "Chrome", "Clock", "Discord").map { AppInfo(it, "sample." + it.lowercase()) }
+                    else -> {}
+                }
+                val words = when (kind) { "Allow" -> { vm.mayInstall = { false }; vm.update = newer; rule.runOnUiThread { vm.installUpdate() }; "Continue" }; else -> "" }
+                if (kind != "Allow") rule.runOnUiThread {
+                    vm.dialog = when (kind) {
+                        "AddApps" -> Dlg.AddApps
+                        "Replace" -> Dlg.ReplacePlatforms(2, false)
+                        "Emulator" -> Dlg.Emulator("snes", null)
+                        "Details" -> Dlg.EmuDetail(emu.id)
+                        "NoAnswer" -> Dlg.InstallEmulator(emu.id)
+                        else -> Dlg.Confirm("Update without a backup?", "Hearth makes a backup before every update, but this one could not be saved. Check file access and free space.", danger = false, careful = true, yes = "Update anyway", no = "Not now") {}
+                    }
+                }
+                settle(900)
+                if (kind == "NoAnswer") { for (i in 1..60) { if (shown("Try again") > 0) break; Thread.sleep(30); settle(50) }; org.junit.Assert.assertEquals("the raw error waits behind Details", 0, shown("Unable to resolve host api.github.com")); org.junit.Assert.assertEquals(1, shown("Details")) }
+                if (pad == 1) when (kind) {
+                    "AddApps", "Replace" -> { press(enter); settle(300); org.junit.Assert.assertEquals(1, shown("1 selected")) }
+                    "Details" -> org.junit.Assert.assertTrue("" + texts(focusedNode()), texts(focusedNode()).any { it == "Install" || it == "Google Play" })
+                    "NoBackup" -> org.junit.Assert.assertEquals(listOf("Not now"), texts(focusedNode()))
+                    "Allow" -> org.junit.Assert.assertEquals(1, shown(words))
+                    "Emulator" -> org.junit.Assert.assertEquals("no Close any more", 0, shown("Close"))
+                }
+            })
+        } finally { Net.testAnswer = null; Net.testOnline = null }
+    }
+    @Test fun windowAddApps() = window("real_window_add_apps", "AddApps", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowAddApps43() = window("real_window_add_apps_43", "AddApps", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowAddAppsSquare() = window("real_window_add_apps_square", "AddApps", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowAddAppsPhone() = window("real_window_add_apps_phone", "AddApps", 2)
+    @Test fun windowReplace() = window("real_window_replace_platforms", "Replace", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowReplace43() = window("real_window_replace_platforms_43", "Replace", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowReplaceSquare() = window("real_window_replace_platforms_square", "Replace", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowReplacePhone() = window("real_window_replace_platforms_phone", "Replace", 2)
+    @Test fun windowEmulator() = window("real_window_emulator", "Emulator", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowEmulator43() = window("real_window_emulator_43", "Emulator", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowEmulatorSquare() = window("real_window_emulator_square", "Emulator", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowEmulatorPhone() = window("real_window_emulator_phone", "Emulator", 2)
+    @Test fun windowDetails() = window("real_window_emulator_details", "Details", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowDetails43() = window("real_window_emulator_details_43", "Details", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowDetailsSquare() = window("real_window_emulator_details_square", "Details", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowDetailsPhone() = window("real_window_emulator_details_phone", "Details", 2)
+    @Test fun windowNoAnswer() = window("real_window_install_failed", "NoAnswer", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowNoAnswer43() = window("real_window_install_failed_43", "NoAnswer", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowNoAnswerSquare() = window("real_window_install_failed_square", "NoAnswer", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowNoAnswerPhone() = window("real_window_install_failed_phone", "NoAnswer", 2)
+    @Test fun windowAllow() = window("real_window_allow_install", "Allow", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowAllow43() = window("real_window_allow_install_43", "Allow", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowAllowSquare() = window("real_window_allow_install_square", "Allow", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowAllowPhone() = window("real_window_allow_install_phone", "Allow", 2)
+    @Test fun windowNoBackup() = window("real_window_no_backup", "NoBackup", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowNoBackup43() = window("real_window_no_backup_43", "NoBackup", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun windowNoBackupSquare() = window("real_window_no_backup_square", "NoBackup", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun windowNoBackupPhone() = window("real_window_no_backup_phone", "NoBackup", 2)
+
     /** In every step down leads from what it holds to its buttons, and up back. They stand in the same row each time, the main one at the right. */
     @Test fun setupButtons() = setupLine("real_setup_line")
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") fun setupButtonsSmall() = setupLine("real_setup_line_small")
