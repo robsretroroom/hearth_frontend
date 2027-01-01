@@ -832,11 +832,12 @@ private fun GameCards(
                     },
                 plain = true, onLongClick = { vm.dialog = Dlg.GameMenu(g) },
             ) {
-                CoverArt(
-                    remember(g.id, m?.cover) { vm.coverOf(g) }, g.title, ratio,
-                    Modifier.height(cardH).fireFocus(LocalItemFocused.current, FireFocusKind.Grow, 14.dp, p.fire, LocalAnim.current), uniform = uniform, radius = 14.dp,
-                )
-                CoverSigns(m?.favorite == true, g.id == d.settings.lastGameId && m?.cover != null)
+                // the signs grow with the cover: a cover with the focus is drawn over what stands beside it
+                Box(Modifier.fireFocus(LocalItemFocused.current, FireFocusKind.Grow, 14.dp, p.fire, LocalAnim.current)) {
+                    val cover = remember(g.id, m?.cover) { vm.coverOf(g) }
+                    CoverArt(cover, g.title, ratio, Modifier.height(cardH), uniform = uniform, radius = 14.dp)
+                    CoverSigns(m?.favorite == true, g.id == d.settings.lastGameId && cover != null)
+                }
             }
         }
     }

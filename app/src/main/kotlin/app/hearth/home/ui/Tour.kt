@@ -106,7 +106,10 @@ internal fun beside(item: Rect, r: TourRoom, height: (Float) -> Float): Rect? {
     if (item.bottom + r.gap + h <= r.bottom) return Rect(Offset(x, item.bottom + r.gap), androidx.compose.ui.geometry.Size(r.most, h))
     if (item.top - r.gap - h >= r.top) return Rect(Offset(x, item.top - r.gap - h), androidx.compose.ui.geometry.Size(r.most, h))
     val free = maxOf(r.right - item.right, item.left - r.left) - r.gap
-    return if (free >= r.least) side(minOf(free, r.most)) else null
+    if (free >= r.least) side(minOf(free, r.most))?.let { return it }
+    // on a square screen only a little is missing below: closer to what it marks, and down to the bar, but never over it
+    val near = r.gap * 2 / 3
+    return if (item.bottom + near + h <= r.bottom + r.top + 0.5f) Rect(Offset(x, item.bottom + near), androidx.compose.ui.geometry.Size(r.most, h)) else null
 }
 
 /** The buttons of a card: one line from end to end. Where three of them have no room, the last one stands alone in a second line, at the right. */
@@ -404,8 +407,8 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
             // the tab buttons with the same air on every side, clear of the screen's edge
             ?.let { r -> if (key == "qam-rail") r.inflate(with(dens) { 6.dp.toPx() }) else r }
         val rings = if (target != null) tourRings(listOf(target), with(dens) { (if (key == "qam-rail") 4.dp else FireSpec.EDGE).toPx() }, 0f, wPx, hPx)
-            // from below the menu's hints stand right under its list: the light ends before them
-            .map { r -> if (key == "qam-content" && LocalCompact.current) r.copy(bottom = minOf(r.bottom, target.bottom)) else r } else emptyList()
+            // the menu's hints stand right under its list: the light ends before them
+            .map { r -> if (key == "qam-content") r.copy(bottom = minOf(r.bottom, target.bottom)) else r } else emptyList()
         FireTourVeil(p.fire, listOfNotNull(target), rings, listOfNotNull(target).map { r -> if (key == "qam-content") with(dens) { FireSpec.ROW_RADIUS.toPx() } else minOf(r.width, r.height) / 2 })
         val cardW = minOf(FireTourSpec.CARD_WIDTH, maxWidth - 24.dp)
         val cardWpx = with(dens) { cardW.toPx() }

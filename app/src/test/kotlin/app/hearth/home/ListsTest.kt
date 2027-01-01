@@ -39,7 +39,8 @@ class ListsTest {
             for (m in lists.findAll(s)) check(m.range.first, call(s, m.range.last))
             for (m in scrolls.findAll(s)) check(m.range.first, s.substring(s.lastIndexOf('\n', m.range.first) + 1, m.range.first))
         }
-        assertTrue("only $seen lists were found", seen > 30)
+        // the list in the menus is the kit's own now: one fewer here
+        assertTrue("only $seen lists were found", seen >= 30)
         assertEquals("these end in a hard cut", emptyList<String>(), bare.filter { it !in without })
         assertEquals("these are not needed any more", emptyList<String>(), without.keys.filter { it !in bare })
     }

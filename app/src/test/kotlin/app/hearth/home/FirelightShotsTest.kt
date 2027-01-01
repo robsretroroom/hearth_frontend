@@ -1909,7 +1909,8 @@ abstract class FirelightShotsTest {
                         val t = "$what: ${texts(n)} is ${n.size.height} of ${want.toInt()} high"
                         seen++
                         if (n.size.height < want - 1.5f) bad += t
-                        if (n.id !in behind && tag.endsWith(":glass")) bad += "$what: ${texts(n)} has the glass look"
+                        // these fill the screen: pages with a header, no windows
+                        if (w !is Dlg.Text && w !is Dlg.AddPcGame && n.id !in behind && tag.endsWith(":glass")) bad += "$what: ${texts(n)} has the glass look"
                         // one in a list may be scrolled away, the others are all to be seen
                         val inList = generateSequence(n.parent) { it.parent }.any { androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange in it.config }
                         val b = n.boundsInRoot
