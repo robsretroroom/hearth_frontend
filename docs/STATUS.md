@@ -2,17 +2,11 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc29** (`e171f38`, a pre-release), versionCode 56, kit 42 (`cbb11ad`). Newest full version: 0.2.2.
-
-**0.3.0-rc30 is built and tested on `firelight-kit`, not released:** versionCode 57, kit 43 (`e81ab4d`), Paul's answer to `docs/GUIDE-CHECK.md`. It stops before
-the release: he gets the report first and says "release". Then steps 4 to 6 of `CLAUDE.md`. `docs/GUIDE-CHECK.md` stays until the guide chat has checked rc30.
+**Newest test version: 0.3.0-rc30** (a pre-release), versionCode 57, kit 43 (`e81ab4d`): Paul's answer to `docs/GUIDE-CHECK.md`, which stays until the guide chat has checked it. Newest full version: 0.2.2.
 
 ## List for the next version
 Nothing is agreed yet. Noticed with rc30, for Paul to decide:
-- Home on a square screen: long names of platforms are cut ("Game Boy Ad…") or broken inside a word ("PlayStati-on"). It was so before.
-- Setup, Extras, in the edition with the quick menu on a very low screen (640 x 320): five cards need a third row, so the step scrolls there, and "Quick menu" is out of
-  sight at first. On 16:9 all five fit.
-- The window "The game did not start" still shows Android's own words for the error.
+- For the guide chat: the kit's `FireTile` has no size for its name. Hearth draws a tile with a smaller name itself (`HearthTileSmallName`), the same look.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
@@ -36,6 +30,11 @@ Nothing is agreed yet. Noticed with rc30, for Paul to decide:
   leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
 
 ## Decisions that stand neither in the guide nor in the code
+- **Setup, Extras, on very low screens** (640 x 320) scrolls with its five cards: Paul leaves it so.
+- **The window that waits for the confirm button** has no focus, because A and B are both the answer: Start or a tap on "Cancel" leaves it.
+- **"The game did not start"** never shows Android's words: each reason has its own sentence (`NoStart`), the raw error is only in the launch log.
+- **A game's page held sideways:** the last line and the buttons are always whole. First the description goes from three lines to two, then the logo down to two thirds, then
+  the description to one line and to none.
 - **rc30:** B never stops a search for artwork; "Stop" is in the header and in the quick menu, Activity. A backup before an update is made without a Hearth folder
   too (`Documents/Hearth`), and with "Weekly backup" off; only when none can be made Hearth asks "Update anyway" or "Not now". The card "Notification access"
   in the setup opens the window with the two steps, because Android needs both. The cards in Extras have one short line, so that five fit on 16:9.

@@ -294,7 +294,7 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3" || narrow) 0.5f else 0.7f).align(Alignment.Bottom), radius = 18.dp)
                     GameWords(
                         Modifier.weight(1f), logoSize?.height, { scale, lines -> Title(scale, lines) }, { Actions() },
-                        if (meta.isEmpty()) null else ({ MetaFacts(meta) }), m?.summary, { Played(Modifier) }, gap = 12.dp, inner = 12.dp, first = 12.dp,
+                        if (meta.isEmpty()) null else ({ MetaFacts(meta) }), m?.summary, { Played(Modifier) }, gap = 12.dp, inner = 12.dp, apart = false,
                     )
                 }
             } else {
@@ -308,7 +308,7 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     GameWords(
                         Modifier.weight(1f).offset(y = lower), logoSize?.height, { scale, lines -> Title(scale, lines) }, { Actions() },
                         if (meta.isEmpty()) null else ({ MetaFacts(meta, FireType.ROW, 28.dp) }), m?.summary, { Played(Modifier.widthIn(max = most)) },
-                        gap = 16.dp, inner = 10.dp, first = 26.dp, share = if (hero != null) 0.62f else 0.8f, above = lower,
+                        gap = 16.dp, inner = 10.dp, apart = true, share = if (hero != null) 0.62f else 0.8f, above = lower,
                     )
                 }
             }
@@ -343,13 +343,13 @@ internal fun gameFit(room: Int, logo: Int, height: (about: Int, name: Int) -> In
 
 /**
  * The words of a game's page held sideways, from the bottom up, in the height there is (see [gameFit]). [logo] is the logo's height, null for a written name.
- * [gap] stands between the title, the buttons and what follows, [inner] between the facts, the description and the last line, [first] before those two when nothing
- * comes before them. [share]: how much of the width the part below the buttons has. [above]: room over the top, for a page whose words are moved down by as much.
+ * [gap] stands between the title, the buttons and what follows, [inner] between the facts, the description and the last line; [apart]: without facts both stand before
+ * what comes after the buttons, else only the first. [share]: how much of the width the part below the buttons has. [above]: room over the top, for a page whose words are moved down by as much.
  */
 @Composable
 private fun GameWords(
     modifier: Modifier, logo: Dp?, title: @Composable (scale: Float, lines: Int) -> Unit, actions: @Composable () -> Unit, facts: (@Composable () -> Unit)?, about: String?,
-    played: @Composable () -> Unit, gap: Dp, inner: Dp, first: Dp, share: Float = 1f, above: Dp = 0.dp,
+    played: @Composable () -> Unit, gap: Dp, inner: Dp, apart: Boolean, share: Float = 1f, above: Dp = 0.dp,
 ) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = fireText(FireType.BODY, LocalPal.current.text.copy(alpha = 0.88f))
@@ -357,6 +357,9 @@ private fun GameWords(
         val wide = androidx.compose.ui.unit.Constraints(maxWidth = c.maxWidth)
         val part = androidx.compose.ui.unit.Constraints(maxWidth = (c.maxWidth * share).roundToInt())
         fun one(slot: String, within: androidx.compose.ui.unit.Constraints, what: @Composable () -> Unit) = subcompose(slot, what).map { it.measure(within) }.firstOrNull()
+        // rounded one by one, as two spaces
+        val first = gap.roundToPx() + if (apart) inner.roundToPx() else 0
+        val between = inner.roundToPx()
         val buttons = one("actions", wide, actions); val fact = facts?.let { one("facts", part, it) }; val last = one("played", part, played)
         // a written name is measured with two lines; only a page without any room left gives it one
         val name = if (logo == null) one("name", wide) { title(1f, 2) } else null
@@ -364,15 +367,15 @@ private fun GameWords(
         val text = about?.takeIf { it.isNotBlank() }
         val lines = IntArray(4) { n -> if (n == 0 || text == null) 0 else measurer.measure(text, style, overflow = TextOverflow.Ellipsis, maxLines = n, constraints = part).size.height }
         val single by lazy { one("name1", wide) { title(1f, 1) } }
-        fun between(n: Int): Int = (if (fact != null) gap.roundToPx() + fact.height else 0) +
-            (if (lines[n] > 0) (if (fact != null) inner else first).roundToPx() + lines[n] else 0) +
-            (if (fact != null || lines[n] > 0) inner else first).roundToPx() + (last?.height ?: 0)
-        val fit = gameFit(c.maxHeight + above.roundToPx(), if (logo == null) 0 else tops) { n, _ -> tops + gap.roundToPx() + (buttons?.height ?: 0) + between(n) }
+        fun below(n: Int): Int = (if (fact != null) gap.roundToPx() + fact.height else 0) +
+            (if (lines[n] > 0) (if (fact != null) between else first) + lines[n] else 0) +
+            (if (fact != null || lines[n] > 0) between else first) + (last?.height ?: 0)
+        val fit = gameFit(c.maxHeight + above.roundToPx(), if (logo == null) 0 else tops) { n, _ -> tops + gap.roundToPx() + (buttons?.height ?: 0) + below(n) }
         val head = if (logo != null) one("logo", wide) { title(fit.logo, 2) } else if (fit.name == 1) single else name
         val words = if (text == null || fit.about == 0) null else one("about", part) { BasicText(text, Modifier.testTag("game-about"), style = style, maxLines = fit.about, overflow = TextOverflow.Ellipsis) }
         val all = listOfNotNull(
             head?.let { it to 0 }, buttons?.let { it to gap.roundToPx() }, fact?.let { it to gap.roundToPx() },
-            words?.let { it to (if (fact != null) inner else first).roundToPx() }, last?.let { it to (if (fact != null || words != null) inner else first).roundToPx() },
+            words?.let { it to (if (fact != null) between else first) }, last?.let { it to (if (fact != null || words != null) between else first) },
         )
         val h = all.sumOf { (p, before) -> p.height + before }
         val own = minOf(h, c.maxHeight)
