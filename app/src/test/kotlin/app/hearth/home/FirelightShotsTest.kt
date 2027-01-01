@@ -1951,7 +1951,7 @@ abstract class FirelightShotsTest {
                 // the window has asked Android for its apps by now, and here there are none
                 if (kind == "AddApps") {
                     for (i in 1..40) { if (vm.apps.isEmpty()) break; Thread.sleep(30); settle(50) }
-                    org.junit.Assert.assertEquals("nothing to add: only Close", listOf(1, 0, 0), listOf("Close", "Cancel", "Done").map { shown(it) })
+                    org.junit.Assert.assertEquals("nothing to add: only Close, on the button and in the hint", listOf(if (pad == 1) 2 else 1, 0, 0), listOf("Close", "Cancel", "Done").map { shown(it) })
                     rule.runOnUiThread { vm.apps = listOf("Calendar", "Camera", "Chrome", "Clock", "Discord").map { AppInfo(it, "sample." + it.lowercase()) } }; settle(600)
                 }
                 if (kind == "NoAnswer") { for (i in 1..60) { if (shown("Try again") > 0) break; Thread.sleep(30); settle(50) }; org.junit.Assert.assertEquals("the raw error waits behind Details", 0, shown("Unable to resolve host api.github.com")); org.junit.Assert.assertEquals(1, shown("Details")) }
