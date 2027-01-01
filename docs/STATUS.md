@@ -5,7 +5,21 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc30** (`e9496ff`, a pre-release), versionCode 57, kit 43 (`e81ab4d`): Paul's answer to `docs/GUIDE-CHECK.md`, which stays until the guide chat has checked it. Newest full version: 0.2.2.
 
 ## List for the next version
-Nothing is agreed yet. Noticed with rc30, for Paul to decide:
+**Agreed with Paul, waits for his "start": clearer words for the artwork of a game.** Hearth and Cauldron get exactly the same; the guide on `main` (`adb102e`) has them.
+Only words change: what the rows do, their order, icons, the focus and his own pictures stay.
+1. The menu of a game: "Artwork and name" -> "Artwork and details".
+2. Its small window: the same title, below it the game's name, small and quiet, one line, "…" where it is too long. Rows: "Choose artwork" -> "Change artwork", below it
+   "Cover, background and logo"; "Get again" -> "Download again", below it "Replaces artwork, details or both"; "Rename" -> "Change name", below it "The right name finds
+   better artwork", and for a game with a name of its own "Your own name. Leave it empty for the old one".
+3. The window behind "Download again": that title, below it the game's or the platform's name. "Artwork": "Cover, background and logo". "Details": "Release date, genre,
+   description and more". The warning about pictures he chose himself stays, word for word.
+4. A platform's page: "Get again" -> "Download again". The rest of the row and "Get missing artwork" stay.
+5. "Wide capsule" -> "Wide cover" wherever one can read it: the tab in the window for the artwork, the settings, their search, the README. Names in the code stay.
+6. All else that says "Get again", "Rename" or "Choose artwork" for this follows: messages, TalkBack, button help, the tour's card "A game", the search in the settings. The old
+   words still find the rows there.
+7. Tests: no word cut and no line below a row broken, in 16:9, 4:3, square, on a phone upright and sideways, for the small menu too. New pictures of both windows in every shape.
+
+Noticed with rc30:
 - For the guide chat: the kit's `FireTile` has no size for its name. Hearth draws a tile with a smaller name itself (`HearthTileSmallName`), the same look.
 
 ## Open faults
