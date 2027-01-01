@@ -86,6 +86,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import app.hearth.home.ui.firelight.fireText
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.hearth.home.AppViewModel
 import app.hearth.home.Dlg
@@ -212,15 +215,17 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
         ) {
             val fav = m?.favorite == true
             val played = playedLine(vm, g, m)
+            // the widest the logo may be: from 7 units before Play to 7 units after the "..." button
+            val edge = 7f
+            val logoSize = if (logo == null) null else app.hearth.home.ui.firelight.fireLogoSize(remember(logo) { logoRatio(logo) }, (actionsDp + 2 * edge).dp, compact)
+            /** [scale]: how much of its size a logo keeps, [lines]: how many a written name may have. */
             @Composable
-            fun Title() {
-                if (logo != null) {
+            fun Title(scale: Float, lines: Int) {
+                if (logo != null && logoSize != null) {
                     // logos come in every shape and often have empty margins: trim the margins, then size by area
-                    // the widest it may be: from 7 units before Play to 7 units after the "..." button
-                    val edge = 7f
-                    val size = app.hearth.home.ui.firelight.fireLogoSize(remember(logo) { logoRatio(logo) }, (actionsDp + 2 * edge).dp, compact)
+                    val size = if (scale == 1f) logoSize else logoSize * scale
                     val ctx = androidx.compose.ui.platform.LocalContext.current
-                    Box(atName.offset(x = (-edge).dp).size(size), contentAlignment = Alignment.Center) {
+                    Box(atName.offset(x = (-edge).dp).size(size).testTag("game-logo"), contentAlignment = Alignment.Center) {
                         // the same soft halo as behind a written name, in the logo's own shape
                         if (onArt) {
                             val lh = size.height.value
@@ -240,8 +245,8 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     val size = fireGameTitle(g.title, compact)
                     val halos = if (onArt) fireHalos(p.fire) else null
                     Box(atName) {
-                        if (halos != null) Label(g.title, Modifier.clearAndSetSemantics { }, size, weight = FontWeight.SemiBold, maxLines = 2, shadow = halos.first)
-                        Label(g.title, size = size, weight = FontWeight.SemiBold, maxLines = 2, shadow = halos?.second)
+                        if (halos != null) Label(g.title, Modifier.clearAndSetSemantics { }, size, weight = FontWeight.SemiBold, maxLines = lines, shadow = halos.first)
+                        Label(g.title, size = size, weight = FontWeight.SemiBold, maxLines = lines, shadow = halos?.second)
                     }
                 }
             }
@@ -259,19 +264,6 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
             fun Played(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FireEmberDot(last != null, p.fire)
                 SubLabel(played, size = FireType.SMALL, maxLines = 1)
-            }
-
-            @Composable
-            fun Details(modifier: Modifier) {
-                Column(modifier) {
-                    if (meta.isNotEmpty()) {
-                        MetaColumns(meta)
-                    }
-                    if (!m?.summary.isNullOrBlank()) Label(m?.summary ?: "", Modifier.padding(top = 10.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.88f), maxLines = 3)
-                    // on a picture this line stands beside the hints, so it ends before them: all four take about 375
-                    val most = if (onArt) LocalScreenSize.current.width - 28.dp * 2 - 400.dp else 2000.dp
-                    Played(Modifier.padding(top = 10.dp).widthIn(max = most))
-                }
             }
 
             if (upright()) {
@@ -300,32 +292,96 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Bottom) {
                     val narrow = LocalScreenSize.current.width < 600.dp
                     if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3" || narrow) 0.5f else 0.7f).align(Alignment.Bottom), radius = 18.dp)
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
-                        Title()
-                        Actions()
-                        if (meta.isNotEmpty()) MetaFacts(meta)
-                        val about = m?.summary
-                        if (!about.isNullOrBlank()) BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-                            val lines = (maxHeight / 21.dp).toInt().coerceAtMost(3)
-                            if (lines > 0) Label(about, size = FireType.BODY, color = LocalPal.current.text.copy(alpha = 0.88f), maxLines = lines)
-                        }
-                        Played(Modifier)
-                    }
+                    GameWords(
+                        Modifier.weight(1f), logoSize?.height, { scale, lines -> Title(scale, lines) }, { Actions() },
+                        if (meta.isEmpty()) null else ({ MetaFacts(meta) }), m?.summary, { Played(Modifier) }, gap = 12.dp, inner = 12.dp, first = 12.dp,
+                    )
                 }
             } else {
                 Row(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                     // a 4:3 cover stays lower, so the words beside it keep their room
                     if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3") 0.62f else 0.8f).align(Alignment.Bottom), radius = 18.dp)
                     // on a picture the words stand lower, down to the height of the hints, so more of it stays free
-                    Column(Modifier.weight(1f).offset(y = if (onArt) 36.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Title()
-                        Actions()
-                        Details(Modifier.fillMaxWidth(if (hero != null) 0.62f else 0.8f))
-                    }
+                    val lower = if (onArt) 36.dp else 0.dp
+                    // on a picture the last line stands beside the hints, so it ends before them: all four take about 375
+                    val most = if (onArt) LocalScreenSize.current.width - 28.dp * 2 - 400.dp else 2000.dp
+                    GameWords(
+                        Modifier.weight(1f).offset(y = lower), logoSize?.height, { scale, lines -> Title(scale, lines) }, { Actions() },
+                        if (meta.isEmpty()) null else ({ MetaFacts(meta, FireType.ROW, 28.dp) }), m?.summary, { Played(Modifier.widthIn(max = most)) },
+                        gap = 16.dp, inner = 10.dp, first = 26.dp, share = if (hero != null) 0.62f else 0.8f, above = lower,
+                    )
                 }
             }
         }
     } }
+}
+
+/** What the words of a game's page give way with: how many lines the description has, how much of its size the logo keeps, and how many lines a written name has. */
+internal data class GameFit(val about: Int, val logo: Float, val name: Int = 2)
+
+/** The least a logo gets while the description can still give way. */
+internal const val LOGO_LEAST = 2f / 3f
+
+/**
+ * The buttons and the last line are always whole. What gives way, in this order: the description from three lines to two, the logo down to two thirds, the
+ * description to one line and to none. Only when even that is not enough, the logo gets smaller still, or the name one line. Everything in pixels: [room] is
+ * what there is, [height] how high it all is with so many lines of the description, a logo of full size and a name of so many lines; [logo] the logo's height, 0 without one.
+ */
+internal fun gameFit(room: Int, logo: Int, height: (about: Int, name: Int) -> Int): GameFit {
+    fun over(about: Int, name: Int = 2) = height(about, name) - room
+    for (n in listOf(3, 2)) if (over(n) <= 0) return GameFit(n, 1f)
+    if (logo > 0) {
+        val keep = logo - over(2)
+        if (keep >= logo * LOGO_LEAST) return GameFit(2, keep.toFloat() / logo)
+        val saved = logo - (logo * LOGO_LEAST).toInt()
+        for (n in listOf(1, 0)) if (over(n) <= saved) return GameFit(n, LOGO_LEAST)
+        return GameFit(0, ((logo - over(0)).toFloat() / logo).coerceIn(0.2f, LOGO_LEAST))
+    }
+    for (n in listOf(1, 0)) if (over(n) <= 0) return GameFit(n, 1f)
+    return GameFit(0, 1f, 1)
+}
+
+/**
+ * The words of a game's page held sideways, from the bottom up, in the height there is (see [gameFit]). [logo] is the logo's height, null for a written name.
+ * [gap] stands between the title, the buttons and what follows, [inner] between the facts, the description and the last line, [first] before those two when nothing
+ * comes before them. [share]: how much of the width the part below the buttons has. [above]: room over the top, for a page whose words are moved down by as much.
+ */
+@Composable
+private fun GameWords(
+    modifier: Modifier, logo: Dp?, title: @Composable (scale: Float, lines: Int) -> Unit, actions: @Composable () -> Unit, facts: (@Composable () -> Unit)?, about: String?,
+    played: @Composable () -> Unit, gap: Dp, inner: Dp, first: Dp, share: Float = 1f, above: Dp = 0.dp,
+) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = fireText(FireType.BODY, LocalPal.current.text.copy(alpha = 0.88f))
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { c ->
+        val wide = androidx.compose.ui.unit.Constraints(maxWidth = c.maxWidth)
+        val part = androidx.compose.ui.unit.Constraints(maxWidth = (c.maxWidth * share).roundToInt())
+        fun one(slot: String, within: androidx.compose.ui.unit.Constraints, what: @Composable () -> Unit) = subcompose(slot, what).map { it.measure(within) }.firstOrNull()
+        val buttons = one("actions", wide, actions); val fact = facts?.let { one("facts", part, it) }; val last = one("played", part, played)
+        // a written name is measured with two lines; only a page without any room left gives it one
+        val name = if (logo == null) one("name", wide) { title(1f, 2) } else null
+        val tops = logo?.roundToPx() ?: name?.height ?: 0
+        val text = about?.takeIf { it.isNotBlank() }
+        val lines = IntArray(4) { n -> if (n == 0 || text == null) 0 else measurer.measure(text, style, overflow = TextOverflow.Ellipsis, maxLines = n, constraints = part).size.height }
+        val single by lazy { one("name1", wide) { title(1f, 1) } }
+        fun between(n: Int): Int = (if (fact != null) gap.roundToPx() + fact.height else 0) +
+            (if (lines[n] > 0) (if (fact != null) inner else first).roundToPx() + lines[n] else 0) +
+            (if (fact != null || lines[n] > 0) inner else first).roundToPx() + (last?.height ?: 0)
+        val fit = gameFit(c.maxHeight + above.roundToPx(), if (logo == null) 0 else tops) { n, _ -> tops + gap.roundToPx() + (buttons?.height ?: 0) + between(n) }
+        val head = if (logo != null) one("logo", wide) { title(fit.logo, 2) } else if (fit.name == 1) single else name
+        val words = if (text == null || fit.about == 0) null else one("about", part) { BasicText(text, Modifier.testTag("game-about"), style = style, maxLines = fit.about, overflow = TextOverflow.Ellipsis) }
+        val all = listOfNotNull(
+            head?.let { it to 0 }, buttons?.let { it to gap.roundToPx() }, fact?.let { it to gap.roundToPx() },
+            words?.let { it to (if (fact != null) inner else first).roundToPx() }, last?.let { it to (if (fact != null || words != null) inner else first).roundToPx() },
+        )
+        val h = all.sumOf { (p, before) -> p.height + before }
+        val own = minOf(h, c.maxHeight)
+        layout(c.maxWidth, own) {
+            // it stands on its lower edge: what is too much goes up into [above]
+            var y = own - h
+            for ((p, before) in all) { y += before; p.placeRelative(0, y); y += p.height }
+        }
+    }
 }
 
 // ======================= showcase =======================

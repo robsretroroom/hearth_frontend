@@ -717,6 +717,88 @@ abstract class FirelightShotsTest {
     @Test fun realGamePageFull() = pageFull("real_game_page_full", ThemeMode.DARK)
     @Test fun realGamePageFullLight() = pageFull("real_game_page_full_light", ThemeMode.LIGHT)
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realGamePageFull43() = pageFull("real_game_page_full_43", ThemeMode.DARK)
+    // what makes a page high, each alone and together: a logo of 150, a name of two lines, four long facts, a long description
+    private fun highPage(shape: String, what: String, pad: Int = 1) = real("real_high_$what$shape", artLibrary { show(it).copy(controllerMode = pad) }.let { d ->
+        val all = what.startsWith("all")
+        val logo = if (what == "logo" || what == "all") java.io.File(java.io.File(org.robolectric.RuntimeEnvironment.getApplication().filesDir, "art").apply { mkdirs() }, "logohigh.png").also { f ->
+            val b = android.graphics.Bitmap.createBitmap(640, 480, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            paint.color = 0xFFFFD76A.toInt(); cv.drawRect(0f, 0f, 640f, 480f, paint); paint.color = 0xFF8C2B1C.toInt(); cv.drawRect(40f, 40f, 600f, 300f, paint); cv.drawCircle(320f, 380f, 60f, paint)
+            f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }.path else null
+        val m = d.meta["snes-2"]!!
+        d.copy(meta = d.meta + ("snes-2" to m.copy(
+            logo = logo, titleOverride = if (what == "name" || what == "all_name") "The Legend of the Lantern Keepers and the Long Winter Road to the Northern Sea" else null,
+            released = if (what == "facts" || all) "27 August 1994" else m.released, genre = if (what == "facts" || all) "Role-playing and adventure" else m.genre,
+            developer = if (what == "facts" || all) "Ape Incorporated and HAL Laboratory" else m.developer, publisher = if (what == "facts" || all) "Nintendo Research and Development" else m.publisher,
+            summary = if (what == "text" || all) "A boy, his bat and three friends set out to stop a star that fell on a quiet town. On the way they meet robots, a zoo at night, a city that is not there and a machine that only wants to be left alone, and every road leads them a little further from home than the one before." else m.summary,
+        )))
+    }, then = { _, _ ->
+        val den = rule.onRoot().fetchSemanticsNode().layoutInfo.density.density; val root = rule.onRoot().fetchSemanticsNode().size
+        fun of(tag: String) = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced }
+        fun words(start: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(start, substring = true), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+        fun whole(w: String, n: androidx.compose.ui.semantics.SemanticsNode) {
+            val r = n.boundsInRoot
+            org.junit.Assert.assertEquals("$w is whole: $r, ${n.size}", n.size.height.toFloat(), r.height, 1.5f); org.junit.Assert.assertTrue("$w has a height", r.height > 8 * den); org.junit.Assert.assertTrue("$w is on the screen: $r", r.top >= 0 && r.bottom <= root.height)
+        }
+        val played = words("Played 14 d ago").single(); whole("the last line", played)
+        val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); played.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out); org.junit.Assert.assertEquals(1, out[0].lineCount)
+        val play = tagged().filter { it.layoutInfo.isPlaced && it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag].startsWith("button:48") }; org.junit.Assert.assertEquals("Play, the star and the menu", 3, play.size)
+        for (b in play) { whole("a button", b); org.junit.Assert.assertEquals(48f, b.size.height / den, 1f) }
+        val about = of("game-about"); val logo = of("game-logo")
+        val lines = about?.let { val t = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); it.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(t); whole("the description", it); t[0].lineCount } ?: 0
+        for (k in listOf("Release date", "Genre", "Developer", "Publisher")) whole(k, words(k).single())
+        // under the header, one below the other
+        val head = rule.onAllNodes(has("SNES"), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.minOf { it.boundsInRoot.bottom }
+        val top = logo ?: words(if (what == "name" || what == "all_name") "The Legend" else "EarthBound").maxBy { it.boundsInRoot.height }
+        whole("the title", top); org.junit.Assert.assertTrue("the title is below the header: ${top.boundsInRoot} $head", top.boundsInRoot.top >= head)
+        org.junit.Assert.assertTrue(top.boundsInRoot.bottom < play.minOf { it.boundsInRoot.top }); org.junit.Assert.assertTrue((about ?: words("Publisher").single()).boundsInRoot.bottom <= played.boundsInRoot.top)
+        if (logo != null) {
+            val keeps = logo.size.height / den / (150f * if (app.hearth.home.ui.LastFocus.bounds != null && root.width / den < 640) 0.75f else 1f)
+            org.junit.Assert.assertTrue("the logo keeps $keeps", keeps <= 1.01f)
+            if (what == "all") { if (keeps < 0.99f) org.junit.Assert.assertTrue("first the description, $lines", lines <= 2); if (lines < 2) org.junit.Assert.assertTrue("then the logo, $keeps", keeps <= 0.68f) }
+        }
+    }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
+    @Test fun highLogo() = highPage("", "logo")
+    @Test fun highName() = highPage("", "name")
+    @Test fun highFacts() = highPage("", "facts")
+    @Test fun highText() = highPage("", "text")
+    @Test fun highAll() = highPage("", "all")
+    @Test fun highAllname() = highPage("", "all_name")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun highLogo43() = highPage("_43", "logo")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun highName43() = highPage("_43", "name")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun highFacts43() = highPage("_43", "facts")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun highText43() = highPage("_43", "text")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun highAll43() = highPage("_43", "all")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun highAllname43() = highPage("_43", "all_name")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun highLogoSquare() = highPage("_square", "logo")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun highNameSquare() = highPage("_square", "name")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun highFactsSquare() = highPage("_square", "facts")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun highTextSquare() = highPage("_square", "text")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun highAllSquare() = highPage("_square", "all")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun highAllnameSquare() = highPage("_square", "all_name")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun highLogoSide() = highPage("_side", "logo")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun highNameSide() = highPage("_side", "name")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun highFactsSide() = highPage("_side", "facts")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun highTextSide() = highPage("_side", "text")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun highAllSide() = highPage("_side", "all")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun highAllnameSide() = highPage("_side", "all_name")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun highLogoLow() = highPage("_low", "logo")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun highNameLow() = highPage("_low", "name")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun highFactsLow() = highPage("_low", "facts")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun highTextLow() = highPage("_low", "text")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun highAllLow() = highPage("_low", "all")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-xhdpi") fun highAllnameLow() = highPage("_low", "all_name")
+    /** The order in which the words of a game's page give way. */
+    @Test fun whatGivesWay() {
+        fun fit(room: Int, logo: Int) = app.hearth.home.ui.gameFit(room, logo) { about, name -> (if (logo > 0) logo else 40 * name) + 100 + 20 * about }
+        // with a logo of 150: 310 is everything
+        org.junit.Assert.assertEquals(app.hearth.home.ui.GameFit(3, 1f), fit(310, 150)); org.junit.Assert.assertEquals(app.hearth.home.ui.GameFit(2, 1f), fit(309, 150)); org.junit.Assert.assertEquals(app.hearth.home.ui.GameFit(2, 1f), fit(290, 150))
+        org.junit.Assert.assertEquals(2 to 149f / 150, fit(289, 150).let { it.about to it.logo }); org.junit.Assert.assertEquals(2 to 100f / 150, fit(240, 150).let { it.about to it.logo })
+        org.junit.Assert.assertEquals(1 to 2f / 3, fit(239, 150).let { it.about to it.logo }); org.junit.Assert.assertEquals(1, fit(220, 150).about); org.junit.Assert.assertEquals(0 to 2f / 3, fit(219, 150).let { it.about to it.logo }); org.junit.Assert.assertEquals(0, fit(200, 150).about)
+        org.junit.Assert.assertTrue("only then it gets smaller still", fit(190, 150).let { it.about == 0 && it.logo < 0.61f })
+        // a written name has two lines until nothing else is left
+        org.junit.Assert.assertEquals(listOf(3, 2, 1, 0), listOf(240, 220, 200, 180).map { fit(it, 0).about }); org.junit.Assert.assertEquals(app.hearth.home.ui.GameFit(0, 1f, 1), fit(179, 0))
+    }
     /** A background as wide as SteamGridDB's (about 3.1:1): three quarters of it show. */
     @Test fun realGamePageBanner() = real("real_game_page_banner", artLibrary(show).let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(hero = picture("banner", 1920, 620, 0xFF6E8FB5)))) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }
     @Test fun glowStaysReadable() {

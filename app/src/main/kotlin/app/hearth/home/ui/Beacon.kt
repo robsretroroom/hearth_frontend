@@ -327,10 +327,10 @@ fun MetaColumns(items: List<Pair<String, String>>, size: androidx.compose.ui.uni
 
 /** [MetaColumns] on a narrow screen: beside each other where they fit, else two by two. */
 @Composable
-fun MetaFacts(items: List<Pair<String, String>>) {
+fun MetaFacts(items: List<Pair<String, String>>, size: androidx.compose.ui.unit.TextUnit = FireType.BODY, between: Dp = 20.dp) {
     val sub = LocalPal.current.sub
-    androidx.compose.ui.layout.Layout({ items.forEach { (k, v) -> Column { Label(k, size = FireType.CAPS, color = sub); Label(v, size = FireType.BODY, weight = FontWeight.SemiBold) } } }) { parts, c ->
-        val gap = 20.dp.roundToPx()
+    androidx.compose.ui.layout.Layout({ items.forEach { (k, v) -> Column { Label(k, size = FireType.CAPS, color = sub); Label(v, size = size, weight = FontWeight.SemiBold) } } }) { parts, c ->
+        val gap = between.roundToPx()
         val line = 8.dp.roundToPx()
         val one = parts.sumOf { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) } + gap * (parts.size - 1) <= c.maxWidth
         val each = if (one) c.maxWidth else (c.maxWidth - gap) / 2
