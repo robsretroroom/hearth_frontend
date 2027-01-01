@@ -106,10 +106,7 @@ internal fun beside(item: Rect, r: TourRoom, height: (Float) -> Float): Rect? {
     if (item.bottom + r.gap + h <= r.bottom) return Rect(Offset(x, item.bottom + r.gap), androidx.compose.ui.geometry.Size(r.most, h))
     if (item.top - r.gap - h >= r.top) return Rect(Offset(x, item.top - r.gap - h), androidx.compose.ui.geometry.Size(r.most, h))
     val free = maxOf(r.right - item.right, item.left - r.left) - r.gap
-    if (free >= r.least) side(minOf(free, r.most))?.let { return it }
-    // on a square screen only a little is missing below: closer to what it marks, and down to the bar, but never over it
-    val near = r.gap * 2 / 3
-    return if (item.bottom + near + h <= r.bottom + r.top + 0.5f) Rect(Offset(x, item.bottom + near), androidx.compose.ui.geometry.Size(r.most, h)) else null
+    return if (free >= r.least) side(minOf(free, r.most)) else null
 }
 
 /** The buttons of a card: one line from end to end. Where three of them have no room, the last one stands alone in a second line, at the right. */
@@ -301,7 +298,10 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     return@layout layout(pl.width, pl.height) { pl.place(spot.left.toInt(), y.toInt()) }
                 }
                 val pl = m.measure(c.copy(minWidth = cardWpx.toInt(), maxWidth = cardWpx.toInt(), minHeight = 0))
-                val y = (if (anchor.center.y < hPx / 2) anchor.bottom + gapPx else anchor.top - gapPx - pl.height).coerceIn(edge, maxOf(edge, hPx - pl.height - edge))
+                val below = anchor.bottom + gapPx
+                // on a square screen only a little is missing below: closer to what it marks, so that it ends above the bar
+                val near = if (step == 1 && bar != null && below + pl.height > bar.top) maxOf(anchor.bottom + gapPx * 2 / 3, bar.top - pl.height - 1f) else below
+                val y = (if (anchor.center.y < hPx / 2) near else anchor.top - gapPx - pl.height).coerceIn(edge, maxOf(edge, hPx - pl.height - edge))
                 layout(pl.width, pl.height) { pl.place(x.toInt(), y.toInt()) }
             }
         }

@@ -1409,7 +1409,7 @@ abstract class FirelightShotsTest {
         org.junit.Assert.assertTrue("lines: " + out[0].lineCount, out[0].lineCount <= 2 && (0 until out[0].lineCount).none { out[0].isLineEllipsized(it) })
         org.junit.Assert.assertTrue("${n.boundsInRoot} of $root", n.boundsInRoot.bottom < root.height - 48 * n.layoutInfo.density.density)
     }) { vm -> snes(vm) }
-    private val longOne = "The backup could not be saved. Check that there is free space"
+    private val longOne = "The backup could not be saved. Check file access and free space"
     @Test fun realMessage() = message("real_message", 1, "Found 12 covers and 3 background pictures", true)
     @Test fun realMessageTold() = message("real_message_told", 1, "Still downloading, 52%", null)
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realMessage43() = message("real_message_43", 1, longOne, false)

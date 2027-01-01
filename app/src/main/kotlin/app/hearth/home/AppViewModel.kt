@@ -2307,7 +2307,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val where = "Saved " + it.file.name
                     if (it.missing == 0) say(where) else say(where + ". " + notCopied(it.missing), 6000)
                 }
-                    .onFailure { failed("The backup could not be saved. Check that there is free space", "backup", it) }
+                    .onFailure { failed("The backup could not be saved. Check file access and free space", "backup", it) }
             }
         }
     }
@@ -2494,7 +2494,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = try { withContext(Dispatchers.IO) { if (suiteAway()) null else runCatching { Backup.beforeUpdate(store, suiteDir()) } } } finally { weeklyLock.unlock() }
         r ?: return "Hearth makes a backup before every update, but the Hearth folder was not found. If it is on an SD card, check that the card is in."
         r.onSuccess { w -> if (w != null && w.missing > 0) fail("Backup saved. " + notCopied(w.missing)) }
-        return r.exceptionOrNull()?.let { noteError("backup before the update", it); "Hearth makes a backup before every update, but this one could not be saved. Check that there is free space." }
+        return r.exceptionOrNull()?.let { noteError("backup before the update", it); "Hearth makes a backup before every update, but this one could not be saved. Check file access and free space." }
     }
 
     /** Opens a page in the browser. */
