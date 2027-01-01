@@ -359,7 +359,12 @@ fun FocusBox(
     val press = androidx.compose.runtime.rememberUpdatedState { if (!readOnly) app.hearth.home.Sounds.tap(FireSound.Select) { onClick() } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LastFocus.forget(own) } }
     LocalListEnd.current?.let { e ->
-        e.lazy?.let { FireScrollEnds(focused, e.first, e.last, it, LocalAnim.current) }
+        e.lazy?.let { list ->
+            // a row of such a list can be drawn while the list is being measured: it scrolls only in the next frame
+            var on by remember { mutableStateOf(false) }
+            LaunchedEffect(focused) { if (focused) androidx.compose.runtime.withFrameNanos { }; on = focused }
+            FireScrollEnds(on, e.first, e.last, list, LocalAnim.current)
+        }
         e.plain?.let { FireScrollEnds(focused, e.first, e.last, it, LocalAnim.current) }
     }
     Box(

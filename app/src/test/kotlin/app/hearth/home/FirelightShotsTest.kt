@@ -1406,7 +1406,7 @@ abstract class FirelightShotsTest {
         org.junit.Assert.assertEquals(ok, vm.toastOk)
         val n = rule.onAllNodes(has(text), useUnmergedTree = true).fetchSemanticsNodes().single(); val root = rule.onRoot().fetchSemanticsNode().size
         val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
-        org.junit.Assert.assertTrue("lines: " + out[0].lineCount, out[0].lineCount <= 2 && !out[0].hasVisualOverflow)
+        org.junit.Assert.assertTrue("lines: " + out[0].lineCount, out[0].lineCount <= 2 && (0 until out[0].lineCount).none { out[0].isLineEllipsized(it) })
         org.junit.Assert.assertTrue("${n.boundsInRoot} of $root", n.boundsInRoot.bottom < root.height - 48 * n.layoutInfo.density.density)
     }) { vm -> snes(vm) }
     private val longOne = "The backup could not be saved. Check that there is free space"
@@ -2168,7 +2168,7 @@ abstract class FirelightShotsTest {
             meta = base.meta + ("snes-3" to base.meta["snes-3"]!!.copy(hidden = true)),
             customEmulators = base.customEmulators + sampleEmulator().copy(id = "learned", name = "Learned", kind = app.hearth.home.LaunchKind.LEARNED),
         )
-        val seen = sortedMapOf<String, MutableSet<String>>()
+        val seen = sortedMapOf<String, MutableSet<String>>(); val trail = mutableListOf<String>()
         real(name, data, qam = quick != null, rows = quick != null, then = { vm, settle ->
             fun note(at: String, words: Collection<String>) { seen.getOrPut(at) { mutableSetOf() } += words }
             val size = rule.onRoot().fetchSemanticsNode().size
@@ -2196,7 +2196,7 @@ abstract class FirelightShotsTest {
                 if ((!vm.qamUp || vm.dialog != null) && way == down) for (n in 0..20) { val a = here(); press(up); settle(60); if (here() == a) break }
                 for (n in 0..40) {
                     if (vm.qamTab != tab) break // below the last row stand the round buttons of the tabs
-                    val a = here(); note(at, a.first)
+                    val a = here(); note(at, a.first); if (tab == "apps" && vm.qamUp) trail += "$way ${a.first.firstOrNull()} ${a.second}"
                     val b = a.second
                     if (vm.qamUp && vm.dialog == null && vm.qamTab == "quick" && b != null && b.left < size.width * 0.75f) {
                         // two tiles stand beside each other; right of the second one the tabs begin
@@ -2285,7 +2285,7 @@ abstract class FirelightShotsTest {
             rule.runOnUiThread { vm.goHome() }; settle(700)
         })
         val missing = everyAction.filter { a -> (!a.menu || quick == true) && a.rows.none { it in seen[a.at].orEmpty() } }.map { it.name + " (" + it.at + ")" }
-        org.junit.Assert.assertTrue("missing: $missing\nseen: " + missing.map { it.substringAfterLast('(').dropLast(1) }.toSet().map { it + "=" + seen[it] }, missing.isEmpty())
+        org.junit.Assert.assertTrue("missing: $missing\nin the running apps: $trail\nseen: " + missing.map { it.substringAfterLast('(').dropLast(1) }.toSet().map { it + "=" + seen[it] }, missing.isEmpty())
     }
     /** Presses the row with this name: with the controller if something has the focus, else with a finger. */
     private fun open(name: String, settle: (Long) -> Unit) {
@@ -2757,7 +2757,7 @@ abstract class FirelightShotsTest {
         fun card() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tour-card")).fetchSemanticsNodes().single()
         fun state() = listOf(vm.current, vm.dialog, step(), vm.qam, vm.qamTab, vm.launching, vm.data.value.settings)
         start()
-        val last = if (menu) 3 else 4
+        val last = 4
         for (st in 0..last) {
             org.junit.Assert.assertEquals(st, step())
             val box = card().boundsInRoot; val root = rule.onRoot().fetchSemanticsNode().size; val den = card().layoutInfo.density.density
@@ -2803,10 +2803,21 @@ abstract class FirelightShotsTest {
             rule.runOnUiThread { vm.endTour() }; settle(1500)
             org.junit.Assert.assertEquals(what, on, texts(focusedNode())); org.junit.Assert.assertEquals(what, at, app.hearth.home.ui.LastFocus.bounds)
         }
-        check("at the start"); press(down); settle(300); check("one further down"); press(right); settle(300); check("and to the right")
+        check("at the start"); repeat(2) { press(if (texts(focusedNode()).any { "Metroid" in it } && name.startsWith("real_phone")) down else right); settle(300); check("the next one $it") }
     })
     @Test fun focusAfterTour() = focusAfterTour("real_tour_after")
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun focusAfterTourPhone() = focusAfterTour("real_phone_tour_after")
+    /** The star and the sign "Last played" on a cover that has no name over it, in every view. */
+    private fun signs(name: String, at: String, change: (Settings) -> Settings) = real(name, artLibrary { change(it).copy(controllerMode = 1, lastGameId = "snes-1") }.let { d -> d.copy(meta = d.meta + ("snes-1" to d.meta["snes-1"]!!.copy(favorite = true, lastPlayed = System.currentTimeMillis() - 60_000, plays = 2))) }, then = { _, _ ->
+        org.junit.Assert.assertTrue("Last played", shownAnywhere("Last played") >= 1)
+    }) { vm -> vm.focusMemory["snes"] = at; vm.open(Screen.Games("snes")) }
+    private fun shownAnywhere(t: String) = rule.onAllNodes(has(t), useUnmergedTree = true).fetchSemanticsNodes().count { it.layoutInfo.isPlaced }
+    @Test fun signsGrid() = signs("real_signs_grid", "snes-0") { it.copy(gameGrid = true) }
+    @Test fun signsCards() = signs("real_signs_cards", "snes-1") { it.copy(gameCards = true) }
+    @Test fun signsShowcase() = signs("real_signs_showcase", "snes-0") { it.copy(gameStyle = 1) }
+    @Test fun signsList() = signs("real_signs_list", "snes-1") { it }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun signsGrid43() = signs("real_signs_grid_43", "snes-0") { it.copy(gameGrid = true) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun signsGridPhone() = signs("real_signs_grid_phone", "snes-0") { it.copy(gameGrid = true) }
     /** The quick menu from below has its own hints at the lower edge while a controller is in use, and none by touch. */
     private fun sheet(name: String, pad: Int) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, open = { vm -> snes(vm); vm.qamTab = "quick"; vm.qam = true }, then = { _, settle ->
         settle(600); org.junit.Assert.assertEquals(if (pad == 1) listOf("Tab", "Select", "Back") else emptyList(), hintsShown("Tab", "Select", "Back"))

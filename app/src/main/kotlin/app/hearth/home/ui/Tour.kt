@@ -96,9 +96,9 @@ internal fun beside(item: Rect, r: TourRoom, height: (Float) -> Float): Rect? {
         if (h > r.bottom - r.top) return null
         val y = (item.center.y - h / 2).coerceIn(r.top, r.bottom - h)
         val right = item.right + r.gap
-        if (right + w <= r.right) return Rect(Offset(right, y), androidx.compose.ui.geometry.Size(w, h))
+        if (right + w <= r.right + 0.5f) return Rect(Offset(right, y), androidx.compose.ui.geometry.Size(w, h))
         val left = item.left - r.gap - w
-        return if (left >= r.left) Rect(Offset(left, y), androidx.compose.ui.geometry.Size(w, h)) else null
+        return if (left >= r.left - 0.5f) Rect(Offset(left, y), androidx.compose.ui.geometry.Size(w, h)) else null
     }
     side(r.most)?.let { return it }
     val h = height(r.most)
@@ -403,7 +403,9 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
         val target = key?.let { k -> vm.tourTargets[k]?.takeIf { k == "qam-button" || vm.qam }?.translate(-origin) }
             // the tab buttons with the same air on every side, clear of the screen's edge
             ?.let { r -> if (key == "qam-rail") r.inflate(with(dens) { 6.dp.toPx() }) else r }
-        val rings = if (target != null) tourRings(listOf(target), with(dens) { (if (key == "qam-rail") 4.dp else FireSpec.EDGE).toPx() }, 0f, wPx, hPx) else emptyList()
+        val rings = if (target != null) tourRings(listOf(target), with(dens) { (if (key == "qam-rail") 4.dp else FireSpec.EDGE).toPx() }, 0f, wPx, hPx)
+            // from below the menu's hints stand right under its list: the light ends before them
+            .map { r -> if (key == "qam-content" && LocalCompact.current) r.copy(bottom = minOf(r.bottom, target.bottom)) else r } else emptyList()
         FireTourVeil(p.fire, listOfNotNull(target), rings, listOfNotNull(target).map { r -> if (key == "qam-content") with(dens) { FireSpec.ROW_RADIUS.toPx() } else minOf(r.width, r.height) / 2 })
         val cardW = minOf(FireTourSpec.CARD_WIDTH, maxWidth - 24.dp)
         val cardWpx = with(dens) { cardW.toPx() }

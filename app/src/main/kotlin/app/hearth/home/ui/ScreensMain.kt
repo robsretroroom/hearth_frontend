@@ -1465,22 +1465,22 @@ fun FirstRunScreen(vm: AppViewModel) {
                     LaunchedEffect(step) { while (true) { canWrite = android.provider.Settings.System.canWrite(ctx); reads = app.hearth.home.Notifs.hasAccess(ctx); delay(800) } }
                     val menu = app.hearth.home.BuildConfig.QAM || LocalFakeQam.current
                     val cards = buildList {
-                        add(SetupCard("Bring something over", "From ES-DE, Pegasus or a folder of images", FireSetupTask(vm.importedInSetup)) {
+                        add(SetupCard("Bring something over", "From ES-DE, Pegasus or pictures", FireSetupTask(vm.importedInSetup)) {
                             vm.dialog = Dlg.Pick(
                                 "Bring something over", listOf("ES-DE", "Pegasus", "Folder of images"), -1,
                                 subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"),
                             ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
                         })
-                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted" else "Lists your running apps and closes them", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
+                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted" else "Lists and closes running apps", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
                         // Android asks for two things here, and the window explains both
-                        if (menu) add(SetupCard(NOTIF_ACCESS, if (reads) "Allowed" else "Shows your notifications in the quick menu", FireSetupTask(reads)) { vm.dialog = Dlg.NotifAccess })
+                        if (menu) add(SetupCard(NOTIF_ACCESS, if (reads) "Allowed" else "For the quick menu", FireSetupTask(reads)) { vm.dialog = Dlg.NotifAccess })
                         if (menu) add(SetupCard("Brightness control", if (canWrite) "Allowed" else "For the slider in the quick menu. Android asks once", FireSetupTask(canWrite)) {
                             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         })
                     }.let { l -> val at = l.indexOfFirst { it.task?.done == false }; l.mapIndexed { i, c -> if (i == at) c.copy(task = FireSetupTask(false, next = true)) else c } }
                     val done = cards.all { it.task?.done == true }
                     // a switch and no task: it does not count for Skip or Next
-                    val quick = SetupCard("Quick menu", if (d.settings.qam) "On. Select opens it. Press here to turn it off" else "Off. Press here to turn it on. Select then opens it", FireSetupTask(d.settings.qam)) {
+                    val quick = SetupCard("Quick menu", if (d.settings.qam) "On. Select opens it" else "Off. Select then opens it", FireSetupTask(d.settings.qam)) {
                         app.hearth.home.Sounds.switched(); vm.set { x -> x.copy(qam = !x.qam) }
                     }
                     page({ SetupButton(fireSetupNext(true, done), { next() }, main = done) }) {

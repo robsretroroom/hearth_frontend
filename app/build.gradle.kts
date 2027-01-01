@@ -117,6 +117,8 @@ android {
             // the picture tests are dealt out to four classes, one for each core
             it.maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
             it.maxHeapSize = "2g"
+            // why a test failed stands in the log, whole
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
         }
     }
 
