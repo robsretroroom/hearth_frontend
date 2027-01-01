@@ -87,6 +87,9 @@ import app.hearth.home.Screen
 import kotlin.math.roundToInt
 import app.hearth.home.ThemeMode
 import app.hearth.home.Updater
+import app.hearth.home.ui.firelight.FireSettingWords
+import app.hearth.home.ui.firelight.FireTheme
+import app.hearth.home.ui.firelight.FireThemePanel
 import app.hearth.home.ui.firelight.FireType
 import androidx.compose.ui.unit.sp
 import app.hearth.home.ui.firelight.FireView
@@ -237,7 +240,10 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
                 // what the focused row does, in full: the line under a setting is cut after two lines. Beside a note, which is no setting, it is empty
                 if (wide) {
                     val a = about
-                    if (a != null && a.first.isEmpty()) Box(Modifier.width(244.dp).fillMaxHeight().fireGlass(p.fire, shape))
+                    // on a theme a small picture of it stands there
+                    val theme = if (page == SettingsPages.LOOK) FireTheme.entries.find { it.word == a?.first } else null
+                    if (theme != null) FireThemePanel(FireApp.Hearth, theme, accentColors[d.settings.accent.coerceIn(0, accentColors.lastIndex)], p.fire)
+                    else if (a != null && a.first.isEmpty()) Box(Modifier.width(244.dp).fillMaxHeight().fireGlass(p.fire, shape))
                     else FireAboutPanel(a?.first ?: settingsCards[page].title, a?.second ?: settingsCards[page].sub, p.fire, Modifier.width(244.dp))
                 }
             }
@@ -335,9 +341,12 @@ private fun ViewsPage(vm: AppViewModel) {
     Page {
         item { SectionTitle("Home") }
         item { First {
-            DropRow(vm, "Start screen", LocalLetters.current.of("B") + " switches between the two screens. The Library shows the last platform you started a game from, or the top platform after Hearth was closed", listOf("Platforms", "Library"), s.startScreen.coerceIn(0, 1)) { i -> vm.set { x -> x.copy(startScreen = i) } }
+            DropRow(
+                vm, "Start screen", "What Hearth opens with", listOf("Platforms", "Library"), s.startScreen.coerceIn(0, 1),
+                more = LocalLetters.current.of("B") + " switches between the two. The Library shows the platform you played last, or the top one after Hearth was closed.",
+            ) { i -> vm.set { x -> x.copy(startScreen = i) } }
         } }
-        item { ToggleRow("Return to the last game", "Pressing Home takes you back to the game you played last. Everywhere else the list keeps the game you had selected", s.returnToGame) { v -> vm.set { x -> x.copy(returnToGame = v) } } }
+        item { ToggleRow("Return to the last game", "Home leads back to it", s.returnToGame, more = "Pressing Home takes you back to the game you played last. Everywhere else the list keeps the game you had selected.") { v -> vm.set { x -> x.copy(returnToGame = v) } } }
         item { SettingRow("Home app", if (vm.isHome()) "Hearth is your home app" else "Make Hearth start when you press Home", "Open") { vm.openHomeSettings() } }
         item { ToggleRow("Show Favorites", "The tile Favorites on Home. Your favorites are kept when it is hidden", s.showFavorites) { v -> vm.set { x -> x.copy(showFavorites = v) } } }
         item { ToggleRow("Show Recent", "The tile Recent on Home", s.showRecent) { v -> vm.set { x -> x.copy(showRecent = v) } } }
@@ -356,7 +365,6 @@ private fun ViewsPage(vm: AppViewModel) {
 private fun LookPage(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val s = d.settings
-    val names = listOf("Light" to "Light background", "Dark" to "The default", "AMOLED" to "True black", "Follow system" to "Switches with Android")
     val p = LocalPal.current
     val classic = s.gameStyle == 0
     val ctxIcons = androidx.compose.ui.platform.LocalContext.current
@@ -364,8 +372,8 @@ private fun LookPage(vm: AppViewModel) {
     val onAccent = remember { mutableStateOf<Int?>(null) }
     Page {
         item { SectionTitle("Theme") }
-        names.forEachIndexed { i, (t, sub) ->
-            item { Ends(i == 0, false, LocalPageList.current) { SettingRow(t, sub, ember = s.theme.ordinal == i) { vm.set { x -> x.copy(theme = ThemeMode.values()[i]) } } } }
+        FireTheme.entries.forEachIndexed { i, t ->
+            item { Ends(i == 0, false, LocalPageList.current) { SettingRow(t.word, t.sub, ember = s.theme.ordinal == i) { vm.set { x -> x.copy(theme = ThemeMode.values()[i]) } } } }
         }
         item { AccentTitle(s.accent, onAccent.value) }
         accentColors.indices.chunked(6).forEach { row -> item { AccentRow(vm, 6, onAccent, row.first(), Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) } }
@@ -392,7 +400,7 @@ private fun LookPage(vm: AppViewModel) {
         }
         item { SectionTitle("App icons") }
         if (packs.isEmpty()) {
-            item { SettingRow("Icon pack", "No icon pack installed. Packs in the usual launcher format (Nova, ADW, Apex) work here", "None", readOnly = true) { } }
+            item { SettingRow("Icon pack", "None installed", "None", readOnly = true, more = "No icon pack installed. Packs in the usual launcher format (Nova, ADW, Apex) work here.") { } }
         } else {
             val packNames = listOf("None (system icons)") + packs.map { it.label }
             val cur = packs.indexOfFirst { it.pkg == s.iconPack } + 1
@@ -404,14 +412,14 @@ private fun LookPage(vm: AppViewModel) {
         }
         item { ToggleRow("Darken light icons", "In the light theme, icons that are white outlines are drawn dark so they stay visible", s.darkenIcons) { v -> vm.set { x -> x.copy(darkenIcons = v) } } }
         item { SectionTitle("Sound and feel") }
-        item { ToggleRow("Interface sounds", "Short, soft sounds when you move, select or go back. The volume keys change them", s.uiSounds) { v -> if (v) FireSounds.enabled = true; vm.set { x -> x.copy(uiSounds = v) } } }
+        item { ToggleRow(FireSettingWords.SOUNDS, FireSettingWords.SOUNDS_SUB, s.uiSounds, more = "Short, soft sounds when you move, select or go back. The volume keys change them.") { v -> if (v) FireSounds.enabled = true; vm.set { x -> x.copy(uiSounds = v) } } }
         item {
-            SettingRow("Sound volume", "How loud they are next to your games and videos", if (s.uiVolume == 0) "Off" else "${s.uiVolume}%") {
+            SettingRow(FireSettingWords.VOLUME, FireSettingWords.VOLUME_SUB, if (s.uiVolume == 0) "Off" else "${s.uiVolume}%", more = "How loud they are next to your games and videos.") {
                 vm.dialog = Dlg.Slider("Sound volume", 0, 100, s.uiVolume, "%", step = 5, live = { v -> FireSounds.volume = (v ?: vm.data.value.settings.uiVolume) / 100f }) { v -> vm.set { x -> x.copy(uiVolume = v) } }
             }
         }
-        item { ToggleRow("Vibration", null, s.haptics) { v -> vm.set { x -> x.copy(haptics = v) } } }
-        item { Last { ToggleRow("Animations", "Short and simple. Turn off for instant changes", s.animations) { v -> vm.set { x -> x.copy(animations = v) } } } }
+        item { ToggleRow(FireSettingWords.VIBRATION, FireSettingWords.VIBRATION_SUB, s.haptics) { v -> vm.set { x -> x.copy(haptics = v) } } }
+        item { Last { ToggleRow(FireSettingWords.ANIMATIONS, FireSettingWords.ANIMATIONS_SUB, s.animations, more = "The splash and everything that moves. Short and simple. Turn off for instant changes.") { v -> vm.set { x -> x.copy(animations = v) } } } }
     }
 }
 
@@ -422,7 +430,7 @@ private fun LibraryPage(vm: AppViewModel) {
     val folders = remember(s0.suiteFolder, vm.suiteMissing) { app.hearth.home.Suite.find() }
     Page {
         item { SectionTitle("View") }
-        item { First { SettingRow("View", "How your games are shown", gameView(s0).title) { openViews(vm, gameViews(vm)) } } }
+        item { First { SettingRow("View", "How your games are shown", gameView(s0).title, opens = true) { openViews(vm, gameViews(vm)) } } }
         // only Showcase opens a game's page with A, so only there it is asked
         if (gameView(s0) == FireView.Showcase) item {
             val a = LocalLetters.current.of("A")
@@ -430,7 +438,7 @@ private fun LibraryPage(vm: AppViewModel) {
         }
         item { SectionTitle("Folders") }
         item {
-            SettingRow("Main ROM folder", d.settings.romRoot.ifBlank { "Not set" }, "Choose", more = elsewhere(d.settings.romRoot).ifBlank { "Not set" }) {
+            SettingRow("Games folder", d.settings.romRoot.ifBlank { "Not set" }, "Choose", more = elsewhere(d.settings.romRoot).ifBlank { "Not set" }) {
                 vm.pickFolder?.invoke { path ->
                     // platforms are added for the folders that hold games
                     vm.useRoms(path)
@@ -438,7 +446,7 @@ private fun LibraryPage(vm: AppViewModel) {
             }
         }
         if (s0.suiteFolder.isNotBlank() || folders.size > 1) item {
-            SettingRow("Hearth folder", if (vm.suiteLost) "Hearth folder not found" else s0.suiteFolder.ifBlank { "Two were found" }, if (vm.suiteLost) "Not found" else if (folders.size > 1) "Choose" else null, more = if (vm.suiteLost) null else elsewhere(s0.suiteFolder).ifBlank { null }) {
+            SettingRow("Hearth folder", if (vm.suiteLost) "Hearth folder not found" else s0.suiteFolder.ifBlank { "Two were found" }, if (vm.suiteLost) "Not found" else if (folders.size > 1) "Choose" else null, opens = !vm.suiteLost && folders.size > 1, more = if (vm.suiteLost) null else elsewhere(s0.suiteFolder).ifBlank { null }) {
                 vm.dialog = if (folders.size > 1) Dlg.TwoFolders
                 else if (vm.suiteLost) Dlg.Info("Hearth folder not found", s0.suiteFolder + "\n\nIf it is on an SD card, put the card back in. Nothing was deleted, your games come back with it.")
                 else Dlg.Info("The Hearth folder", s0.suiteFolder + "\n\nAll Hearth apps use it: Roms for the games, Backups, Shared for favorites, and Saves for Cauldron.")
@@ -450,7 +458,7 @@ private fun LibraryPage(vm: AppViewModel) {
         item { ToggleRow("Clean up game names", "Hides tags such as (USA) and [!]", s0.cleanNames) { v -> vm.set { x -> x.copy(cleanNames = v) }; vm.rescan() } }
         if (d.meta.values.any { it.plays > 0 }) item {
             SettingRow("Reset times played", "Sets the counter of every game back to zero") {
-                vm.dialog = Dlg.Confirm("Reset times played for every game?", "All games start again at zero. Recent, favorites and artwork stay as they are.", true) { vm.resetAllPlays() }
+                vm.dialog = Dlg.Confirm("Reset times played for every game?", "All games start again at zero. Recent, favorites and artwork stay as they are.", true, yes = "Reset") { vm.resetAllPlays() }
             }
         }
         item { SectionTitle("Hidden games") }
@@ -491,7 +499,7 @@ private fun BackupPage(vm: AppViewModel) {
         files.forEach { f ->
             item {
                 SettingRow(f.name.removePrefix("hearth-backup-").removeSuffix(".json"), null, "Restore") {
-                    vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced, and the pictures you chose yourself come back. API keys on this device stay unless the backup has its own.", danger = true) { vm.restore(f) }
+                    vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced, and the pictures you chose yourself come back. API keys on this device stay unless the backup has its own.", danger = true, yes = "Restore") { vm.restore(f) }
                 }
             }
         }
@@ -511,7 +519,7 @@ private fun ArtworkPage(vm: AppViewModel) {
     val ready = vm.detailSources().size
     Page {
         item { SectionTitle("Artwork") }
-        item { First { ToggleRow("Get artwork for new games", "Covers, wide capsules, backgrounds and logos", s.autoCover, more = "Pictures only: covers, wide capsules, backgrounds and logos. Details have a switch of their own.") { v -> vm.set { x -> x.copy(autoCover = v) } } } }
+        item { First { ToggleRow("Get artwork for new games", "Covers, wide covers, backgrounds and logos", s.autoCover, more = "Pictures only: covers, wide covers, backgrounds and logos. Details have a switch of their own.") { v -> vm.set { x -> x.copy(autoCover = v) } } } }
         item { SettingRow("Get missing artwork", "For every game, now", "Start") { vm.getMissingArt() } }
         item { DropRow(vm, "Preferred source", "Asked first for covers", names, s.scraper.coerceIn(0, names.size - 1)) { i -> vm.set { x -> x.copy(scraper = i) } } }
         item { ToggleRow("Try the other sources too", "When the first one finds nothing or fails", s.scraperFallback) { v -> vm.set { x -> x.copy(scraperFallback = v) } } }
@@ -525,8 +533,8 @@ private fun ArtworkPage(vm: AppViewModel) {
             ) { }
         }
         item { SectionTitle("Again") }
-        item { SettingRow("Replace artwork and details", "You choose what, and for which platforms", "\u203A") { vm.dialog = Dlg.ReplaceOptions } }
-        item { SectionTitle("Sources") }
+        item { SettingRow("Replace artwork and details", "You choose what, and for which platforms", opens = true) { vm.dialog = Dlg.ReplaceOptions } }
+        item { SectionTitle(KEYS) }
         item { Last {
             val keys = keyRows(vm, s)
             val set = keys.count { it.lit }
@@ -634,13 +642,13 @@ private fun ControlsPage(vm: AppViewModel) {
         item {
             val letters = LocalLetters.current
             ChoiceRow(
-                "Button layout", "Which button confirms; the other one goes back",
+                FireSettingWords.LAYOUT, FireSettingWords.LAYOUT_SUB,
                 listOf("A confirms", "B confirms"), if (letters.confirms == "B") 1 else 0,
             ) { i -> vm.confirmWith(if (i == 1) "B" else "A") }
         }
         item { SettingRow("Learn the confirm button", "Press here, then press the button you use to confirm", "Start") { vm.askConfirmButton() } }
         item {
-            DropRow(vm, "Letter on the button", "The letter printed on the button that confirms. The hints show it", listOf("A", "B"), listOf("A", "B").indexOf(s.confirmLetter), none = "Not set") { i ->
+            DropRow(vm, FireSettingWords.LETTER, FireSettingWords.LETTER_SUB, listOf("A", "B"), listOf("A", "B").indexOf(s.confirmLetter), none = "Not set", more = "The letter printed on the button that confirms. The hints show it.") { i ->
                 vm.set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
             }
         }
@@ -663,6 +671,19 @@ private fun ControlsPage(vm: AppViewModel) {
 
 
 
+/** Something Android allows, read again every second while the page is open: it changes in Android's settings. */
+@Composable
+private fun reads(now: () -> Boolean): Boolean {
+    var on by remember { mutableStateOf(now()) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); on = now() } }
+    return on
+}
+
+/** A row under "Access": what it is for while it is allowed, and after a no where to allow it. A opens Hearth's own window, which says why. */
+@Composable
+private fun AccessRow(name: String, use: String, ok: Boolean, onClick: () -> Unit) =
+    SettingRow(name, if (ok) use else "Allow in Android settings", if (ok) "Allowed" else "Not allowed", ember = ok, opens = true, more = if (ok) use else "$use. Allow in Android settings.", onClick = onClick)
+
 @Composable
 private fun SystemPage(vm: AppViewModel) {
     val d by vm.data.collectAsState()
@@ -673,34 +694,37 @@ private fun SystemPage(vm: AppViewModel) {
         item { First { UpdateRow(vm) } }
         item { ToggleRow(FireUpdateWords.AUTOMATIC, FireUpdateWords.AUTOMATIC_SUB, s.autoUpdate) { v -> vm.set { x -> x.copy(autoUpdate = v) } } }
         item { ToggleRow(FireUpdateWords.TEST_VERSIONS, FireUpdateWords.TEST_VERSIONS_SUB, vm.testVersions(s)) { v -> vm.setTestVersions(v) } }
-        item { SettingRow("What changed", "In version " + BuildConfig.VERSION_NAME) { vm.dialog = Dlg.Changes } }
+        item { SettingRow(FireSettingWords.CHANGED, FireSettingWords.CHANGED_SUB, more = "In version " + BuildConfig.VERSION_NAME) { vm.dialog = Dlg.Changes } }
         item {
             SettingRow("Updates from", "owner/name that publishes releases", Updater.repo(s)) {
                 vm.dialog = Dlg.Text("Updates from", Updater.repo(s)) { v -> vm.set { x -> x.copy(repo = v.trim()) }; vm.forgetUpdate() }
             }
         }
         item { SectionTitle("Access") }
-        item { SettingRow("All files access", "Needed to read your ROM folders", if (vm.hasStorageAccess()) "Allowed" else "Not allowed") { vm.requestStorageAccess() } }
+        item {
+            // it changes in Android's settings, so it is read again while the page is open
+            val ok = reads { vm.hasStorageAccess() }
+            AccessRow("All files access", "To read your games", ok) { vm.dialog = Dlg.FileAccess }
+        }
         item {
             SettingRow(
-                "Root access", "Optional. Lists running apps and closes them. Hearth only asks when you press this",
-                if (!vm.rootAvailable) "No root found" else if (s.rootGranted) "Granted" else "Not granted",
+                "Root access", "Lists and closes running apps",
+                if (!vm.rootAvailable) "No root found" else if (s.rootGranted) "Allowed" else "Not allowed", ember = vm.rootAvailable && s.rootGranted, opens = vm.rootAvailable,
+                more = "Optional. Lists running apps and closes them. Hearth only asks when you press this.",
             ) {
                 if (!vm.rootAvailable) vm.fail("This device has no root access")
-                else if (s.rootGranted) vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can grant root again here at any time.", danger = false) { vm.revokeRoot() }
+                else if (s.rootGranted) vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can allow root again here at any time.", danger = false, yes = "Turn off") { vm.revokeRoot() }
                 else vm.requestRoot()
             }
         }
         if ((BuildConfig.QAM || all) && s.qam) item {
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            // it changes in Android's settings, so it is read again while the page is open
-            var on by remember { mutableStateOf(app.hearth.home.Notifs.hasAccess(ctx)) }
-            LaunchedEffect(Unit) { while (true) { delay(1000); on = app.hearth.home.Notifs.hasAccess(ctx) } }
-            SettingRow(NOTIF_ACCESS, "Your notifications in the quick menu", if (on) "On" else "Off", dot = on) { vm.dialog = Dlg.NotifAccess }
+            val on = reads { app.hearth.home.Notifs.hasAccess(ctx) }
+            AccessRow(NOTIF_ACCESS, "Your notifications in the quick menu", on) { vm.dialog = Dlg.NotifAccess }
         }
         item { SectionTitle("Help") }
         item { SettingRow("Show the tour", "The five-card introduction from the first start") { vm.startTour() } }
-        item { SettingRow("Run the setup again", "Your games, artwork, keys and settings stay") { vm.runSetupAgain() } }
+        item { SettingRow(FireSettingWords.SETUP, FireSettingWords.SETUP_SUB, more = "Your games, artwork, keys and settings stay.") { vm.runSetupAgain() } }
         item { Note("Screen scaling is experimental. If something looks wrong on your device, check \"Simulate screen\" and report the screen size shown below.") }
         item {
             val sz = LocalScreenSize.current

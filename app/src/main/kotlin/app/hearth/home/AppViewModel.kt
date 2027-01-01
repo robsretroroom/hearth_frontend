@@ -57,7 +57,7 @@ sealed class Dlg {
     interface Base { /** The row that was pressed last. */ var at: String? }
     /** X, or holding, on a game. [place]: the item it opened beside. */
     data class GameMenu(val game: GameEntry) : Dlg(), Base { override var at: String? = null; var place: androidx.compose.ui.geometry.Rect? = null }
-    /** A small window of the game's menu: "How it plays" with [how], else "Artwork and name". */
+    /** A small window of the game's menu: "How it plays" with [how], else "Artwork and details". */
     data class GamePart(val menu: GameMenu, val how: Boolean) : Dlg(), Base { override var at: String? = null }
     /** X, or holding, on a platform on Home. */
     data class PlatformMenu(val systemId: String) : Dlg()
@@ -65,6 +65,8 @@ sealed class Dlg {
     class Keys : Dlg(), Base { override var at: String? = null }
     /** The two steps that let Hearth show notifications. */
     object NotifAccess : Dlg()
+    /** Why Hearth needs "All files access", before Android asks. */
+    object FileAccess : Dlg()
     data class Cover(val game: GameEntry) : Dlg()
     /** Options of an installed app on the Apps screen: open, uninstall, app info. */
     data class AppMenu(val app: AppInfo) : Dlg()
@@ -72,12 +74,12 @@ sealed class Dlg {
         val title: String, val message: String, val danger: Boolean = true,
         /** Nothing is lost, but the text should be read first: it starts on Cancel all the same. */ val careful: Boolean = false,
         /** Switches the device off: the main button is red. */ val red: Boolean = false,
-        val yes: String = "Confirm", val no: String = "Cancel",
+        /** What happens: "Remove", "Restore". */ val yes: String, val no: String = "Cancel",
         val action: () -> Unit,
     ) : Dlg()
     data class Emulator(val systemId: String, val gameId: String?) : Dlg()
     object AddSystem : Dlg()
-    /** First-run setup: make the Hearth ROM folder with one empty subfolder per platform. */
+    /** First-run setup: make the Hearth folder with one empty subfolder per platform. */
     object CreateFolder : Dlg()
     /** More than one Hearth folder was found: which one to keep, and what happens to the games in the other one. */
     object TwoFolders : Dlg()
@@ -115,7 +117,7 @@ sealed class Dlg {
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
     data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(/** [selected] is the current entry, the others get a coal; -1 where nothing is chosen yet. */ val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(/** [selected] is the current entry, the others get a coal; -1 where nothing is chosen yet. */ val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, /** What it is about, as a quiet line below the title. */ val of: String? = null, val onPick: (Int) -> Unit) : Dlg()
     /** The window "View" (see Views.kt). */
     class View(val choice: app.hearth.home.ui.ViewChoice) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
@@ -182,7 +184,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (v != null && now is Dlg.Base && (now !is Dlg.GameMenu || v is Dlg.GamePart)) under = under + now
             if (v == null && now != null && under.isNotEmpty()) { dialogState = under.last(); under = under.dropLast(1); Sounds.closed(); return }
             if (v != null && dialogState == null) { focusBeforeDialog = app.hearth.home.ui.LastFocus.current; screenBeforeDialog = stack.lastOrNull() }
-            if (v != null && dialogState == null) { if (hostStopped) Unit else if (v is Dlg.LaunchHelp || (v is Dlg.Info && v.bad)) Sounds.failed() else Sounds.opened() }
+            if (v != null && dialogState == null) { if (away()) Sounds.hush(1000) else if (v is Dlg.LaunchHelp || (v is Dlg.Info && v.bad)) Sounds.news() else Sounds.opened() }
             if (v == null && dialogState != null) {
                 Sounds.closed()
                 dialogClosedAt = System.currentTimeMillis()
@@ -238,7 +240,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True while Hearth is not on screen (another app is in front). The Starting screen waits for it during a Cauldron handover. */
     var hostStopped by mutableStateOf(false)
     /** True while Hearth is the app in front. False from the moment another app is starting over it, before that app shows anything. */
-    var hostFront by mutableStateOf(true)
+    var hostFront: Boolean
+        get() = front
+        set(v) { front = v; if (v) gameOver = false }
+    private var front by mutableStateOf(true)
     /** Android's "Remove animations" is on: everything stands still as with Animations off. Read again each time Hearth comes to the front. */
     var androidStill by mutableStateOf(androidIsStill())
     private fun androidIsStill() = runCatching { android.provider.Settings.Global.getFloat(getApplication<Application>().contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
@@ -567,20 +572,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A message that something did not work, or cannot be done. It says what to do, never the raw error: that goes into the log, see [failed]. */
     fun fail(msg: String, ms: Long = 3000) = say(msg, ms, bad = true)
-    /** A message that only explains: nothing was done, and nothing failed. */
-    fun tell(msg: String, ms: Long = 3000) = say(msg, ms, ok = null)
+    /** A message that only explains: nothing was done, and nothing failed. Right after a press it is silent, the press has its own sound; [answer]: it comes a moment after one. */
+    fun tell(msg: String, ms: Long = 3000, answer: Boolean = false) = say(msg, ms, ok = null, silent = answer || Sounds.pressed)
+    /** True while the player is somewhere else: another app is on the screen, or a game has just come over Hearth. Nothing sounds then. */
+    private fun away() = hostStopped || (gameOver && !hostFront)
+    /** A game was started and Hearth has not been in front since. */
+    private var gameOver = false
+    /** The chime for news that no message says: a download is there, an answer stands in its row. */
+    private fun chime() { if (!away()) Sounds.news() }
+    /** A question that opens by itself, not by a press: it chimes. */
+    fun ask(d: Dlg) = Sounds.tap(null) { dialog = d; chime() }
     /** [fail], with the raw error in the log (Settings, System, Copy launch log): [what] is what was tried. */
     fun failed(msg: String, what: String, e: Throwable?, ms: Long = 4000) { noteError(what, e); fail(msg, ms) }
     fun noteError(what: String, e: Throwable?) = pictureLog.add("failed:", what, "Hearth", (e?.let { it.javaClass.simpleName + ": " + (it.message ?: "") } ?: "no answer").replace('\n', ' ')
         // an address can hold a key
         .replace(Regex("\\?\\S*"), "?\u2026").take(300))
 
-    fun say(msg: String, ms: Long = 3000, bad: Boolean = false, ok: Boolean? = !bad) {
+    /** With an ember or a coal it always chimes, in place of the sound of the press. */
+    fun say(msg: String, ms: Long = 3000, bad: Boolean = false, ok: Boolean? = !bad, silent: Boolean = false) {
         toast = msg
         toastOk = ok
         // silent while another app is on the screen; the message itself is still there when the player comes back
         val away = hostStopped
-        if (!away) { if (bad) Sounds.failed() else Sounds.play(FireSound.Notify) }
+        if (!silent) chime()
         viewModelScope.launch {
             if (away) snapshotFlow { hostStopped }.first { !it }
             delay(ms)
@@ -592,7 +606,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var startedAt = 0L
 
     /** A game was handed to [emu]. Back soon from Cauldron means the player closed the game: there is nothing to say then. */
-    internal fun gameStarted(emu: EmulatorDef?) { startedAt = if (emu?.id == "cauldron") 0 else System.currentTimeMillis() }
+    internal fun gameStarted(emu: EmulatorDef?) { gameOver = true; startedAt = if (emu?.id == "cauldron") 0 else System.currentTimeMillis() }
 
     /** Hearth is in front again. Back this soon after starting a game, it probably did not work: only then, and not while the game takes over, say what to do. */
     fun cameBack() {
@@ -997,11 +1011,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** One after the other: a card that comes back while Hearth starts would else be read twice at once. */
     suspend fun scanAll(silent: Boolean = false) { scanLock.lock(); try { scanNow(silent) } finally { scanLock.unlock() } }
     private suspend fun scanNow(silent: Boolean) {
-        if (!silent) busy = "Scanning your ROM folders"
+        if (!silent) busy = LOOKING
         val added = discoverPlatforms()
         if (!silent && added.isNotEmpty()) say("Added " + added.size + " platform" + if (added.size == 1) "" else "s")
         for (s in data.value.systems) {
-            if (!silent) busy = "Scanning " + s.name
+            if (!silent) busy = LOOKING + ": " + s.name
             scanSystem(s.id, queueNew = s.id !in added)
             if (s.id in added) queueScrape(s.id)
         }
@@ -1016,14 +1030,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val name = systemCfg(id)?.name ?: return
         viewModelScope.launch {
             val before = data.value.games[id].orEmpty().size
-            busy = "Scanning " + name
+            busy = LOOKING + ": " + name
             scanSystem(id)
             busy = null
             val diff = data.value.games[id].orEmpty().size - before
             say(name + ": " + if (diff > 0) counted(diff, "new game") else if (diff < 0) counted(-diff, "game") + " gone" else "no changes")
         }
     }
-    /** Coming back to Hearth with a ROM folder set but no platforms yet: look again quietly (the user may have just copied games in). */
+    /** Coming back to Hearth with a games folder set but no platforms yet: look again quietly (the user may have just copied games in). */
     fun resumeScan() { if (data.value.systems.isEmpty() && data.value.settings.romRoot.isNotBlank() && busy == null) viewModelScope.launch { scanAll(silent = true) } }
 
     /** The game with the name the player gave it, if any. Everything shown and searched uses this. */
@@ -1390,7 +1404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The switch in Settings. Off brings back the colour the sticks had before. */
     fun setStickLights(on: Boolean) {
-        if (on && !data.value.settings.rootGranted) { fail("Grant root first under Settings, System"); return }
+        if (on && !data.value.settings.rootGranted) { fail("Allow root first under Settings, System"); return }
         set { it.copy(stickLights = on) }
         if (on) syncSticks(fresh = true)
         else viewModelScope.launch { sticksOne.withLock { if (!withContext(Dispatchers.IO) { sticks.giveBack() }) fail("Could not set the stick lights back") } }
@@ -1403,7 +1417,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) { Root.grant() }
             busy = null
             set { it.copy(rootGranted = ok) }
-            say(if (ok) "Root access granted" else "Root was not granted", bad = !ok)
+            say(if (ok) "Root access allowed" else "Root was not allowed", bad = !ok)
             onDone(ok)
         }
     }
@@ -1411,7 +1425,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun revokeRoot() { if (data.value.settings.stickLights) setStickLights(false); set { it.copy(rootGranted = false) }; say("Root access turned off") }
 
     fun openSwitcher() {
-        if (!data.value.settings.rootGranted) { fail("Grant root first under Settings, System"); return }
+        if (!data.value.settings.rootGranted) { fail("Allow root first under Settings, System"); return }
         open(Screen.Switcher)
         loadRunning()
     }
@@ -1438,7 +1452,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun confirmCloseAll() {
         if (running.isEmpty()) return
-        dialog = Dlg.Confirm("Close all " + running.size + " apps?", "Every app in this list is stopped. Hearth and system apps are not touched. Unsaved progress in those apps is lost.") {
+        dialog = Dlg.Confirm("Close all " + running.size + " apps?", "Every app in this list is stopped. Hearth and system apps are not touched. Unsaved progress in those apps is lost.", yes = "Close all") {
             viewModelScope.launch {
                 busy = "Closing apps"
                 val list = running
@@ -1700,7 +1714,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 else bad = 0
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            tell("Stopped. Found " + counted(done, "cover"))
+            tell("Stopped. Found " + counted(done, "cover"), answer = true)
             throw e
         } finally {
             busy = null
@@ -1760,7 +1774,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 done++
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            tell("Stopped. Found details for " + counted(done, "game"))
+            tell("Stopped. Found details for " + counted(done, "game"), answer = true)
             throw e
         } finally {
             busy = null
@@ -1805,7 +1819,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                tell("Stopped after " + counted(total, "game"))
+                tell("Stopped after " + counted(total, "game"), answer = true)
                 throw e
             } finally {
                 busy = null
@@ -1937,14 +1951,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!data.value.settings.autoCover) { say("SteamGridDB accepted the key"); return@launch }
             if (currentScraper() !== Scrapers.SteamGridDb && !data.value.settings.scraperFallback) {
                 while (dialog != null) delay(300)
-                dialog = Dlg.Confirm(
+                ask(Dlg.Confirm(
                     "Make SteamGridDB the preferred source?",
                     "The key works. " + currentScraper().name + " is the preferred source and \"Try the other sources too\" is off, so SteamGridDB is not used for covers yet.",
-                    danger = false,
+                    danger = false, yes = "Use SteamGridDB",
                 ) {
                     set { it.copy(scraper = Scrapers.all.indexOf(Scrapers.SteamGridDb)) }
                     startMissingArt("SteamGridDB is the preferred source now")
-                }
+                })
                 return@launch
             }
             startMissingArt("SteamGridDB accepted the key")
@@ -2012,7 +2026,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (bad >= 4) break
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            tell("Stopped. Found " + counted(covers, "cover"))
+            tell("Stopped. Found " + counted(covers, "cover"), answer = true)
             throw e
         } finally {
             busy = null
@@ -2103,8 +2117,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!ctx.packageManager.canRequestPackageInstalls()) {
             dialog = Dlg.Confirm(
                 "Allow Hearth to install apps",
-                "Android needs your OK once before Hearth can install an app. Hearth only installs emulators from their official GitHub releases, and Android still asks you to confirm every install. Confirm opens the Android setting.",
-                danger = false,
+                "Android needs your OK once before Hearth can install an app. Hearth only installs emulators from their official GitHub releases, and Android still asks you to confirm every install. Continue opens the Android setting.",
+                danger = false, yes = "Continue", no = "Not now",
             ) {
                 runCatching {
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -2119,7 +2133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) { runCatching { Installer.download(ctx, rel, asset, emu) { download = download?.copy(progress = it) } } }
             busy = null
             download = null
-            res.onSuccess { Updater.install(ctx, it) }.onFailure {
+            res.onSuccess { chime(); Updater.install(ctx, it) }.onFailure {
                 noteError("install of " + emu.name, it)
                 dialog = Dlg.Info("Could not install " + emu.name, "The download did not work. Check the internet connection and try again. The details are in the launch log (Settings, System).", bad = true)
             }
@@ -2172,7 +2186,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { try { if (lookUpArt(g, onlyMissing = true).answered) artLooked.add(g.id) } finally { artBusy.remove(g.id) } }
     }
 
-    /** Backgrounds, logos and wide capsules of a platform: all of them, or without [force] what is not there yet. Returns how many games got something. */
+    /** Backgrounds, logos and wide covers of a platform: all of them, or without [force] what is not there yet. Returns how many games got something. */
     private suspend fun artPass(systemId: String, force: Boolean = false, only: Set<String>? = null): Int {
         if (!canFetchArt()) return 0
         val list = data.value.games[systemId].orEmpty().filter { only == null || it.id in only }.filter { g -> (force && !mine(g)) || artMissing(data.value.meta[g.id]) }
@@ -2195,16 +2209,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return done
     }
 
-    /** "Get again" for one game or a whole platform: asks what, then [get] does it. 0 artwork, 1 details, 2 both. */
+    /** "Download again" for one game or a whole platform: asks what, then [get] does it. 0 artwork, 1 details, 2 both. */
     fun askAgain(name: String, /** The game has artwork the player chose, and it goes too. */ mine: Boolean = false, get: (Int) -> Unit) {
         val warn = "Replaces the pictures you chose yourself too"
         dialog = Dlg.Pick(
-            "Get again for $name", listOf("Artwork", "Details", "Both"), -1,
-            subs = listOf(if (mine) warn else "Cover, wide capsule, background and logo", "Release date, genre, developer, publisher and description", if (mine) warn else null), onPick = get,
+            "Download again", listOf("Artwork", "Details", "Both"), -1, of = name,
+            subs = listOf(if (mine) warn else "Cover, background and logo", "Release date, genre, description and more", if (mine) warn else null), onPick = get,
         )
     }
 
-    /** What "Get again" says at its end. [details] null: there is no source with a key. */
+    /** What "Download again" says at its end. [details] null: there is no source with a key. */
     private fun sayAgain(what: Int, art: Boolean, details: Boolean?) {
         val none = "Details need a key. Enter one in Settings, Artwork"
         when {
@@ -2280,6 +2294,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val NO_ANSWER = "No source answered. Check the internet, then try again"
+        /** What is going on while the folders are read; ": SNES" after it where that fits. */
+        const val LOOKING = "Looking for new games"
         const val LEARN_CONFIRM_TITLE = "Press the button you use to confirm"
     }
 
@@ -2413,11 +2429,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // whoever looked for it sees it in the row: no message on top
                     if (u.newer && asked) putString("told", u.version)
                 }.apply()
+                // the answer stands in the row, and the player waits for it
+                if (asked) chime()
             }.onFailure {
                 if (asked) {
                     updateAnswer = FireUpdateAnswer.Unreachable
                     noteError("looking for an update", it)
-                    if (!Updater.repo(s).contains('/')) fail("Write where updates come from as owner/name")
+                    if (!Updater.repo(s).contains('/')) fail("Write where updates come from as owner/name") else chime()
                 }
             }
         }
@@ -2483,8 +2501,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 failed(if ("Checksum" in it.message.orEmpty()) "The download was damaged and was thrown away. Try again" else "The update could not be loaded. Check the internet, then try again", "update", it)
                 return@launch
             }
-            if (problem == null) Updater.install(ctx, apk)
-            else dialog = Dlg.Confirm("Update without a backup?", problem, danger = false, careful = true, yes = "Update anyway", no = "Not now") { Updater.install(ctx, apk) }
+            if (problem == null) { chime(); Updater.install(ctx, apk) }
+            else ask(Dlg.Confirm("Update without a backup?", problem, danger = false, careful = true, yes = "Update anyway", no = "Not now") { Updater.install(ctx, apk) })
         }
     }
 
@@ -2543,10 +2561,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val summary = list.joinToString("\n") { e ->
                     "• " + e.name + ": " + (e.spec?.let { LaunchEngine.specToCommand(it) } ?: e.kind.name.lowercase())
                 }
-                dialog = Dlg.Confirm("Apply " + list.size + " launch profiles?", "These come from the internet. Check what they start:\n" + summary, danger = false, careful = true) {
+                ask(Dlg.Confirm("Apply " + list.size + " launch profiles?", "These come from the internet. Check what they start:\n" + summary, danger = false, careful = true, yes = "Apply") {
                     store.update { it.copy(onlineProfiles = list.map { e -> e.copy(verified = false) }) }
                     say("Profiles applied")
-                }
+                })
             }.onFailure { failed("The definitions could not be loaded. Check the internet, then try again", "definitions", it) }
         }
     }
@@ -2559,7 +2577,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         append("Android ").append(Build.VERSION.RELEASE).append(" / ").append(Build.MODEL).append('\n')
         append("All files access: ").append(if (hasStorageAccess()) "yes" else "no").append('\n')
         append("Home app: ").append(if (isHome()) "yes" else "no").append('\n')
-        append("Root: ").append(if (!rootAvailable) "no su found" else if (data.value.settings.rootGranted) "granted" else "not asked").append('\n')
+        append("Root: ").append(if (!rootAvailable) "no su found" else if (data.value.settings.rootGranted) "allowed" else "not allowed").append('\n')
         append(lightsText())
         data.value.systems.forEach { s ->
             val e = allEmulators().find { it.id == s.emulatorId }

@@ -110,23 +110,6 @@ val HearthQuickTitles = listOf("Quick settings", "Running apps", "Activity", "No
 /** One platform or collection tile of the home screen. [ember]: true has an emulator, false "No emulator yet", null none. */
 data class HearthTile(val name: String, val sub: String, val ember: Boolean? = null)
 
-/** The kit's [FireTile] with a smaller name, for one with a word that is too long for its tile. The kit's own has no size of its own for the name. */
-@Composable
-fun HearthTileSmallName(name: String, sub: String, pal: FirePal, focused: Boolean, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier, ember: Boolean?, animate: Boolean) {
-    val shape = RoundedCornerShape(FireSpec.TILE_RADIUS)
-    Column(
-        modifier.fireFocus(focused, FireFocusKind.Grow, FireSpec.TILE_RADIUS, pal, animate).clip(shape)
-            .fireFocusFill(focused, pal, shape, animate, Modifier.fireGlass(pal, shape)).padding(18.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        BasicText(name, style = fireTitle(size, fireInk(focused, pal.onFocus, pal.text, animate), FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (ember != null) FireEmberDot(ember, pal)
-            BasicText(sub, style = fireText(FireType.SMALL, fireInk(focused, pal.onFocusSub, pal.sub, animate)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
 /** The Continue tile of the home screen. */
 data class HearthContinue(val caps: String, val title: String, val sub: String)
 

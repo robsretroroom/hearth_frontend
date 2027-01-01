@@ -262,7 +262,7 @@ object Catalog {
                     ),
                 ),
                 systems = listOf("nes", "snes", "n64", "gb", "gbc", "gba", "nds", "psx", "psp", "md", "sms", "gg", "saturn", "dc", "pce", "a2600", "lynx", "ngp", "ws", "arcade"),
-                note = "Hearth's own emulator (the new name of Flint). Starts the game straight away and carries Hearth's Starting screen over. Cauldron must have scanned the same ROM folder first (Hearth/Roms), so open Cauldron once and let it scan.",
+                note = "Hearth's own emulator (the new name of Flint). Starts the game straight away and carries Hearth's Starting screen over. Cauldron must have scanned the same games folder first (Hearth/Roms), so open Cauldron once and let it scan.",
             ),
             EmulatorDef(
                 id = "flint", name = "Flint (old name)", packages = listOf("app.hearth.flint"), labels = listOf("Flint"),
@@ -271,7 +271,7 @@ object Catalog {
                     action = "app.hearth.flint.PLAY", extras = listOf(x("path", "{file.path}")),
                 ),
                 systems = listOf("nes", "snes", "n64", "gb", "gbc", "gba", "nds", "psx", "psp", "md", "sms", "gg", "saturn", "dc", "pce", "a2600", "lynx", "ngp", "ws", "arcade"),
-                note = "The old name of Cauldron. Kept for an older install. Flint must have scanned the same ROM folder first (Hearth/roms), so open Flint once and let it scan.",
+                note = "The old name of Cauldron. Kept for an older install. Flint must have scanned the same games folder first (Hearth/roms), so open Flint once and let it scan.",
             ),
             EmulatorDef(
                 id = "lemuroid", name = "Lemuroid", packages = listOf("com.swordfish.lemuroid"), labels = listOf("Lemuroid"),

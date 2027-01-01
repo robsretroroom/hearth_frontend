@@ -134,7 +134,7 @@ fun AppRoot(vm: AppViewModel) {
         val home = vm.current is Screen.Platforms || vm.current is Screen.Games
         if (vm.suiteQuestion && vm.dialog == null && !vm.splash && !vm.setupSplash && (vm.current is Screen.FirstRun || (home && !vm.tourPending && vm.busy == null && vm.launching == null && !vm.qamUp))) {
             kotlinx.coroutines.delay(600)
-            if (vm.suiteQuestion && vm.dialog == null) vm.dialog = app.hearth.home.Dlg.TwoFolders
+            if (vm.suiteQuestion && vm.dialog == null) vm.ask(app.hearth.home.Dlg.TwoFolders)
         }
     }
     // one-time tips: no artwork yet (after the covers had time to arrive), no emulator for a platform
@@ -142,9 +142,9 @@ fun AppRoot(vm: AppViewModel) {
     LaunchedEffect(tipIdle, vm.emuChecked, vm.current, d.settings.tourDone, d.settings.tipArtDone, d.settings.tipEmuDone, vm.libraryEmpty()) {
         if (!tipIdle) return@LaunchedEffect
         kotlinx.coroutines.delay(3000)
-        vm.nextTip(false)?.let { vm.dialog = it; return@LaunchedEffect }
+        vm.nextTip(false)?.let { vm.ask(it); return@LaunchedEffect }
         kotlinx.coroutines.delay(25000)
-        vm.nextTip(true)?.let { vm.dialog = it }
+        vm.nextTip(true)?.let { vm.ask(it) }
     }
     val qamOpen: (() -> Unit)? = if ((BuildConfig.QAM || LocalFakeQam.current) && d.settings.qam) ({ vm.toggleQam() }) else null
     androidx.compose.runtime.SideEffect { vm.quickMenu = qamOpen != null }
@@ -216,8 +216,9 @@ fun AppRoot(vm: AppViewModel) {
                 ) {
                 // what is left of the width beside the camera
                 CompositionLocalProvider(LocalScreenSize provides androidx.compose.ui.unit.DpSize(unitsW.dp - cameraStart() - cameraEnd(), unitsH.dp)) {
-                val canBack = (vm.stack.size > 1 || (vm.settingsDetail && vm.current is Screen.Settings)) && vm.dialog == null
+                val canBack = (vm.stack.size > 1 || (vm.settingsDetail && vm.current is Screen.Settings) || (vm.reorderMode && vm.current is Screen.Platforms)) && vm.dialog == null
                 CompositionLocalProvider(
+                    LocalDownload provides vm.download?.takeIf { !(it.own && vm.current is Screen.Settings && vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM) },
                     LocalBack provides (if (canBack) ({ vm.back(); Unit }) else null),
                     LocalBackTap provides (if (vm.canBack()) ({ vm.back(); Unit }) else null),
                 ) {
@@ -334,7 +335,9 @@ private fun Overlays(vm: AppViewModel) {
     val onCard = vm.qam && vm.qamTab == "activity"
     // and Hearth's own update runs in its row while the System page is open
     val onRow = download?.own == true && onSystem
-    AnimatedVisibility(download != null && !onCard && !onRow && launching == null, enter = appears(), exit = goes()) {
+    // held upright it is a small sign in the header ([DownloadSign]); only the setup has no header
+    val inHeader = upright() && vm.current !is Screen.FirstRun
+    AnimatedVisibility(download != null && !onCard && !onRow && !inHeader && launching == null, enter = appears(), exit = goes()) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Row(
@@ -362,9 +365,9 @@ private fun Overlays(vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 app.hearth.home.ui.firelight.FireWorkEmber(app.hearth.home.ui.firelight.FireWork.Working, p.fire, animate = LocalAnim.current)
-                Label(busy ?: "", size = FireType.BODY)
+                WorkLabel(busy ?: "", Modifier.weight(1f, fill = false), FireType.BODY)
                 if (vm.stoppable) {
-                    Label("Stop", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), FireType.BODY, p.accent, FontWeight.SemiBold)
+                    Label("Stop", Modifier.clip(RoundedCornerShape(50)).clickable { Sounds.tap(app.hearth.home.ui.firelight.FireSound.Select) { vm.stopFetch() } }.padding(horizontal = 6.dp, vertical = 8.dp), FireType.BODY, p.fire.accentText, FontWeight.SemiBold)
                 }
             }
         }

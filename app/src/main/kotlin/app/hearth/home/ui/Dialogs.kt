@@ -19,6 +19,8 @@ import app.hearth.home.ui.firelight.fireSolid
 import app.hearth.home.ui.firelight.fireFocus
 import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireMenuPanel
+import app.hearth.home.ui.firelight.FirePopupMenu
+import app.hearth.home.ui.firelight.firePopupPlace
 import app.hearth.home.ui.firelight.FireMenuScrim
 import app.hearth.home.ui.firelight.FireFocusKind
 import app.hearth.home.ui.firelight.FireDialogSpec
@@ -155,7 +157,8 @@ fun DialogHost(vm: AppViewModel) {
     // what opened the menu: the Menu button on a phone used by touch, "Start Menu" in the hints everywhere else
     val byButton = LocalCompact.current && !LocalController.current
     // the menu of a game or an app opens beside it; without a known place, or on a narrow screen, it sits in the middle like a dialog
-    val popup = (dlg is Dlg.GameMenu || dlg is Dlg.GamePart || dlg is Dlg.PlatformMenu || dlg is Dlg.AppMenu) && !LocalCompact.current
+    val small = dlg is Dlg.GameMenu || dlg is Dlg.PlatformMenu || dlg is Dlg.AppMenu
+    val popup = small || (dlg is Dlg.GamePart && !LocalCompact.current)
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val item = remember(dlg) {
         // the menu of a game keeps its place, also when it comes back from one of its small windows, and those open where it was
@@ -196,7 +199,7 @@ fun DialogHost(vm: AppViewModel) {
             val below = if (byButton) MENU_BUTTON_TOP else (FireSpec.BAR + FireSpec.HINT_KEY) / 2
             FireMenuPanel(
                 dlg.title, p.fire,
-                Modifier.align(Alignment.BottomEnd).padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).then(inside),
+                Modifier.align(Alignment.BottomEnd).padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).then(inside), animate = LocalAnim.current,
             ) { PickDialog(vm, dlg) }
             return@CompositionLocalProvider
         }
@@ -207,19 +210,30 @@ fun DialogHost(vm: AppViewModel) {
         if (dlg is Dlg.Slider) { androidx.compose.runtime.key(dlg) { SliderDialog(vm, dlg, inside) }; return@CompositionLocalProvider }
         val shape = RoundedCornerShape(if (popup) 18.dp else FireSpec.CARD_RADIUS)
         val w = 320.dp
-        val place: Modifier = if (item == null) Modifier else {
-            val gap = with(dens) { FireSpec.EDGE.toPx() }
-            val wPx = with(dens) { w.toPx() }
-            val sw = with(dens) { screen.width.toPx() }
-            val sh = with(dens) { (screen.height - FireSpec.BAR).toPx() } // the hints stay in view
-            val r = item.translate(-origin)
-            // right of the item, else left of it, else at the right edge over a wide row; as high as the item, but never off the screen
-            val x = if (r.right + gap + wPx + gap <= sw) r.right + gap else if (r.left - gap - wPx >= gap) r.left - gap - wPx else sw - wPx - gap
-            Modifier.align(Alignment.TopStart).layout { m, c ->
-                val pl = m.measure(c)
-                val y = r.top.coerceIn(gap, maxOf(gap, sh - pl.height - gap))
-                layout(pl.width, pl.height) { pl.place(x.toInt(), y.toInt()) }
+        // the kit says where it stands: beside the item, else in the middle
+        val top = LocalTopInset.current
+        val place: Modifier = if (!popup) Modifier else Modifier.align(Alignment.TopStart).layout { m, c ->
+            val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
+            val gap = FireSpec.EDGE.toPx()
+            val head = (top + FireSpec.HEADER).toPx()
+            val low = c.maxHeight - gap
+            // below the header; only a menu that is too high for that reaches over it, so it doesn't have to scroll
+            val from = if (pl.height <= low - head) head else top.toPx() + gap
+            val at = firePopupPlace(item?.translate(-origin), androidx.compose.ui.geometry.Size(pl.width.toFloat(), pl.height.toFloat()), androidx.compose.ui.geometry.Rect(gap, from, c.maxWidth - gap, low), gap)
+            layout(c.maxWidth, c.maxHeight) { pl.place(at.x.toInt(), at.y.toInt()) }
+        }
+        if (small) {
+            FirePopupMenu(
+                p.fire, place.heightIn(max = screen.height - top - (if (LocalShowsHints.current) FireSpec.BAR else 0.dp) - FireSpec.EDGE * 2).then(inside), animate = LocalAnim.current,
+            ) {
+                when (dlg) {
+                    is Dlg.GameMenu -> GameMenu(vm, dlg)
+                    is Dlg.PlatformMenu -> PlatformMenu(vm, dlg.systemId)
+                    is Dlg.AppMenu -> AppMenuDialog(vm, dlg.app)
+                    else -> {}
+                }
             }
+            return@CompositionLocalProvider
         }
         Column(
             (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.TwoFolders || (dlg is Dlg.Info && dlg.body.length > LONG_TEXT)) FireDialogSpec.WIDE else FireDialogSpec.MAX_WIDTH).fillMaxWidth())
@@ -227,13 +241,12 @@ fun DialogHost(vm: AppViewModel) {
                 .clip(shape).fireSolid(p.fire, shape).then(inside).padding(if (popup) 10.dp else 22.dp),
         ) {
             when (dlg) {
-                is Dlg.GameMenu -> GameMenu(vm, dlg)
+                is Dlg.GameMenu, is Dlg.PlatformMenu, is Dlg.AppMenu -> {}
                 is Dlg.GamePart -> GamePart(vm, dlg)
-                is Dlg.PlatformMenu -> PlatformMenu(vm, dlg.systemId)
                 is Dlg.Keys -> KeysDialog(vm, dlg)
                 is Dlg.NotifAccess -> NotifAccessDialog(vm)
                 is Dlg.Cover -> CoverDialog(vm, dlg.game)
-                is Dlg.AppMenu -> AppMenuDialog(vm, dlg.app)
+                is Dlg.FileAccess -> FileAccessDialog(vm)
                 is Dlg.Confirm -> ConfirmDialog(vm, dlg)
                 is Dlg.Emulator -> EmulatorDialog(vm, dlg)
                 is Dlg.AddSystem -> AddSystemDialog(vm)
@@ -308,8 +321,9 @@ private fun addPcGame(vm: AppViewModel) = Dlg.Text("Add a PC game", "", note = "
 }
 
 @Composable
-internal fun DTitle(text: String) {
-    Label(text, Modifier.padding(bottom = 10.dp), FireType.DIALOG_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+internal fun DTitle(text: String, /** What it is about, as a quiet line below it. */ of: String? = null) {
+    Label(text, Modifier.padding(bottom = if (of == null) 10.dp else 0.dp), FireType.DIALOG_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+    if (of != null) SubLabel(of, Modifier.padding(bottom = 10.dp), FireType.SMALL, 1)
 }
 
 /**
@@ -338,7 +352,10 @@ private fun ColumnScope.MenuList(count: Int, row: @Composable (Int) -> Unit) {
 
 /** The name of the game or app over its small menu. */
 @Composable
-private fun MenuTitle(text: String) = Label(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), FireType.MENU_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+private fun MenuTitle(text: String, /** A quiet line below it. */ of: String? = null) = Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+    Label(text, size = FireType.MENU_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
+    if (of != null) SubLabel(of, size = FireType.SMALL, maxLines = 1)
+}
 
 /** The buttons of a dialog, at the bottom right as everywhere in Firelight. Their order, and which one has the focus, stay each dialog's own. */
 @Composable
@@ -352,7 +369,7 @@ private fun ColumnScope.AppMenuDialog(vm: AppViewModel, a: AppInfo) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SettingRow("Open", modifier = Modifier.focusRequester(fr)) { vm.dialog = null; vm.openApp(a.pkg) }
         SettingRow("Uninstall", if (vm.canUninstallSilently) "Removes the app and its data" else "Android asks once more before it removes the app") {
-            vm.dialog = Dlg.Confirm("Uninstall " + a.label + "?", "The app and its data are removed from this device.") { app.hearth.home.Sounds.play(FireSound.Back); vm.uninstallApp(a.pkg) }
+            vm.dialog = Dlg.Confirm("Uninstall " + a.label + "?", "The app and its data are removed from this device.", yes = "Uninstall") { app.hearth.home.Sounds.play(FireSound.Back); vm.uninstallApp(a.pkg) }
         }
         SettingRow("App info", "Permissions, storage and defaults in Android settings") { vm.dialog = null; vm.openAppInfo(a.pkg) }
         SettingRow("Close") { app.hearth.home.Sounds.play(FireSound.Back); vm.dialog = null }
@@ -360,18 +377,18 @@ private fun ColumnScope.AppMenuDialog(vm: AppViewModel, a: AppInfo) {
 }
 
 /** A row of a menu: its icon, its name, and what it is set to. */
-private class MenuRow(val name: String, val icon: List<String>, val sub: String? = null, val value: String? = null, val dot: Boolean? = null, val act: () -> Unit)
+private class MenuRow(val name: String, val icon: List<String>, val sub: String? = null, val value: String? = null, val dot: Boolean? = null, /** The "›" of a row that opens a choice. */ val opens: Boolean = false, val act: () -> Unit)
 
-/** The rows of a menu. The focus starts on the row called [at], else on the first one; [press] hears which row was pressed. */
+/** The rows of a menu, with [of] (the game's name) as a quiet line below the title. The focus starts on the row called [at], else on the first one; [press] hears which row was pressed. */
 @Composable
-private fun ColumnScope.MenuRows(title: String, rows: List<MenuRow>, at: String? = null, press: (String) -> Unit = {}) {
+private fun ColumnScope.MenuRows(title: String, rows: List<MenuRow>, at: String? = null, of: String? = null, press: (String) -> Unit = {}) {
     val fr = rememberAutoFocus()
     val first = remember { rows.indexOfFirst { it.name == at }.coerceAtLeast(0) }
-    MenuTitle(title)
+    MenuTitle(title, of)
     MenuList(rows.size) { i ->
         val r = rows[i]
         androidx.compose.runtime.key(r.name) {
-            SettingRow(r.name, r.sub, r.value, if (i == first) Modifier.focusRequester(fr) else Modifier, icon = r.icon, dot = r.dot) { press(r.name); r.act() }
+            SettingRow(r.name, r.sub, r.value, if (i == first) Modifier.focusRequester(fr) else Modifier, icon = r.icon, dot = r.dot, opens = r.opens) { press(r.name); r.act() }
         }
     }
 }
@@ -384,8 +401,8 @@ private fun playRows(vm: AppViewModel, g: GameEntry): List<MenuRow> {
     val emu = vm.emulatorFor(g)
     val isApp = g.systemId == "android"
     return buildList {
-        if (!isApp && d.settings.perGameEmulator) add(MenuRow("Emulator", FireIcons.chip, if (m?.emulatorId != null) null else if (vm.makerOf(g) != null) "The app that made it" else "Platform default", emu?.name) { vm.dialog = Dlg.Emulator(g.systemId, g.id) })
-        if (!isApp) add(MenuRow("Launch method", FireIcons.openWith, "Change it if the game does not start", vm.methodOf(g).label) { vm.dialog = Dlg.LaunchMethod(g, g.systemId) })
+        if (!isApp && d.settings.perGameEmulator) add(MenuRow("Emulator", FireIcons.chip, if (m?.emulatorId != null) null else if (vm.makerOf(g) != null) "The app that made it" else "Platform default", emu?.name, opens = true) { vm.dialog = Dlg.Emulator(g.systemId, g.id) })
+        if (!isApp) add(MenuRow("Launch method", FireIcons.openWith, "If it does not start", vm.methodOf(g).label, opens = true) { vm.dialog = Dlg.LaunchMethod(g, g.systemId) })
         if (emu != null && (emu.kind == LaunchKind.LEARNED || emu.kind == LaunchKind.SHORTCUT)) add(MenuRow("Pin a launch shortcut", FireIcons.bookmark, if (m?.learned != null) "Already saved" else "Opens the emulator so you can pin one for this game") { vm.teachShortcut(g) })
     }
 }
@@ -406,31 +423,31 @@ private fun ColumnScope.GameMenu(vm: AppViewModel, dlg: Dlg.GameMenu) {
         add(MenuRow("Favorite", Icons.star, value = if (m?.favorite == true) "On" else "Off", dot = m?.favorite == true) { vm.toggleFavorite(g) })
         if (how.size == 1) addAll(how)
         else if (how.isNotEmpty()) add(MenuRow("How it plays", FireIcons.pad, value = vm.emulatorFor(g)?.name) { vm.dialog = Dlg.GamePart(dlg, how = true) })
-        add(MenuRow("Artwork and name", FireIcons.image) { vm.dialog = Dlg.GamePart(dlg, how = false) })
+        add(MenuRow(ARTWORK_AND_DETAILS, FireIcons.image) { vm.dialog = Dlg.GamePart(dlg, how = false) })
         // the "More" link on the game page can only be tapped, so the controller gets the same text here
         if (!about.isNullOrBlank()) add(MenuRow("Description", FireIcons.page) { vm.dialog = Dlg.Info(g.title, about) })
         if (plays > 0) add(MenuRow("Reset times played", FireIcons.restart, value = plays.toString()) {
-            vm.dialog = Dlg.Confirm("Reset times played?", "\"" + g.title + "\" starts again at zero. It stays in Recent and keeps its artwork and settings.", true) { vm.resetPlays(g) }
+            vm.dialog = Dlg.Confirm("Reset times played?", "\"" + g.title + "\" starts again at zero. It stays in Recent and keeps its artwork and settings.", true, yes = "Reset") { vm.resetPlays(g) }
         })
         if (isApp) add(MenuRow("Remove from Android", FireIcons.hide, "The app stays installed") { app.hearth.home.Sounds.play(FireSound.Back); vm.removeAndroidApp(g); vm.dialog = null })
         else add(MenuRow(if (m?.hidden == true) "Show again" else "Hide this game", if (m?.hidden == true) Icons.eye else FireIcons.hide) { if (m?.hidden != true) app.hearth.home.Sounds.play(FireSound.Back); vm.setHidden(g, m?.hidden != true); vm.dialog = null })
     }, dlg.at) { dlg.at = it }
 }
 
-/** "How it plays" and "Artwork and name". B goes back to the menu, and everything that opens from here comes back here. */
+/** "How it plays" and "Artwork and details". B goes back to the menu, and everything that opens from here comes back here. */
 @Composable
 private fun ColumnScope.GamePart(vm: AppViewModel, dlg: Dlg.GamePart) {
     val d by vm.data.collectAsState()
     val g = vm.gameById(dlg.menu.game.id) ?: dlg.menu.game
     val rows = if (dlg.how) playRows(vm, g) else listOf(
-        MenuRow("Choose artwork", FireIcons.image, "Cover, wide capsule, background and logo", "\u203A") { vm.dialog = Dlg.Cover(g) },
-        MenuRow("Get again", FireIcons.download, "Artwork & details", "\u203A") { vm.askAgain(g.title, vm.mine(g)) { what -> vm.getAgain(g, what) } },
-        MenuRow("Rename", FireIcons.rename, if (d.meta[g.id]?.titleOverride != null) "Shown as you named it. Also used to find artwork" else "Also used to find artwork") {
+        MenuRow("Change artwork", FireIcons.image, "Cover, background and logo", opens = true) { vm.dialog = Dlg.Cover(g) },
+        MenuRow("Download again", FireIcons.download, "Replaces artwork, details or both", opens = true) { vm.askAgain(g.title, vm.mine(g)) { what -> vm.getAgain(g, what) } },
+        MenuRow("Change name", FireIcons.rename, if (d.meta[g.id]?.titleOverride != null) "Your own name. Clear it to undo" else "The right name finds better artwork") {
             val orig = d.games[g.systemId].orEmpty().find { it.id == g.id }?.title ?: g.title
             vm.dialog = Dlg.Text("Name of the game", g.title, note = "Empty restores \"$orig\"") { v -> vm.renameGame(g, v) }
         },
     )
-    MenuRows(if (dlg.how) "How it plays" else "Artwork and name", rows, dlg.at) { dlg.at = it }
+    MenuRows(if (dlg.how) "How it plays" else ARTWORK_AND_DETAILS, rows, dlg.at, g.title) { dlg.at = it }
 }
 
 /** X, or holding, on a platform on Home. */
@@ -464,6 +481,19 @@ private fun ColumnScope.KeysDialog(vm: AppViewModel, dlg: Dlg.Keys) {
     DButtons { CButton("Close", { vm.dialog = null }) }
 }
 
+/** Why Hearth needs to read all files, before Android's own page opens. */
+@Composable
+private fun ColumnScope.FileAccessDialog(vm: AppViewModel) {
+    val fr = rememberAutoFocus()
+    DTitle("All files access")
+    DBody { SubLabel("Hearth reads your games and keeps its backups in the Hearth folder. Nothing is uploaded. Android asks for it on a page of its own.", size = FireType.ROW, maxLines = 30) }
+    Spacer(Modifier.height(16.dp))
+    DButtons {
+        CButton("Not now", { vm.dialog = null })
+        CButton("Continue", { vm.dialog = null; vm.requestStorageAccess() }, Modifier.focusRequester(fr), primary = true)
+    }
+}
+
 /** What Android asks for before Hearth can show notifications. */
 @Composable
 private fun ColumnScope.NotifAccessDialog(vm: AppViewModel) {
@@ -482,6 +512,7 @@ private fun ColumnScope.NotifAccessDialog(vm: AppViewModel) {
     DButtons { CButton("Close", { vm.dialog = null }) }
 }
 
+internal const val ARTWORK_AND_DETAILS = "Artwork and details"
 internal const val KEYS = "Accounts and keys"
 internal const val NOTIF_ACCESS = "Notification access"
 
@@ -536,7 +567,7 @@ private fun ColumnScope.LaunchMethodDialog(vm: AppViewModel, m: Dlg.LaunchMethod
 @Composable
 private fun ColumnScope.PickDialog(vm: AppViewModel, pick: Dlg.Pick) {
     val fr = rememberAutoFocus()
-    if (!pick.menu) DTitle(pick.title)
+    if (!pick.menu) DTitle(pick.title, pick.of)
     val at = pick.selected.coerceIn(0, pick.options.lastIndex.coerceAtLeast(0))
     val row = @Composable { i: Int ->
         SettingRow(pick.options[i], pick.subs?.getOrNull(i), if (pick.selected < 0) pick.values?.getOrNull(i) else null, if (i == at) Modifier.focusRequester(fr) else Modifier, icon = pick.icons?.getOrNull(i), ember = if (pick.selected < 0) null else i == pick.selected) {
@@ -1151,7 +1182,7 @@ private fun ColumnScope.AndroidSetupDialog(vm: AppViewModel, id: String) {
     Spacer(Modifier.height(10.dp))
     DButtons {
         CButton("Cancel", { vm.cancelSetup(id) })
-        CButton("OK", { vm.finishSetup(id) }, primary = true)
+        CButton("Done", { vm.finishSetup(id) }, primary = true)
     }
 }
 
@@ -1182,8 +1213,8 @@ private fun ColumnScope.AddAppsDialog(vm: AppViewModel) {
 }
 
 /**
- * Shown right after a platform is added: pick the ROM folder and the emulator in one place.
- * OK keeps the platform and starts fetching artwork, Cancel (or B) forgets it again.
+ * Shown right after a platform is added: pick the folder of its games and the emulator in one place.
+ * Done keeps the platform and starts fetching artwork, Cancel (or B) forgets it again.
  */
 @Composable
 private fun ColumnScope.SetupSystemDialog(vm: AppViewModel, id: String) {
@@ -1200,7 +1231,7 @@ private fun ColumnScope.SetupSystemDialog(vm: AppViewModel, id: String) {
         item { SectionTitle("Cover shape") }
         item {
             val shapes = app.hearth.home.COVER_SHAPES
-            DropRow(vm, "Cover shape", "2:3 is the usual box art shape. Changeable later in the platform's settings", shapes, shapes.indexOf(sys.artRatio).coerceAtLeast(0)) { i -> vm.updateSystem(id) { it.copy(artRatio = shapes[i]) } }
+            DropRow(vm, "Cover shape", "Usually 2:3. You can change it later", shapes, shapes.indexOf(sys.artRatio).coerceAtLeast(0)) { i -> vm.updateSystem(id) { it.copy(artRatio = shapes[i]) } }
         }
         item { SectionTitle(if (isPc) "GameNative export folder" else "Where are the games?") }
         item {
@@ -1222,11 +1253,11 @@ private fun ColumnScope.SetupSystemDialog(vm: AppViewModel, id: String) {
         item { SettingRow("More emulators", "Show every emulator Hearth knows") { vm.dialog = Dlg.Emulator(id, null) } }
     }
     Spacer(Modifier.height(6.dp))
-    SubLabel("OK keeps it and gets its artwork. " + LocalLetters.current.of("B") + " cancels.", size = FireType.CAPS, maxLines = 1)
+    SubLabel("Done keeps it and gets its artwork.", size = FireType.CAPS, maxLines = 1)
     Spacer(Modifier.height(6.dp))
     DButtons {
         CButton("Cancel", { vm.cancelSetup(id) })
-        CButton("OK", { vm.finishSetup(id) }, primary = true)
+        CButton("Done", { vm.finishSetup(id) }, primary = true)
     }
 }
 
@@ -1238,12 +1269,12 @@ private fun ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
     val p = LocalPal.current
     val scrapers = Scrapers.all
     var tab by remember { mutableStateOf(d.settings.scraper.coerceIn(0, scrapers.size - 1)) }
-    // what the game has now, then 1 cover, 2 wide capsule, 3 background, 4 logo
+    // what the game has now, then 1 cover, 2 wide cover, 3 background, 4 logo
     var page by remember { mutableStateOf(0) }
     // A on a picture of "In use" opens its tab, and the focus goes there with it
     var opened by remember { mutableStateOf(false) }
     val kinds = listOf("cover", "wide", "hero", "logo")
-    val names = listOf("Cover", "Wide capsule", "Background", "Logo")
+    val names = listOf("Cover", "Wide cover", "Background", "Logo")
     val fr = rememberAutoFocus()
     // the window stays open after a choice, so all four kinds can be set in one go
     androidx.compose.runtime.DisposableEffect(g.id) { vm.openArtWindow(); onDispose { vm.closeArtWindow(g.id) } }
@@ -1390,7 +1421,7 @@ private fun ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
     }
 }
 
-/** What the game has now: cover, wide capsule, background and logo side by side, two by two held upright. A opens the tab of that kind. */
+/** What the game has now: cover, wide cover, background and logo side by side, two by two held upright. A opens the tab of that kind. */
 @Composable
 private fun ColumnScope.InUse(names: List<String>, files: List<String?>, cover: String, first: FocusRequester, open: (Int) -> Unit) {
     val p = LocalPal.current

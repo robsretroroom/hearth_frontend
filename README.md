@@ -12,7 +12,7 @@ Hearth starts your emulators and keeps your collection tidy. It contains no game
 
 ## What it does
 
-- **One library for every platform.** Point Hearth at your ROM folder and it adds each platform folder it recognises (`snes`, `psx`, `switch` and so on). "Create a Hearth folder" makes the whole tree, including `Roms/bios`. It is the one folder for every Hearth app: games, backups and shared favorites.
+- **One library for every platform.** Point Hearth at your games folder and it adds each platform folder it recognises (`snes`, `psx`, `switch` and so on). "Create a Hearth folder" makes the whole tree, including `Roms/bios`. It is the one folder for every Hearth app: games, backups and shared favorites.
 - **Built for a handheld.** Everything works with a controller, on 16:9 first and any other aspect ratio too. Home, Showcase and list views, favorites, hidden games and collections.
 - **Artwork.** Covers, heroes and logos from SteamGridDB, TheGamesDB and other sources, with your own pictures as an override.
 - **Starts your emulators.** Launch commands become an Android intent, never a shell command. You can edit the command of every platform.
@@ -20,7 +20,7 @@ Hearth starts your emulators and keeps your collection tidy. It contains no game
 - **Switch games.** Hearth can install Skewer, finds the games it has built and hands its Starting screen over to it.
 - **Firelight.** One warm look and one set of sounds, in Dark, Light and AMOLED, with an accent colour that colours all of it. Held sideways or upright.
 - **Everything together.** The other Firelight apps can follow Hearth's look with their "Match Hearth" switch.
-- **PC and Android games.** GameNative, Winlator, DroidDeck, Peanuts Native and installed apps can sit beside your ROMs.
+- **PC and Android games.** GameNative, Winlator, DroidDeck, Peanuts Native and installed apps can sit beside your other games.
 - **Two editions.** *Standard*, and *QAM* with the quick menu for handhelds that need it (extra permissions: write settings, notification policy, Wi-Fi state).
 - **Backups.** One JSON file in `Hearth/Backups`, and the pictures you chose yourself beside it in `Artwork/hearth`; API keys are left out unless you turn that on.
 
@@ -29,7 +29,7 @@ Hearth starts your emulators and keeps your collection tidy. It contains no game
 1. Open the [Releases page](../../releases) and download `Hearth-<version>.apk` (standard) or `Hearth-<version>_QAM.apk`.
 2. Check the download against the `.sha256` file next to it.
 3. Allow installs from your browser or file manager when Android asks, then install.
-4. Follow the setup steps and grant **All files access** so Hearth can read your ROM folders.
+4. Follow the setup steps and allow **All files access** so Hearth can read your games.
 
 Hearth needs **Android 12 or newer** (0.2.2: Android 15). It is distributed only through GitHub.
 
@@ -37,7 +37,7 @@ Hearth needs **Android 12 or newer** (0.2.2: Android 15). It is distributed only
 
 ## First steps
 
-1. Pick your ROM folder. Hearth adds every platform folder it recognises.
+1. Pick your games folder. Hearth adds every platform folder it recognises.
 2. Settings, Artwork: add a free API key for SteamGridDB or TheGamesDB.
 3. Optional: Settings, Home and layout, Home app, to start Hearth when you press Home. Shortcut-based launching (Peanuts Native, DroidDeck, Winlator) only works when Hearth is the home app.
 
@@ -63,7 +63,7 @@ When a game does not start: Settings, System, **Copy launch log**, and attach it
 - Launch commands are parsed into intents. Nothing runs through a shell.
 - Launch profiles from the internet are never applied silently; Hearth shows what each one starts and asks first.
 - API keys stay in the app's private storage.
-- Hearth asks for broad permissions on purpose: *All files access* (read ROMs, write backups), *query all packages* (find installed emulators), and *install/delete packages* (install or remove emulators you choose). This is why it is not on Google Play.
+- Hearth asks for broad permissions on purpose: *All files access* (read your games, write backups), *query all packages* (find installed emulators), and *install/delete packages* (install or remove emulators you choose). This is why it is not on Google Play.
 
 ## The Firelight family
 

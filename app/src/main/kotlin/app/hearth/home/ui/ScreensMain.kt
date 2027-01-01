@@ -154,9 +154,12 @@ private fun ReorderScreen(vm: AppViewModel) {
     var held by remember { mutableStateOf<String?>(null) }
     var cur by remember { mutableStateOf<String?>(null) }
     PadEffect(vm) { if (it == Pad.X) held = if (held == null) cur else null }
+    val inHeader = upright() || LocalScreenSize.current.width >= 600.dp
     Frame(
         "Order of platforms", listOf("A" to (if (held == null) "Pick up" else "Drop"), "B" to "Done"), // X does the same as A, so it has no hint
-        trailing = { CButton("Done", { vm.reorderMode = false }, page = true) },
+        // "Done" stays at the right. On a square screen the header has no room for it beside the name and the clock: there it has a line of its own
+        trailing = { if (!inHeader) Box(Modifier.width(LocalScreenSize.current.width - sidePad() * 2), contentAlignment = Alignment.CenterEnd) { CButton("Done", { vm.reorderMode = false }, page = true) } }, hasTrailing = !inHeader,
+        last = if (inHeader) ({ CButton("Done", { vm.reorderMode = false }, page = true) }) else null, status = true,
     ) {
         val list = rememberLazyListState()
         Airy { LazyColumn(Modifier.fillMaxSize().fireBarFade(), list, contentPadding = overBar(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -433,8 +436,7 @@ private fun HomeTile(name: String, line: String, on: Boolean, ember: Boolean?) {
             val room = wide - if (ember != null) /* the ember and the gap beside it */ with(dens) { (8.dp + 8.dp).roundToPx() } else 0
             if (line == NO_EMULATOR_YET && measurer.measure(line, small, maxLines = 1).size.width > room) "No emulator" else line
         }
-        if (size == style.fontSize) FireTile(name, words, fire, on, Modifier.fillMaxSize(), ember, anim)
-        else app.hearth.home.ui.firelight.hearth.HearthTileSmallName(name, words, fire, on, size, Modifier.fillMaxSize(), ember, anim)
+        FireTile(name, words, fire, on, Modifier.fillMaxSize(), ember, anim, nameSize = size)
     }
 }
 
@@ -482,7 +484,7 @@ private fun ContinueCard(vm: AppViewModel, g: GameEntry, on: Boolean, modifier: 
         Column(Modifier.fillMaxSize()) {
             WidePicture(vm, g, sys?.artRatio ?: "2:3", Modifier.fillMaxWidth().height(picture))
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
-                BasicText(caps.uppercase(), style = fireCaps(fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current)), maxLines = 1)
+                BasicText(caps.uppercase(), style = fireCaps(fireInk(on, f.onFocusAccent, f.accentText, LocalAnim.current)), maxLines = 1)
                 BasicText(g.title, Modifier.padding(top = 3.dp, bottom = 3.dp), style = fireTitle(FireType.TILE_NAME, fireInk(on, f.onFocus, f.text, LocalAnim.current)), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (sub.isNotEmpty()) BasicText(sub, style = fireText(FireType.SMALL, fireInk(on, f.onFocusSub, f.sub, LocalAnim.current)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -792,6 +794,9 @@ internal fun NoGames(vm: AppViewModel, id: String, fr: FocusRequester) =
         CButton(PLATFORM_SETTINGS, { vm.open(Screen.SystemEdit(id)) })
     }
 
+/** Above the facts of the view Cards on 4:3 and a square screen. */
+private val FACTS_GAP = 6.dp
+
 /**
  * A stack of covers: the selected game in front, the next ones peeking out to the right, and its details beside the stack.
  * The d-pad moves through the stack, A starts the game, X opens the options.
@@ -897,7 +902,17 @@ private fun GameCards(
         // on a phone the deck takes the room there is and Play sits at the bottom, near the thumb; the room for the words is a fixed amount,
         // so the deck keeps its size from game to game. A short screen keeps the smaller deck and scrolls
         val tall = upright() && maxHeight >= 620.dp
-        val phoneH = minOf(if (tall) maxHeight - 398.dp else 250.dp, (maxWidth - side * 2 - 66.dp) / ratioValue(ratio)).coerceAtLeast(110.dp)
+        // on 4:3 and a square screen all about the game is in view at once: the cover takes what its words leave, with room for a name in two lines, so it keeps its size too
+        val low = !upright()
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val dens = LocalDensity.current
+        val lines = listOf(fireText(FireType.SMALL, Color.White), fireTitle(FireType.MENU_TITLE, Color.White), fireText(FireType.BODY, Color.White))
+        val words = remember(dens) {
+            fun line(s: androidx.compose.ui.text.TextStyle) = measurer.measure("Ag", s, maxLines = 1, density = dens).size.height
+            with(dens) { (line(lines[0]) * 2 + line(lines[1]) * 2 + line(lines[2])).toDp() } + 2.dp + FACTS_GAP
+        }
+        // the page goes on below, and its end fades: the facts stand clear of that
+        val phoneH = minOf(if (tall) maxHeight - 398.dp else if (low) maxHeight - 8.dp - 14.dp - words - FireSpec.LIST_AIR else 250.dp, (maxWidth - side * 2 - 66.dp) / ratioValue(ratio)).coerceAtLeast(110.dp)
         val page = rememberScrollState()
         Column((if (tall) Modifier.fillMaxSize() else Modifier.fillMaxSize().fireListFade(page).verticalScroll(page)).padding(horizontal = side, vertical = 8.dp)) {
             if (tall) Spacer(Modifier.weight(1f))
@@ -905,9 +920,11 @@ private fun GameCards(
             Spacer(if (tall) Modifier.weight(1f) else Modifier.height(14.dp))
             SubLabel((at + 1).toString() + " / " + games.size, size = FireType.SMALL, maxLines = 1)
             Label(g.title, size = FireType.MENU_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
-            if (info.isNotEmpty()) SubLabel(info, Modifier.padding(top = 2.dp), FireType.SMALL, 2)
-            // an info grid, two columns
-            val grid2 = meta.take(4).chunked(2)
+            if (info.isNotEmpty()) SubLabel(info, Modifier.padding(top = 2.dp), FireType.SMALL, if (low) 1 else 2)
+            val facts = listOfNotNull(m?.released, m?.genre, m?.developer).filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (low && facts.isNotEmpty()) Label(facts, Modifier.padding(top = FACTS_GAP), FireType.BODY)
+            // held upright an info grid, two columns
+            val grid2 = if (low) emptyList() else meta.take(4).chunked(2)
             grid2.forEach { rowItems ->
                 Row(Modifier.padding(top = 8.dp)) {
                     rowItems.forEach { (k, v) ->
@@ -918,11 +935,11 @@ private fun GameCards(
             }
             if (!summary.isNullOrBlank()) {
                 Label(summary, Modifier.padding(top = 12.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 3)
-                Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 4.dp), FireType.BODY, LocalPal.current.accent, FontWeight.SemiBold)
+                Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 4.dp), FireType.BODY, p.fire.accentText, FontWeight.SemiBold)
             }
             // Play exists only here: a phone held upright has no controller
             Row(Modifier.padding(top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                HButton({ vm.play(g) }, Modifier.weight(1f), label = "Play", kind = BtnKind.Page, size = FireWideSpec.BUTTON)
+                HButton({ vm.play(g) }, Modifier.weight(1f), icon = app.hearth.home.ui.firelight.FireIcons.play, iconFilled = true, label = "Play", kind = BtnKind.Page, size = FireWideSpec.BUTTON)
                 HButton({ vm.toggleFavorite(g) }, icon = Icons.star, iconFilled = fav, iconColor = if (fav) favColor() else null, size = FireWideSpec.BUTTON)
                 HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = FireWideSpec.BUTTON)
             }
@@ -948,7 +965,7 @@ private fun GameCards(
                     }
                     if (!summary.isNullOrBlank()) {
                         Label(summary, Modifier.padding(top = if (small) 6.dp else 10.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.85f), maxLines = 4)
-                        Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 2.dp), FireType.BODY, LocalPal.current.accent, FontWeight.SemiBold)
+                        Label("More", Modifier.clip(RoundedCornerShape(50)).clickable { vm.dialog = Dlg.Info(g.title, summary) }.padding(vertical = 2.dp), FireType.BODY, p.fire.accentText, FontWeight.SemiBold)
                     }
                     Spacer(Modifier.weight(1f))
                     if (details.isNotEmpty()) {
@@ -1244,7 +1261,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
             }
             if (id != "android") item { Ends(true, false, list) {
                 SettingRow(
-                    if (id == "pc") "GameNative export folder" else "ROM folder",
+                    if (id == "pc") "GameNative export folder" else "Folder",
                     sys.folder.ifBlank { "Not set" } + if (id == "pc") "\nUse GameNative's frontend export, then pick the folder it writes to. If each store has its own folder, pick their common parent." else "",
                     modifier = Modifier.focusRequester(fr),
                 ) {
@@ -1254,11 +1271,11 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
                     }
                 }
             } }
-            if (id != "android") item { SettingRow("Emulator", emu?.let { if (vm.isInstalled(it)) "Installed" else "Not installed" }, emu?.name ?: "None") { vm.dialog = Dlg.Emulator(id, null) } }
+            if (id != "android") item { SettingRow("Emulator", emu?.let { if (vm.isInstalled(it)) "Installed" else "Not installed" }, emu?.name ?: "None", opens = true) { vm.dialog = Dlg.Emulator(id, null) } }
             if (id != "android") item {
                 val vl = vm.variantsForSystem(id)
                 val cur = vl.find { it.id == sys.launchVariant } ?: vl.first()
-                SettingRow("Launch method", if (sys.customLaunch != null) "A custom command overrides this" else "If games only open the emulator, try another one", cur.label) { vm.dialog = Dlg.LaunchMethod(null, id) }
+                SettingRow("Launch method", if (sys.customLaunch != null) "A custom command overrides this" else "If games only open the emulator, try another one", cur.label, opens = true) { vm.dialog = Dlg.LaunchMethod(null, id) }
             }
             if (id != "android") item { SettingRow("Custom launch command", if (sys.customLaunch != null) "In use for this platform" else "Advanced. Built in for this emulator", "Edit") { vm.open(Screen.LaunchEdit(id)) } }
 
@@ -1270,7 +1287,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
             item { DropRow(vm, "Cover shape", "Used for covers on this platform", ratios, ratios.indexOf(sys.artRatio).coerceAtLeast(0)) { i -> vm.updateSystem(id) { it.copy(artRatio = ratios[i]) } } }
             item { SettingRow("Get missing artwork", "Asks " + vm.currentScraper().name + " first" + if (d.settings.scraperFallback) ", then the other sources" else "", "Start") { vm.getMissingArt(id) } }
             item { SettingRow("Get missing details", "From TheGamesDB, IGDB and ScreenScraper", "Start") { vm.getMissingDetails(id) } }
-            item { SettingRow("Get again", "Artwork you chose yourself stays", "Artwork & details \u203A") { vm.askAgain(sys.name) { what -> vm.getAgain(id, what) } } }
+            item { SettingRow("Download again", "Artwork you chose yourself stays", "Artwork & details", opens = true) { vm.askAgain(sys.name) { what -> vm.getAgain(id, what) } } }
             if (id != "android") item { SettingRow("Scan report", "Shows what the scan sees in this folder, for when games are missing") { vm.showScanReport(id) } }
 
             if (id != "android") item { SectionTitle("Status") }
@@ -1296,7 +1313,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
             item { SectionTitle("Danger zone") }
             item { Ends(false, true, list) {
                 SettingRow("Remove platform", "Games stay on your device. Only Hearth forgets them") {
-                    vm.dialog = Dlg.Confirm("Remove " + sys.name + "?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") { app.hearth.home.Sounds.play(FireSound.Back); vm.removeSystem(id) }
+                    vm.dialog = Dlg.Confirm("Remove " + sys.name + "?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.", yes = "Remove") { app.hearth.home.Sounds.play(FireSound.Back); vm.removeSystem(id) }
                 }
             } }
         } }
@@ -1353,7 +1370,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
                 item { SectionTitle("Extras") }
                 itemsIndexed(base.extras) { i, e ->
                     SettingRow(e.key, "Type: " + e.type, e.value.take(26)) {
-                        vm.dialog = Dlg.Confirm("Remove extra \"" + e.key + "\"?", "It will no longer be sent to the emulator.") { app.hearth.home.Sounds.play(FireSound.Back); save(base.copy(extras = base.extras.filterIndexed { n, _ -> n != i })) }
+                        vm.dialog = Dlg.Confirm("Remove extra \"" + e.key + "\"?", "It will no longer be sent to the emulator.", yes = "Remove") { app.hearth.home.Sounds.play(FireSound.Back); save(base.copy(extras = base.extras.filterIndexed { n, _ -> n != i })) }
                     }
                 }
                 item {
@@ -1447,7 +1464,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                         // before anything it would replace
                         if (backups.isNotEmpty()) add(SetupCard("Restore a backup", "Found: " + app.hearth.home.Backup.day(backups.first()), quiet = true) {
                             fun ask(f: java.io.File) {
-                                vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced. The folder of your games stays, and the setup goes on.", danger = true) { vm.restore(f) }
+                                vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced. The folder of your games stays, and the setup goes on.", danger = true, yes = "Restore") { vm.restore(f) }
                             }
                             if (backups.size == 1) ask(backups[0])
                             else vm.dialog = Dlg.Pick("Restore a backup", backups.map { app.hearth.home.Backup.day(it) }, -1, subs = backups.map { it.name.removeSuffix(".json").takeLast(6).let { t -> "Saved at " + t.take(2) + ":" + t.drop(2).take(2) } }) { ask(backups[it]) }
@@ -1493,7 +1510,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                     val list = rememberScrollState()
                     Airy { FireSetupRows(pal.fire, Modifier.weight(1f, fill = false), list) {
                         keys.take(1).forEach { r -> SettingRow(r.title, r.sub, r.state, if (!done) Modifier.focusRequester(fr) else Modifier, lit = r.lit) { r.edit() } }
-                        if (!more) SettingRow("More sources", "TheGamesDB, IGDB and ScreenScraper", "\u203A") { more = true }
+                        if (!more) SettingRow("More sources", "TheGamesDB, IGDB and ScreenScraper", opens = true) { more = true }
                         else keys.drop(1).forEachIndexed { i, r -> SettingRow(r.title, r.sub, r.state, if (i == 0) Modifier.focusRequester(moreFr) else Modifier, lit = r.lit) { r.edit() } }
                     } }
                     }
@@ -1511,7 +1528,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                                 subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"),
                             ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
                         })
-                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Granted" else "Lists and closes running apps", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
+                        if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Allowed" else "Lists and closes running apps", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
                         // Android asks for two things here, and the window explains both
                         if (menu) add(SetupCard(NOTIF_ACCESS, if (reads) "Allowed" else "For the quick menu", FireSetupTask(reads)) { vm.dialog = Dlg.NotifAccess })
                         if (menu) add(SetupCard("Brightness control", if (canWrite) "Allowed" else "For the slider in the quick menu. Android asks once", FireSetupTask(canWrite)) {
@@ -1599,7 +1616,7 @@ private fun SetupPage(vm: AppViewModel, step: Int, steps: Int, buttons: @Composa
     val android = androidx.compose.foundation.layout.WindowInsets
     val clear = Modifier.fillMaxSize().windowInsetsPadding(android.navigationBars.union(android.ime).only(WindowInsetsSides.Bottom))
     val all: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-        BasicText(fireSetupCount(step, steps), style = fireCaps(pal.accent), maxLines = 1)
+        BasicText(fireSetupCount(step, steps), style = fireCaps(pal.accentText), maxLines = 1)
         Spacer(Modifier.height(8.dp))
         words()
     }

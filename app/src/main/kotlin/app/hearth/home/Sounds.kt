@@ -60,8 +60,16 @@ object Sounds {
     fun switched() = play(Ask(FireSound.Select, SWITCHED), 250)
     /** The press being dealt with gets its sound when it is known what comes of it, so until then it has none. When that is known at once, its sound counts. */
     fun later() { if (asked != null) play(Ask(FireSound.Select, FAILED, later = true), 0) }
-    /** Something did not work. */
-    fun failed() = play(Ask(FireSound.Notify, FAILED), 0)
+    /** The chime: something was found, is finished or did not work. In a press it takes the place of the press's own sound. Two at the same moment are one. */
+    fun news() {
+        val now = System.currentTimeMillis()
+        if (asked == null && now - lastNews < 300) { count++; return }
+        lastNews = now
+        play(Ask(FireSound.Notify, FAILED), 0)
+    }
+    private var lastNews = 0L
+    /** A press is being dealt with right now. */
+    val pressed: Boolean get() = asked != null
 
     /** [quiet]: how long the focus stays silent afterwards, in ms. */
     fun play(s: FireSound, quiet: Long = if (weight(s) == 1 || weight(s) == 5 || s == FireSound.Favorite) 250 else 0) = play(Ask(s, weight(s)), quiet)

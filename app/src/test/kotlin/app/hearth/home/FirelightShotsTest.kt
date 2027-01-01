@@ -26,6 +26,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -52,6 +56,11 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi", application = android.app.Application::class)
 abstract class FirelightShotsTest {
+    @get:Rule(order = -1) val quickClock = QuickClock()
+    /** An open menu is solid in every picture, or it would depend on when it was taken; the pictures of the glass bring their own still. */
+    @org.junit.Before fun solidMenus() { app.hearth.home.ui.firelight.FireStill.test = app.hearth.home.ui.firelight.FireTestStill(null) }
+    @org.junit.After fun menusAsTheyAre() { app.hearth.home.ui.firelight.FireStill.test = null; app.hearth.home.ui.firelight.FireAboutFit.cut = null }
+
     @get:Rule(order = 0)
     val register =
         object : org.junit.rules.TestWatcher() {
@@ -884,7 +893,7 @@ abstract class FirelightShotsTest {
     })
     @Test fun realQamActivity() = menu("real_qam_activity", "activity")
     @Test fun realQamActivityList() = menu("real_qam_activity_list", "activity", more = { vm ->
-        vm.finished = listOf("Finding artwork" to "Finished at 16:40", "Scanning SNES" to "Finished at 16:31")
+        vm.finished = listOf("Finding artwork" to "Finished at 16:40", "Looking for new games: SNES" to "Finished at 16:31")
         vm.store.update { d -> d.copy(log = listOf(LogEntry(1, "EarthBound", "Cauldron", true, "", "", "Standard"), LogEntry(2, "Super Metroid", "RetroArch", false, "", "", "Standard"))) }
     })
     /** A download on its card: with the focus all of it is dark on cream. */
@@ -901,7 +910,7 @@ abstract class FirelightShotsTest {
         v!!.clearActivity()
         org.junit.Assert.assertTrue(v!!.data.value.log.isEmpty() && v!!.finished.isEmpty())
     }
-    @Test fun realPowerOff() = real("real_power_off", library()) { vm -> vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) {} }
+    @Test fun realPowerOff() = real("real_power_off", library()) { vm -> vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true, yes = "Power off") {} }
     @Test fun realQamNotifications() {
         val c = org.robolectric.RuntimeEnvironment.getApplication()
         android.provider.Settings.Secure.putString(c.contentResolver, "enabled_notification_listeners", c.packageName + "/x")
@@ -1031,7 +1040,7 @@ abstract class FirelightShotsTest {
             sounds("Save closes its window", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.closed() } } }
             sounds("a menu entry that opens a page", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.closed(); Sounds.play(f["Select"]!!) } } }
             sounds("Cancel with A", f["Back"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.play(f["Back"]!!); Sounds.closed() } } }
-            ui { vm.dialog = Dlg.Confirm("T", "t", danger = true) { } }; settle(400)
+            ui { vm.dialog = Dlg.Confirm("T", "t", danger = true, yes = "Remove") { } }; settle(400)
             sounds("the Cancel button itself", f["Back"]!!) { press(enter) }
             sounds("a switch in a window that closes", f["Select"]!!) { ui { Sounds.tap(f["Select"]) { Sounds.switched(); Sounds.closed() } } }
             ui { vm.toast = null; vm.goHome() }; settle(900)
@@ -1245,8 +1254,8 @@ abstract class FirelightShotsTest {
     @Test fun realMenu() = real("real_menu", library()) { vm -> app.hearth.home.InputBus.events.tryEmit(Pad.START) }
     @Test fun realGameMenu() = real("real_game_menu", artLibrary { it.copy(gameGrid = true) }) { vm -> snes(vm); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ vm.dialog = Dlg.GameMenu(vm.gameById("snes-2")!!) }, 700) }
     @Test fun realPick() = real("real_pick", library()) { vm -> vm.dialog = Dlg.Pick("Sort by", app.hearth.home.ui.sortNames, 1) {} }
-    @Test fun realConfirm() = real("real_confirm", library()) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} }
-    @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can grant root again here at any time.", danger = false) {} }
+    @Test fun realConfirm() = real("real_confirm", library()) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.", yes = "Remove") {} }
+    @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can allow root again here at any time.", danger = false, yes = "Turn off") {} }
     @Test fun realSetupPlatform() = real("real_setup_platform", library()) { vm -> vm.dialog = Dlg.SetupSystem("snes") }
     @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, NoStart.APP_ONLY.words, "Standard") }
     /** The longest of the words, whole in every shape. */
@@ -1441,6 +1450,7 @@ abstract class FirelightShotsTest {
      */
     private fun panel(name: String, data: AppData, pages: IntRange = 0..7, before: (AppViewModel) -> Unit = {}) {
         val bad = ArrayList<String>(); val seen = LinkedHashSet<String>()
+        app.hearth.home.ui.firelight.FireAboutFit.cut = { t, x -> bad += "cut: $t: $x" }
         real(name, data, rows = true, then = { vm, settle ->
             fun look() {
                 val left = rule.onRoot().fetchSemanticsNode().size.width * 0.7f
@@ -1467,6 +1477,7 @@ abstract class FirelightShotsTest {
             }
         }, after = {
             org.junit.Assert.assertTrue("only ${seen.size} texts were seen", seen.size > 60)
+            java.io.File("build/about-$name.txt").writeText(seen.sortedByDescending { it.length }.joinToString("\n") { it.length.toString() + " " + it })
             org.junit.Assert.assertEquals("these do not fit", emptyList<String>(), bad.distinct())
         }) { vm -> before(vm); vm.openSettingsPage(pages.first) }
     }
@@ -1836,8 +1847,8 @@ abstract class FirelightShotsTest {
     private fun flareGame(name: String, theme: ThemeMode) = flare { f -> real(name, artLibrary { f(show(it)).copy(theme = theme) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) } }
     private fun flareNoArt(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(show(it)).copy(theme = theme) }) { vm -> snes(vm); vm.open(Screen.Game("snes-2")) } }
     private fun flareGrid(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme, gameGrid = true) }, open = snes) }
-    private fun flareDialog(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} } }
-    private fun flarePower(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) {} } }
+    private fun flareDialog(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.", yes = "Remove") {} } }
+    private fun flarePower(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true, yes = "Power off") {} } }
     private fun flareLook(name: String, theme: ThemeMode) = flare { f -> real(name, library { f(it).copy(theme = theme) }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) } }
     @Test fun flareHomeDark() = flareHome("flare_home_dark", ThemeMode.DARK)
     @Test fun flareHomeLight() = flareHome("flare_home_light", ThemeMode.LIGHT)
@@ -1981,7 +1992,7 @@ abstract class FirelightShotsTest {
                 val views = app.hearth.home.ui.gameViews(vm)
                 val app = vm.apps.firstOrNull() ?: AppInfo("An app", "app.one")
                 val all = listOf(
-                    Dlg.GameMenu(g), Dlg.GamePart(Dlg.GameMenu(g), true), Dlg.GamePart(Dlg.GameMenu(g), false), Dlg.PlatformMenu("snes"), Dlg.Keys(), Dlg.NotifAccess, Dlg.Cover(g), Dlg.AppMenu(app), Dlg.Confirm("Remove SNES?", long) {}, Dlg.Emulator("snes", null), Dlg.Emulator("snes", g.id), Dlg.AddSystem, Dlg.CreateFolder, Dlg.TwoFolders,
+                    Dlg.GameMenu(g), Dlg.GamePart(Dlg.GameMenu(g), true), Dlg.GamePart(Dlg.GameMenu(g), false), Dlg.PlatformMenu("snes"), Dlg.Keys(), Dlg.NotifAccess, Dlg.FileAccess, Dlg.Cover(g), Dlg.AppMenu(app), Dlg.Confirm("Remove SNES?", long, yes = "Remove") {}, Dlg.Emulator("snes", null), Dlg.Emulator("snes", g.id), Dlg.AddSystem, Dlg.CreateFolder, Dlg.TwoFolders,
                     Dlg.ReplaceOptions, Dlg.ReplacePlatforms(2, false), Dlg.Slider("Background blur", 0, 30, 12, "") {}, Dlg.MatchSticks, Dlg.InstallEmulator(emu.id), Dlg.SetupSystem("snes"), Dlg.SetupSystem("android"),
                     Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.About, Dlg.Licences(), Dlg.Update, Dlg.Changes, Dlg.View(views), Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
                     Dlg.Pick("Sort games by", List(20) { "Entry $it" }, 4) {}, Dlg.Tour, Dlg.QamTour, Dlg.Tip(0), Dlg.Tip(1, "snes"), Dlg.LaunchHelp(g, long, "Standard"),
@@ -2201,29 +2212,29 @@ abstract class FirelightShotsTest {
             tapAbove("Close", settle); org.junit.Assert.assertNull("A Close closes it", vm.dialog)
         }
         // the others, and the menu of a game
-        for (w in listOf(Dlg.Confirm("Remove SNES?", "The games stay.") {}, Dlg.GameMenu(vm.gameById("snes-2")!!), Dlg.Pick("Sort games by", listOf("Name", "Last played"), 0) {}, Dlg.Slider("Background blur", 0, 30, 12, "") {})) {
+        for (w in listOf(Dlg.Confirm("Remove SNES?", "The games stay.", yes = "Remove") {}, Dlg.GameMenu(vm.gameById("snes-2")!!), Dlg.Pick("Sort games by", listOf("Name", "Last played"), 0) {}, Dlg.Slider("Background blur", 0, 30, 12, "") {})) {
             rule.runOnUiThread { vm.dialog = w }; settle(900)
             org.junit.Assert.assertTrue(covered(vm)); org.junit.Assert.assertEquals("" + w.javaClass.simpleName, if (w is Dlg.Slider) listOf("Change", "Done", "Cancel") else listOf("Select", "Back"), hintsShown("Select", "Back", "Change", "Done", "Cancel"))
             tapAbove(if (w is Dlg.Slider) "Cancel" else "Back", settle); org.junit.Assert.assertNull("B closes it", vm.dialog)
         }
         // the Start menu opens from the bar, and a page has a bar of its own
         for (w in listOf(Dlg.Pick("Menu", listOf("One"), -1, menu = true) {}, Dlg.Text("Name", "") {}, Dlg.Licences(), Dlg.Tour)) { rule.runOnUiThread { vm.dialog = w }; org.junit.Assert.assertFalse("" + w.javaClass.simpleName, covered(vm)); rule.runOnUiThread { vm.dialog = null }; settle(300) }
-        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.") {} }; settle(900)
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.", yes = "Remove") {} }; settle(900)
     })
     @Test fun windowHintsInTheBar() = windowBar("real_window_hints")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun windowHintsInTheBar43() = windowBar("real_window_hints_43")
     @Test fun windowHintsLight() = windowBar("real_window_hints_light") { it.copy(theme = ThemeMode.LIGHT) }
     /** Over the quick menu they stand where its own were. */
     @Test fun windowHintsInTheQuickMenu() = real("real_window_hints_qam", artLibrary { it.copy(controllerMode = 1) }, then = { vm, settle ->
-        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Restart the device?", "Apps that are open are closed.") {} }; settle(900)
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Restart the device?", "Apps that are open are closed.", yes = "Reboot") {} }; settle(900)
         org.junit.Assert.assertEquals(listOf("Select", "Back"), hintsShown("Select", "Back"))
     }) { vm -> snes(vm); vm.qamTab = "quick"; vm.qam = true }
     /** Without hints, and in the setup, a window has none either. */
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun phoneWindowWithoutHints() = real("real_phone_window", artLibrary { it.copy(controllerMode = 2) }, open = snes, then = { vm, settle ->
-        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.") {} }; settle(900); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select", "Back"))
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay in their folder.", yes = "Remove") {} }; settle(900); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select", "Back"))
     })
     @Test fun setupWindowWithoutHints() = real("real_setup_window", setupData(1) { it.copy(controllerMode = 1) }, then = { vm, settle ->
-        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced.") {} }; settle(900); org.junit.Assert.assertFalse(covered(vm)); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select"))
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced.", yes = "Restore") {} }; settle(900); org.junit.Assert.assertFalse(covered(vm)); org.junit.Assert.assertEquals(emptyList<String>(), hintsShown("Select"))
     })
     /** A tap at the upper edge of the bar counts for each hint, for L1 and R1 one by one. */
     @Test fun hintsAreAsHighAsTheBar() = real("real_hints_tapped", artLibrary { it.copy(controllerMode = 1, gameStyle = 0) }, open = snes, then = { vm, settle ->
@@ -2266,14 +2277,14 @@ abstract class FirelightShotsTest {
     @Test fun hintAInAWindow() = real("real_hint_a_window", artLibrary { it.copy(controllerMode = 1) }, open = snes, then = { vm, settle ->
         finger(settle)
         var yes = 0
-        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay.") { yes++ } }; settle(2500)
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay.", yes = "Remove") { yes++ } }; settle(2500)
         val inside = focusedNode() != null
         tapAbove("Select", settle); org.junit.Assert.assertNull("nothing on the page behind started", vm.launching); org.junit.Assert.assertEquals("no yes by itself", 0, yes)
         if (!inside) org.junit.Assert.assertTrue("nothing had the focus here, so nothing happens", vm.dialog is Dlg.Confirm)
         rule.runOnUiThread { vm.dialog = null }; settle(600)
         // with a controller: the button that had it last
         rule.runOnUiThread { val v = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view; val m = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(v, "getInputModeManager"); m.javaClass.methods.first { it.name.startsWith("setInputMode") }.apply { isAccessible = true }.invoke(m, 2) }; settle(300)
-        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay.") { yes++ } }; settle(900)
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "The games stay.", yes = "Remove") { yes++ } }; settle(900)
         press(androidx.compose.ui.input.key.Key.DirectionRight); settle(300); val word = texts(focusedNode())
         finger(settle); tapAbove("Select", settle)
         org.junit.Assert.assertNull(vm.dialog); org.junit.Assert.assertEquals("$word", if ("Cancel" in word) 0 else 1, yes)
@@ -2302,23 +2313,23 @@ abstract class FirelightShotsTest {
         Act("Android settings", "home", "Android settings", menu = true), Act("Reboot", "home", "Reboot", menu = true), Act("Power off", "home", "Power off", menu = true),
         // the options of a game, in a list and on its page
         *listOf("game", "page").flatMap { at -> listOf(
-            Act("Play", at, "Play"), Act("Read the description", at, "Read the description", "Description"), Act("Choose artwork", at, "Choose artwork"), Act("Get again", at, "Get again"),
-            Act("Favorite", at, "Favorite", "Add to favorites", "Remove from favorites"), Act("Rename", at, "Rename"), Act("Reset times played", at, "Reset times played"),
+            Act("Play", at, "Play"), Act("Read the description", at, "Read the description", "Description"), Act("Change artwork", at, "Change artwork"), Act("Download again", at, "Download again"),
+            Act("Favorite", at, "Favorite", "Add to favorites", "Remove from favorites"), Act("Change name", at, "Change name"), Act("Reset times played", at, "Reset times played"),
             Act("Launch method", at, "Launch method"), Act("Emulator", at, "Emulator"), Act("Hide this game", at, "Hide this game"),
         ) }.toTypedArray(),
         Act("Pin a launch shortcut", "shortcut", "Pin a launch shortcut"), Act("Show again", "hidden", "Show again"),
-        Act("Remove from Android", "androidGame", "Remove from Android"), Act("Favorite", "androidGame", "Favorite", "Add to favorites"), Act("Get again", "androidGame", "Get again"), Act("Rename", "androidGame", "Rename"),
+        Act("Remove from Android", "androidGame", "Remove from Android"), Act("Favorite", "androidGame", "Favorite", "Add to favorites"), Act("Download again", "androidGame", "Download again"), Act("Change name", "androidGame", "Change name"),
         Act("Open", "app", "Open"), Act("Uninstall", "app", "Uninstall"), Act("App info", "app", "App info"),
         // the other tabs of the quick menu
         *listOf("Brightness", "Volume", "Wi-Fi", "Bluetooth", "Do not disturb", "Rotation lock", "Copy launch log", "Close all", "Refresh").map { Act(it, "home", it, menu = true) }.toTypedArray(),
         Act("Theme", "home", "Theme", menu = true), Act("Keep awake", "home", "Keep awake", menu = true),
         Act("Clear all, activity", "home", "Clear all", menu = true), Act("Notification access, step 1", "home", "Allow restricted settings", menu = true), Act("Notification access, step 2", "home", "Turn on Hearth", menu = true),
         // rows of the settings
-        *listOf("Sort by|Sort games by", "Show Favorites", "Show Recent", "Get missing artwork", "Get missing details", "Copy launch log", "Root access", "Main ROM folder", "Clean up game names", "Reset times played", "SteamGridDB key", "TheGamesDB key",
+        *listOf("Sort by|Sort games by", "Show Favorites", "Show Recent", "Get missing artwork", "Get missing details", "Copy launch log", "Root access", "Games folder", "Clean up game names", "Reset times played", "SteamGridDB key", "TheGamesDB key",
             "IGDB client id", "IGDB client secret", "ScreenScraper developer id", "ScreenScraper developer password", "ScreenScraper user name", "ScreenScraper password", "Start screen", "Learn the confirm button").map { Act(it, "settings", *it.split("|").toTypedArray()) }.toTypedArray(),
     )
     /** The rows that only open more rows. */
-    private val opensMore = listOf("How it plays", "Artwork and name", "Accounts and keys", "Notification access")
+    private val opensMore = listOf("How it plays", "Artwork and details", "Accounts and keys", "Notification access")
 
     /** [pad] with a controller: each row has to get the focus. Else by touch: each row has to come into view. [quick]: null is the edition without the quick menu, false is turned off. */
     private fun everythingInReach(name: String, pad: Boolean, quick: Boolean?) {
@@ -2538,7 +2549,7 @@ abstract class FirelightShotsTest {
         val cut = shares.filter { it < 0.98f }
         if (scrolls) org.junit.Assert.assertTrue("one row is cut below its words: $shares", cut.size == 1 && cut[0] in 0.66f..0.78f) else org.junit.Assert.assertTrue("$shares", cut.isEmpty())
     }
-    private val menuNames = setOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform", "Switch apps", "Play", "Favorite", "How it plays", "Artwork and name", "Description", "Reset times played", "Hide this game")
+    private val menuNames = setOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform", "Switch apps", "Play", "Favorite", "How it plays", "Artwork and details", "Description", "Reset times played", "Hide this game")
     @Test fun menuEndsInARow() {
         val h = { a: List<Int>, b: Int, c: Int -> app.hearth.home.ui.firelight.fireMenuHeight(a, b, c) }
         org.junit.Assert.assertEquals("all fit", 160, h(listOf(50, 50, 50), 2, 160)); org.junit.Assert.assertEquals("just", 154, h(listOf(50, 50, 50), 2, 154))
@@ -2571,32 +2582,32 @@ abstract class FirelightShotsTest {
     // ---- X, or holding, on a game
     /** A row, and not the title of the window with the same name. */
     private fun pressable(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-    private fun rows(): List<String> = listOf("Play", "Favorite", "How it plays", "Launch method", "Emulator", "Pin a launch shortcut", "Artwork and name", "Choose artwork", "Get again", "Rename", "Description", "Reset times played", "Hide this game", "Show again", "Remove from Android",
+    private fun rows(): List<String> = listOf("Play", "Favorite", "How it plays", "Launch method", "Emulator", "Pin a launch shortcut", "Artwork and details", "Change artwork", "Download again", "Change name", "Description", "Reset times played", "Hide this game", "Show again", "Remove from Android",
         "Open", "Look for new games", "Add apps", "Get missing artwork", "Platform settings").filter { w -> rule.onAllNodes(has(w)).fetchSemanticsNodes().any { n -> pressable(n) && texts(n).firstOrNull() == w } }
         .sortedBy { w -> rule.onAllNodes(has(w)).fetchSemanticsNodes().filter { pressable(it) && texts(it).firstOrNull() == w }.maxOf { it.positionInRoot.y } }
     /** The rows in their order, each only where it applies; a small window for what is asked less often; B goes back to the row it came from. */
     private fun gameMenu(name: String, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(perGameEmulator = true) }, open = snes, then = { vm, settle ->
         fun open(id: String) { rule.runOnUiThread { vm.dialog = Dlg.GameMenu(vm.gameById(id)!!) }; settle(700) }
-        open("snes-2"); org.junit.Assert.assertEquals(listOf("Play", "Favorite", "How it plays", "Artwork and name", "Description", "Reset times played", "Hide this game"), rows()); onRow("Play")
+        open("snes-2"); org.junit.Assert.assertEquals(listOf("Play", "Favorite", "How it plays", "Artwork and details", "Description", "Reset times played", "Hide this game"), rows()); onRow("Play")
         to("How it plays", settle); org.junit.Assert.assertTrue("the emulator: " + texts(focusedNode()), "Cauldron" in texts(focusedNode())); press(enter); settle(700)
         org.junit.Assert.assertEquals(listOf("Emulator", "Launch method"), rows()); onRow("Emulator")
         press(enter); settle(700); org.junit.Assert.assertTrue(vm.dialog is Dlg.Emulator); rule.runOnUiThread { vm.back() }; settle(700); org.junit.Assert.assertTrue("" + vm.dialog, vm.dialog is Dlg.GamePart); onRow("Emulator")
         press(enter); settle(700); press(down); settle(150); press(enter); settle(700); onRow("Emulator") // chosen, and back
         to("Launch method", settle); press(enter); settle(700); rule.runOnUiThread { vm.back() }; settle(700); onRow("Launch method")
         rule.runOnUiThread { vm.back() }; settle(700); org.junit.Assert.assertTrue(vm.dialog is Dlg.GameMenu); onRow("How it plays")
-        to("Artwork and name", settle); press(enter); settle(700); org.junit.Assert.assertEquals(listOf("Choose artwork", "Get again", "Rename"), rows()); onRow("Choose artwork")
-        press(enter); settle(900); org.junit.Assert.assertTrue(vm.dialog is Dlg.Cover); rule.runOnUiThread { vm.back() }; settle(700); onRow("Choose artwork")
-        to("Get again", settle); press(enter); settle(700); rule.runOnUiThread { vm.back() }; settle(700); onRow("Get again")
-        to("Rename", settle); press(enter); settle(700); val t = vm.dialog as Dlg.Text; rule.runOnUiThread { vm.dialog = null; t.onOk("Earthbound Zero") }; settle(700); onRow("Rename")
-        rule.runOnUiThread { vm.back() }; settle(700); onRow("Artwork and name"); org.junit.Assert.assertEquals("the new name", 1, rule.onAllNodes(has("Earthbound Zero"), useUnmergedTree = true).fetchSemanticsNodes().size.coerceAtMost(1))
+        to("Artwork and details", settle); press(enter); settle(700); org.junit.Assert.assertEquals(listOf("Change artwork", "Download again", "Change name"), rows()); onRow("Change artwork")
+        press(enter); settle(900); org.junit.Assert.assertTrue(vm.dialog is Dlg.Cover); rule.runOnUiThread { vm.back() }; settle(700); onRow("Change artwork")
+        to("Download again", settle); press(enter); settle(700); rule.runOnUiThread { vm.back() }; settle(700); onRow("Download again")
+        to("Change name", settle); press(enter); settle(700); val t = vm.dialog as Dlg.Text; rule.runOnUiThread { vm.dialog = null; t.onOk("Earthbound Zero") }; settle(700); onRow("Change name")
+        rule.runOnUiThread { vm.back() }; settle(700); onRow("Artwork and details"); org.junit.Assert.assertEquals("the new name", 1, rule.onAllNodes(has("Earthbound Zero"), useUnmergedTree = true).fetchSemanticsNodes().size.coerceAtMost(1))
         // Favorite leaves the menu open
         press(up); settle(100); press(up); settle(100); onRow("Favorite"); org.junit.Assert.assertTrue("Off" in texts(focusedNode())); press(enter); settle(400)
         onRow("Favorite"); org.junit.Assert.assertTrue("On" in texts(focusedNode())); org.junit.Assert.assertTrue(vm.dialog is Dlg.GameMenu && vm.data.value.meta["snes-2"]!!.favorite)
         rule.runOnUiThread { vm.back() }; settle(700); org.junit.Assert.assertNull("B closes it", vm.dialog)
         // without a choice of emulator only the launch method is left of "How it plays", and it stands in the menu itself
-        rule.runOnUiThread { vm.set { it.copy(perGameEmulator = false) } }; open("snes-4"); org.junit.Assert.assertEquals(listOf("Play", "Favorite", "Launch method", "Artwork and name", "Hide this game"), rows()); rule.runOnUiThread { vm.dialog = null }; settle(400)
+        rule.runOnUiThread { vm.set { it.copy(perGameEmulator = false) } }; open("snes-4"); org.junit.Assert.assertEquals(listOf("Play", "Favorite", "Launch method", "Artwork and details", "Hide this game"), rows()); rule.runOnUiThread { vm.dialog = null }; settle(400)
         open("snes-3"); org.junit.Assert.assertTrue("Show again" in rows() && "Hide this game" !in rows()); rule.runOnUiThread { vm.dialog = null }; settle(400)
-        open("android-0"); org.junit.Assert.assertEquals(listOf("Play", "Favorite", "Artwork and name", "Remove from Android"), rows()); rule.runOnUiThread { vm.dialog = null }; settle(400)
+        open("android-0"); org.junit.Assert.assertEquals(listOf("Play", "Favorite", "Artwork and details", "Remove from Android"), rows()); rule.runOnUiThread { vm.dialog = null }; settle(400)
         rule.runOnUiThread { vm.set { it.copy(perGameEmulator = true) }; vm.renameGame(vm.gameById("snes-2")!!, "") }; settle(500); pad(Pad.X, settle); settle(400)
         // it ends above the hint bar
         val h = rule.onRoot().fetchSemanticsNode().size.height; val low = rule.onAllNodes(has("Hide this game")).fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.bottom } ?: 0f
@@ -2614,7 +2625,7 @@ abstract class FirelightShotsTest {
     @Test fun gameMenuLight() = gameMenu("real_menu_game_light") { it.copy(theme = ThemeMode.LIGHT) }
     @Test fun gameMenuAmoled() = gameMenu("real_menu_game_amoled") { it.copy(theme = ThemeMode.AMOLED) }
     private fun gamePart(name: String, how: Boolean, change: (Settings) -> Settings = { it }) = real(name, more { change(it).copy(perGameEmulator = true) }, open = snes, then = { vm, settle ->
-        pad(Pad.X, settle); to(if (how) "How it plays" else "Artwork and name", settle); press(enter); settle(900)
+        pad(Pad.X, settle); to(if (how) "How it plays" else "Artwork and details", settle); press(enter); settle(900)
     })
     @Test fun gamePartHow() = gamePart("real_part_how", true)
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun gamePartHow43() = gamePart("real_part_how_43", true)
@@ -2772,7 +2783,7 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun keysWindowSide() = keysWindow("real_keys_side")
     /** The groups of Library in their order; no row is lost. */
     @Test @Config(qualifiers = "w576dp-h2600dp-port-mdpi") fun libraryOrder() = real("real_library_order", more { it.copy(controllerMode = 2) }, open = { vm -> vm.openSettingsPage(SettingsPages.LIBRARY) }, then = { _, _ ->
-        val want = listOf("VIEW", "View", "FOLDERS", "Main ROM folder", "Look for new games", "GAMES", "Sort by", "Clean up game names", "Reset times played", "HIDDEN GAMES", "PLATFORMS", "Add a platform", "Order of platforms")
+        val want = listOf("VIEW", "View", "FOLDERS", "Games folder", "Look for new games", "GAMES", "Sort by", "Clean up game names", "Reset times played", "HIDDEN GAMES", "PLATFORMS", "Add a platform", "Order of platforms")
         val at = want.map { w -> rule.onAllNodes(has(w), useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y }
         org.junit.Assert.assertEquals("$at", at.sorted(), at); org.junit.Assert.assertEquals("a hidden game's platform and its row", 2, rule.onAllNodes(has("SNES"), useUnmergedTree = true).fetchSemanticsNodes().size)
     })
@@ -3151,6 +3162,300 @@ abstract class FirelightShotsTest {
         }
         org.junit.Assert.assertEquals("at the same place: $places", 1, places.map { it.toInt() }.distinct().size)
     })
+    // ---- 0.3.0-rc31
+    /** Every text on the screen that ends in "…", [only] those that stand under the names of settings. */
+    private fun cut(): List<String> = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 }.mapNotNull { n ->
+        val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
+        out.firstOrNull()?.takeIf { l -> (0 until l.lineCount).any { l.isLineEllipsized(it) } }?.layoutInput?.text?.text
+    }
+    private fun box(t: String, at: Int = 0) = rule.onAllNodes(has(t), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }[at].boundsInRoot
+
+    /** The same twelve accents on Light in every app, made darker once; what the other apps get is that colour. */
+    @Test fun accentsOnLight31() {
+        val want = listOf(0xB7803A, 0x57A08B, 0x4A78B7, 0x7562B7, 0xB75982, 0xB74B4B, 0xB77335, 0xAE9533, 0x76A03E, 0x3599A6, 0x8F9299, 0xB4510A)
+        app.hearth.home.ui.accentColors.forEachIndexed { i, c ->
+            fun near(what: String, got: Int) = listOf(16, 8, 0).forEach { s -> org.junit.Assert.assertTrue("$what ${app.hearth.home.ui.accentNames[i]} " + Integer.toHexString(got), kotlin.math.abs((got shr s and 255) - (want[i] shr s and 255)) <= 1) }
+            near("kit", app.hearth.home.ui.firelight.fireAccent(FireMode.Light, c).toArgb())
+            near("Hearth", app.hearth.home.ui.palette(ThemeMode.LIGHT, i, false).accent.toArgb())
+            val sent = GameStart.themeVars(org.robolectric.RuntimeEnvironment.getApplication(), Settings(theme = ThemeMode.LIGHT, accent = i))
+            for (k in listOf("hearth.accent", "hearth.accentBase")) near(k, android.graphics.Color.parseColor(sent[k]!!))
+            org.junit.Assert.assertEquals("unchanged on Dark", c, app.hearth.home.ui.palette(ThemeMode.DARK, i, true).accent)
+        }
+    }
+
+    /** No question says only "Confirm" or "OK", and the words for the player's folders are the same everywhere. */
+    @Test fun wordsOfRc31() {
+        val code = java.io.File("src/main/kotlin/app/hearth/home").walk().filter { it.extension == "kt" && "firelight" !in it.path }.toList()
+        val lines = code.flatMap { f -> f.readLines().map { f.name + ": " + it.trim() } }.filter { !Regex("""^\S+: (//|\*|/\*)""").containsMatchIn(it) }
+        fun none(what: String, r: String) = org.junit.Assert.assertEquals(what, emptyList<String>(), lines.filter { Regex(r).containsMatchIn(it) })
+        none("a question", "yes(: String)? = \"(Confirm|OK)\""); none("its button", "CButton\\(\"(Confirm|OK)\""); none("its text", "\"[^\"]*Confirm opens"); none("B cancels", "\" cancels\\.\"")
+        none("the player's folders", "\"[^\"]*(ROM folder|your ROMs|Scanning )"); none("artwork", "(?i)\"[^\"]*(wide capsule|get again|artwork and name|choose artwork)"); none("root", "\"([^\"]* )?([Gg]rant|[Gg]ranted)[ \".]")
+        org.junit.Assert.assertTrue(lines.any { "yes = \"Remove\"" in it })
+    }
+
+    // the themes: their rows, and the preview in the panel's place
+    private fun preview(name: String, downs: Int, title: String, accent: Int = 6, theme: ThemeMode = ThemeMode.DARK) = real(name, library { it.copy(accent = accent, theme = theme) }, open = { vm -> vm.openSettingsPage(SettingsPages.LOOK) }, then = { _, settle ->
+        repeat(downs) { press(down); settle(80) }; settle(400)
+        org.junit.Assert.assertEquals(title, if (title.startsWith("PREVIEW")) 1 else 0, rule.onAllNodes(androidx.compose.ui.test.hasText("PREVIEW", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals(title, 1, shown(title))
+    })
+    @Test fun previewLight31() = preview("real_theme_light", 0, "PREVIEW · LIGHT")
+    @Test fun previewDark31() = preview("real_theme_dark", 1, "PREVIEW · DARK", theme = ThemeMode.LIGHT)
+    @Test fun previewAmoled31() = preview("real_theme_amoled", 2, "PREVIEW · AMOLED", accent = 2)
+    @Test fun previewSystem31() = preview("real_theme_system", 3, "PREVIEW · FOLLOW SYSTEM", accent = 11)
+    @Test fun previewGoes31() = preview("real_theme_then_accent", 4, "ABOUT THIS SETTING")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun noPreviewWithoutThePanel31() = real("real_theme_43", library(), open = { vm -> vm.openSettingsPage(SettingsPages.LOOK) }, then = { _, _ -> org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("PREVIEW", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size) })
+
+    // the glass of the menus over a still of the page
+    private fun glass(name: String, theme: ThemeMode, x: Boolean) = real(name, artLibrary { it.copy(theme = theme, gameGrid = true) }, open = snes, then = { vm, settle ->
+        val file = java.io.File("build/page-$name.png"); rule.onRoot().captureRoboImage(file)
+        val page = android.graphics.BitmapFactory.decodeFile(file.path)
+        app.hearth.home.ui.firelight.FireStill.test = app.hearth.home.ui.firelight.FireTestStill(page)
+        rule.runOnUiThread { InputBus.events.tryEmit(if (x) Pad.X else Pad.START) }; settle(700)
+        org.junit.Assert.assertTrue("" + vm.dialog, if (x) vm.dialog is Dlg.GameMenu else (vm.dialog as Dlg.Pick).menu)
+    })
+    @Test fun glassStart31() = glass("real_glass_start", ThemeMode.DARK, false)
+    @Test fun glassStartLight31() = glass("real_glass_start_light", ThemeMode.LIGHT, false)
+    @Test fun glassX31() = glass("real_glass_x", ThemeMode.DARK, true)
+    @Test fun glassXLight31() = glass("real_glass_x_light", ThemeMode.LIGHT, true)
+
+    // the menu on X: 300 wide, beside the game or in the middle, nothing of it off the screen or under the hints
+    private fun menuX(name: String, pad: Int, beside: Boolean?, change: (Settings) -> Settings = { it.copy(gameGrid = true) }) = real(name, artLibrary { change(it).copy(controllerMode = pad) }, open = snes, then = { vm, settle ->
+        rule.runOnUiThread { vm.dialog = Dlg.GameMenu(vm.gameById("snes-2")!!) }; settle(800)
+        val root = rule.onRoot().fetchSemanticsNode(); val den = tagged().firstOrNull()?.layoutInfo?.density?.density ?: rule.onAllNodes(has("Play"), useUnmergedTree = true).fetchSemanticsNodes().first().layoutInfo.density.density
+        val row = rule.onAllNodes(androidx.compose.ui.test.hasText("Play") and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.top * 0 + it.boundsInRoot.width }!!.boundsInRoot
+        org.junit.Assert.assertEquals("a card of 300 with 8 inside", 284f, row.width / den, 1f)
+        val item = app.hearth.home.ui.LastFocus.bounds
+        val middle = kotlin.math.abs((row.left + row.right) / 2 - root.size.width / 2f) < 2 * den
+        if (beside != null) org.junit.Assert.assertEquals("beside its game, else in the middle: $row $item", beside, !middle)
+        org.junit.Assert.assertEquals("nothing is cut", emptyList<String>(), cut().filter { it in rows() || it == "EarthBound" })
+    })
+    @Test fun menuXGrid31() = menuX("real_menu_x", 1, true)
+    @Test fun menuXList31() = menuX("real_menu_x_list", 1, false) { it.copy(gameGrid = false) }
+    @Test fun menuXTouch31() = menuX("real_menu_x_touch", 2, null)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun menuX4331() = menuX("real_menu_x_43", 1, null)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun menuX43Light31() = menuX("real_menu_x_43_light", 1, null) { it.copy(gameGrid = true, theme = ThemeMode.LIGHT) }
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun menuXSquare31() = menuX("real_menu_x_square", 1, null)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun menuXPhone31() = menuX("real_menu_x_phone", 2, false)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun menuXSide31() = menuX("real_menu_x_side", 2, null)
+
+    // the order of platforms: back, clock and battery, and every way out keeps the order
+    private fun order(name: String, pad: Int) = real(name, library { it.copy(controllerMode = pad) }, open = { vm -> vm.reorderMode = true }, then = { vm, settle ->
+        fun first() = vm.data.value.systems.first().id
+        val root = rule.onRoot().fetchSemanticsNode().size
+        org.junit.Assert.assertEquals("the title is whole", emptyList<String>(), cut().filter { it == "Order of platforms" })
+        val done = tagged().single { "Done" in texts(it) }.boundsInRoot
+        org.junit.Assert.assertTrue("Done stands at the right: $done", done.right > root.width * 0.93f)
+        val ways = listOf<() -> Unit>({ rule.runOnUiThread { vm.back() } }, { val b = tagged().single { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.singleOrNull() == "Back" }.boundsInRoot.center; rule.onRoot().performTouchInput { click(b) } }, { val b = tagged().single { "Done" in texts(it) }.boundsInRoot.center; rule.onRoot().performTouchInput { click(b) } })
+        for ((i, leave) in ways.withIndex()) {
+            val was = first(); rule.runOnUiThread { vm.moveSystem(was, 1) }; settle(300); val now = first(); org.junit.Assert.assertNotEquals(was, now)
+            leave(); settle(700); org.junit.Assert.assertFalse("way $i leaves", vm.reorderMode); org.junit.Assert.assertEquals("way $i keeps the order", now, first()); org.junit.Assert.assertTrue(vm.current is Screen.Platforms)
+            rule.runOnUiThread { vm.reorderMode = true }; settle(700)
+        }
+    })
+    @Test fun orderPage31() = order("real_order", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun orderPage4331() = order("real_order_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun orderPageSquare31() = order("real_order_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun orderPagePhone31() = order("real_order_phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun orderPageSide31() = order("real_order_side", 2)
+
+    // a phone held upright: a download is a sign in the header and covers nothing
+    private fun sign(name: String, part: Float?, go: (AppViewModel) -> Unit) = real(name, artLibrary { quick(it).copy(controllerMode = 2) }, open = { vm -> go(vm); vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", part) }, then = { vm, settle ->
+        val s = rule.onNodeWithTag("download-sign").fetchSemanticsNode(); org.junit.Assert.assertEquals("Downloading Cauldron" + if (part == null) "" else ", 52%", s.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())
+        org.junit.Assert.assertEquals("no card", 0, shown("Cauldron"))
+        for (b in tagged()) org.junit.Assert.assertFalse("${b.boundsInRoot} ${s.boundsInRoot}", b.boundsInRoot.overlaps(s.boundsInRoot))
+        rule.runOnUiThread { vm.download = null; vm.busy = null }; settle(400); org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("download-sign")).fetchSemanticsNodes().size)
+        rule.runOnUiThread { vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", part) }; settle(400)
+    })
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun signHome31() = sign("real_phone_sign_home", 0.52f) {}
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun signHomeUnknown31() = sign("real_phone_sign_unknown", null) {}
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun signGames31() = sign("real_phone_sign_games", 0.52f, snes)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun signSettings31() = sign("real_phone_sign_settings", 0.52f) { it.openSettingsPage(SettingsPages.EMULATORS) }
+
+    // a game's page on 3:2, and the last line beside or above the hints
+    private fun lastLine(name: String, plays: Int, emulator: String, beside: Boolean?) = real(name, artLibrary { show(it) }.withLogo().let { d -> d.copy(
+        meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(plays = plays)), customEmulators = listOf(sampleEmulator().copy(name = emulator)),
+    ) }, open = { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }, then = { _, _ ->
+        val line = rule.onNodeWithTag("game-played", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val hints = listOf("Play", "Options", "Favorite", "Back").mapNotNull { w -> rule.onAllNodes(has(w), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.maxByOrNull { it.boundsInRoot.top }?.boundsInRoot }
+        org.junit.Assert.assertEquals("whole", emptyList<String>(), cut().filter { it.startsWith("Played") })
+        org.junit.Assert.assertTrue("the line covers no hint: $line $hints", hints.none { it.overlaps(line) })
+        if (beside != null) org.junit.Assert.assertEquals("beside the hints: $line $hints", beside, line.bottom > hints.minOf { it.top })
+    })
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-mdpi") fun page3231() = lastLine("real_game_page_32", 3, "Cauldron", true)
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-mdpi") fun page32Long31() = lastLine("real_game_page_32_long", 128, "Cauldron with a long name of my own", false)
+    @Test fun pageLong31() = lastLine("real_game_page_long_line", 128, "Cauldron with a long name of my own", null)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun pageLong4331() = lastLine("real_game_page_long_line_43", 128, "Cauldron", false)
+
+    // the view Cards where the screen is not tall: all about the game in view at once
+    private fun cards31(name: String, pad: Int, long: Boolean = false) = real(name, artLibrary { it.copy(gameCards = true, controllerMode = pad) }.let { d -> if (!long) d else d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(titleOverride = "The Legend of the Lantern Keepers and the Long Winter Road to the Northern Sea"))) }, open = { vm -> vm.focusMemory["snes"] = "snes-2"; snes(vm) }, then = { vm, _ ->
+        val bar = if (pad == 2) box("Apps").top - 20 else rule.onRoot().fetchSemanticsNode().size.height - 56f
+        for (w in listOf("Cauldron  ·  played 14 d ago", "1995  ·  RPG  ·  Ape · HAL")) { val b = box(w); org.junit.Assert.assertTrue("$w is whole: $b, the bar $bar", b.height > 14 && b.bottom < bar); org.junit.Assert.assertFalse(w in cut()) }
+    })
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun cards43Touch31() = cards31("real_cards_43_touch", 2)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun cards4331() = cards31("real_cards_43", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun cards43Long31() = cards31("real_cards_43_long", 2, true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun cardsSquareTouch31() = cards31("real_cards_square_touch", 2)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun cardsSquare31() = cards31("real_cards_square", 1)
+
+    // "Access": the words and Hearth's own window before Android's
+    private fun access(name: String) = real(name, library { quick(it).copy(controllerMode = 1) }, rows = true, open = { vm -> vm.openSettingsPage(SettingsPages.SYSTEM) }, then = { vm, settle ->
+        val started = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication())
+        while (started.nextStartedActivity != null) Unit
+        to("All files access", settle); val t = texts(focusedNode()); org.junit.Assert.assertTrue("$t", listOf("Allow in Android settings", "Not allowed", "\u203A").all { it in t })
+        press(enter); settle(800); org.junit.Assert.assertEquals(Dlg.FileAccess, vm.dialog); org.junit.Assert.assertNull("Android isn't asked yet", started.nextStartedActivity); onRow("Continue")
+        rule.onRoot().captureRoboImage("build/screens/${name}_why.png")
+        press(enter); settle(500); org.junit.Assert.assertEquals("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", started.nextStartedActivity?.action)
+        onRow("All files access"); to("Root access", settle); org.junit.Assert.assertTrue("" + texts(focusedNode()), texts(focusedNode()).let { "Lists and closes running apps" in it && ("No root found" in it || "Not allowed" in it) })
+        to("Notification access", settle); org.junit.Assert.assertTrue("" + texts(focusedNode()), "Not allowed" in texts(focusedNode()))
+        press(up); settle(100); press(up); settle(300)
+        // once it is allowed, the row says what it is for
+        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication().getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", android.os.Process.myUid(), org.robolectric.RuntimeEnvironment.getApplication().packageName, 0)
+        settle(2500); org.junit.Assert.assertTrue("" + texts(focusedNode()), texts(focusedNode()).let { "To read your games" in it && "Allowed" in it })
+        if (name == "real_access") org.junit.Assert.assertEquals("the panel follows", 2, rule.onAllNodes(has("To read your games"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    })
+    @Test fun accessRows31() = access("real_access")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun accessRows4331() = access("real_access_43")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun accessRowsSquare31() = access("real_access_square")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun accessRowsPhone31() = access("real_access_phone")
+
+    // no second line of a setting is cut beside its value, on every page and in every shape; and the pages in the other themes
+    private val own = setOf("/roms", "github.com", "SNES")
+    private fun pages(name: String, theme: ThemeMode, pad: Int) = real(name + "_home", library { quick(it).copy(theme = theme, controllerMode = pad, startScreen = 1, confirmLetter = "B") }, rows = true, open = { vm -> vm.open(Screen.Settings) }, then = { vm, settle ->
+        val cards = listOf("library", "artwork", "emulators", "views", "backup", "look", "controls", "system")
+        for ((i, c) in cards.withIndex()) {
+            rule.runOnUiThread { if (i == 0) vm.settingsDetail = true; vm.settingsPage = i }; settle(700)
+            rule.onRoot().captureRoboImage("build/screens/${name}_$c.png")
+            org.junit.Assert.assertEquals("$c", emptyList<String>(), cut().filter { t -> own.none { it in t } && t in listOf("What Hearth opens with", "Home leads back to it", "None installed", app.hearth.home.ui.firelight.FireSettingWords.SOUNDS_SUB, app.hearth.home.ui.firelight.FireSettingWords.LAYOUT_SUB, app.hearth.home.ui.firelight.FireSettingWords.LETTER_SUB, app.hearth.home.ui.firelight.FireSettingWords.VOLUME_SUB) })
+        }
+        rule.runOnUiThread { vm.settingsDetail = false; vm.settingsPage = 0 }; settle(500)
+    })
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun pages43Light31() = pages("set_43_light", ThemeMode.LIGHT, 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun pages43Amoled31() = pages("set_43_amoled", ThemeMode.AMOLED, 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun pagesSquareLight31() = pages("set_square_light", ThemeMode.LIGHT, 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun pagesSquareAmoled31() = pages("set_square_amoled", ThemeMode.AMOLED, 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun pagesPhoneLight31() = pages("set_phone_light", ThemeMode.LIGHT, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun pagesPhoneAmoled31() = pages("set_phone_amoled", ThemeMode.AMOLED, 2)
+    private fun games31(name: String, theme: ThemeMode, pad: Int) = real(name, artLibrary { it.copy(theme = theme, gameGrid = true, controllerMode = pad) }, open = snes)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun games43Light31() = games31("games_43_light", ThemeMode.LIGHT, 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun games43Amoled31() = games31("games_43_amoled", ThemeMode.AMOLED, 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun gamesSquareLight31() = games31("games_square_light", ThemeMode.LIGHT, 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun gamesSquareAmoled31() = games31("games_square_amoled", ThemeMode.AMOLED, 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun gamesPhoneLight31() = games31("games_phone_light", ThemeMode.LIGHT, 2)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun gamesPhoneAmoled31() = games31("games_phone_amoled", ThemeMode.AMOLED, 2)
+
+    /** Every second line on every page, in 16:9 with the panel: of those with words of their own none ends in "…". */
+    private fun secondLines(name: String, pad: Int) = real(name, library { quick(it).copy(controllerMode = pad, startScreen = 1, confirmLetter = "B") }, rows = true, open = { vm -> vm.openSettingsPage(SettingsPages.VIEWS) }, then = { vm, settle ->
+        val mine = app.hearth.home.ui.firelight.FireSettingWords.run { listOf(SOUNDS_SUB, VOLUME_SUB, VIBRATION_SUB, ANIMATIONS_SUB, LAYOUT_SUB, LETTER_SUB, CHANGED_SUB, SETUP_SUB) } + listOf("What Hearth opens with", "Home leads back to it", "None installed", "To read your games", "Allow in Android settings", "Lists and closes running apps")
+        val seen = mutableSetOf<String>()
+        for (pg in listOf(SettingsPages.VIEWS, SettingsPages.LOOK, SettingsPages.CONTROLS, SettingsPages.SYSTEM)) {
+            rule.runOnUiThread { vm.settingsPage = pg }; settle(600)
+            repeat(26) { seen += mine.filter { m -> rule.onAllNodes(has(m), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }; org.junit.Assert.assertEquals(emptyList<String>(), cut().filter { it in mine }); press(down); settle(60) }
+        }
+        org.junit.Assert.assertEquals("all were there", emptyList<String>(), mine - seen - setOf("To read your games"))
+    })
+    @Test fun secondLinesWide31() = secondLines("real_second_lines", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun secondLines4331() = secondLines("real_second_lines_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun secondLinesSquare31() = secondLines("real_second_lines_square", 1)
+
+    // "Looking for new games: SNES" is whole or has no platform
+    private fun looking(name: String, system: String, whole: Boolean) = real(name, library(), open = { vm -> vm.busy = AppViewModel.LOOKING + ": " + system }, then = { vm, settle ->
+        fun check(where: String) { org.junit.Assert.assertEquals(where, emptyList<String>(), cut().filter { AppViewModel.LOOKING in it }); org.junit.Assert.assertTrue(where, rule.onAllNodes(androidx.compose.ui.test.hasText(AppViewModel.LOOKING, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) }
+        check("at the top"); org.junit.Assert.assertEquals(if (whole) 1 else 0, rule.onAllNodes(has(AppViewModel.LOOKING + ": " + system), useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.runOnUiThread { vm.qamTab = "activity"; vm.qam = true }; settle(900); check("in the quick menu")
+        rule.runOnUiThread { vm.qam = false }; settle(900)
+    })
+    private val longest by lazy { Catalog.systems.maxBy { it.name.length }.name }
+    @Test fun lookingWide31() = looking("real_looking", "SNES", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun lookingPhone31() = looking("real_phone_looking", "SNES", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun lookingPhoneLong31() = looking("real_phone_looking_long", "$longest and everything that was ever made for it", false)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun lookingSquareLong31() = looking("real_looking_square_long", "$longest and everything that was ever made for it", false)
+
+    /** "Skip tour" stands right beside "Back", "Next" at the far right, or alone below. */
+    private fun tourRow(name: String, one: Boolean) = real(name, artLibrary { it.copy(controllerMode = 2) }, then = { vm, settle ->
+        rule.runOnUiThread { vm.startTour() }; settle(700); rule.runOnUiThread { vm.tourGo(1) }; settle(900)
+        fun of(w: String) = tagged().single { w in texts(it) }.boundsInRoot
+        val den = tagged().first().layoutInfo.density.density; val (b, s, n) = listOf(of("Back"), of("Skip tour"), of("Next"))
+        val card = rule.onNodeWithTag("tour-card").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals("beside it", b.right + 8 * den, s.left, 2f); org.junit.Assert.assertEquals(b.top, s.top, 2f)
+        org.junit.Assert.assertEquals("at the far right: $n $card", card.right - 20 * den, n.right, 2f)
+        if (one) org.junit.Assert.assertEquals("one line", b.top, n.top, 2f) else org.junit.Assert.assertTrue("below", n.top >= b.bottom)
+    })
+    @Test fun tourRowWide31() = tourRow("real_tour_row", true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun tourRow4331() = tourRow("real_tour_row_43", true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun tourRowPhone31() = tourRow("real_tour_row_phone", true)
+
+    /** The chime is for news, and never comes together with the sound of a press. */
+    @Test fun chimes31() = real("real_chimes", artLibrary { it.copy(firstRunDone = true) }, then = { vm, settle ->
+        val S = app.hearth.home.ui.firelight.FireSound.Select; val N = app.hearth.home.ui.firelight.FireSound.Notify
+        val heard = mutableListOf<app.hearth.home.ui.firelight.FireSound>()
+        fun wait(what: String, ok: () -> Boolean) { for (i in 1..200) { if (ok()) return; Thread.sleep(20); settle(20) }; org.junit.Assert.fail("$what: $heard ${vm.updateAnswer} ${vm.update} ${vm.hostStopped} ${vm.hostFront}") }
+        fun sounds(what: String, vararg want: app.hearth.home.ui.firelight.FireSound, done: () -> Boolean = { true }, act: () -> Unit) {
+            rule.runOnUiThread { vm.toast = null; vm.leaveWindows() }; settle(300); Thread.sleep(650); heard.clear()
+            rule.runOnUiThread { act() }; settle(50); wait(what, done); Thread.sleep(50); settle(200)
+            org.junit.Assert.assertEquals(what, want.toList(), heard.toList())
+        }
+        fun press(act: () -> Unit) = Sounds.tap(S) { act() }
+        val looking = app.hearth.home.ui.firelight.FireUpdateAnswer.Looking; val apk = java.io.File(org.robolectric.RuntimeEnvironment.getApplication().cacheDir, "update.apk")
+        fun u(newer: Boolean) = UpdateInfo("9.9", "x", "y", "", prerelease = false, newer = newer)
+        vm.mayInstall = { true }; Sounds.heard = { heard += it }
+        try {
+            // updates
+            for ((what, answer) in listOf<Pair<String, () -> UpdateInfo>>("found" to { u(true) }, "up to date" to { u(false) }, "no connection" to { throw java.io.IOException("offline") })) {
+                Updater.testCheck = { Thread.sleep(150); answer() }; vm.update = null
+                sounds("Check for updates: $what", S, N, done = { vm.updateAnswer != looking && heard.size > 1 }) { press { vm.checkUpdate() } }
+            }
+            Updater.testCheck = { u(true) }; vm.update = null
+            sounds("nobody asked: the look itself is silent", done = { vm.update != null }) { vm.checkUpdate(false) }
+            sounds("found by itself: the message chimes", N) { vm.tellUpdate() }
+            Updater.testDownload = { Thread.sleep(300); apk.writeText("x"); apk }
+            sounds("the download starts silently, its end chimes once", S, N, done = { vm.download == null && vm.busy == null && heard.size > 1 }) { press { vm.installUpdate() } }
+            vm.download = AppViewModel.Download("x", "", 0.52f, own = true)
+            sounds("still downloading", S) { press { vm.pressUpdate() } }; org.junit.Assert.assertEquals("Still downloading, 52%", vm.toast)
+            vm.download = null; Updater.testDownload = { Thread.sleep(150); throw java.io.IOException("offline") }
+            sounds("it did not work", S, N, done = { vm.toast != null }) { press { vm.installUpdate() } }
+            sounds("a question that opens by itself", N) { vm.ask(Dlg.Confirm("Update without a backup?", "Why", yes = "Update anyway") {}) }
+            sounds("one that a press opens", S) { press { vm.dialog = Dlg.Confirm("Remove SNES?", "Why", yes = "Remove") {} } }
+            // messages
+            sounds("an ember, in place of the press", N) { press { vm.say("Done") } }; sounds("a coal", N) { press { vm.fail("No") } }
+            sounds("an explanation right after a press", S) { press { vm.tell("The folders already exist") } }
+            sounds("one that comes later", N) { vm.tell("No missing artwork found") }; sounds("the answer to Stop") { vm.tell("Stopped. Found 2 covers", answer = true) }
+            // not on the screen, or a game over it
+            vm.hostStopped = true
+            sounds("another app is in front") { vm.say("Done"); vm.ask(Dlg.Info("T", "t")) }; vm.hostStopped = false
+            vm.gameStarted(sampleEmulator()); vm.hostFront = false
+            sounds("a game has just come over Hearth") { vm.say("Done"); vm.fail("No") }
+            vm.hostFront = true; sounds("back in front", N) { vm.say("Done") }
+            sounds("another window of Android's over Hearth, no game", N) { vm.hostFront = false; vm.say("Root access allowed"); vm.hostFront = true }
+            rule.runOnUiThread { vm.toast = null; vm.leaveWindows() }; settle(400)
+        } finally { Sounds.heard = null; Updater.testCheck = null; Updater.testDownload = null; vm.hostStopped = false; vm.hostFront = true }
+    })
+
+    /** Hearth has its own sizes and doesn't follow Android's text size: with the largest letters a page is the same, pixel by pixel. */
+    @Test fun largeLetters31() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        try { real("real_large_letters", library(), rows = true) { vm -> vm.openSettingsPage(SettingsPages.LOOK) } } finally { org.robolectric.RuntimeEnvironment.setFontScale(1f) }
+    }
+    @Test fun normalLetters31() = real("real_normal_letters", library(), rows = true) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+
+    // both small windows of a game's menu, and the one behind "Download again": nothing is cut, and no line below a name breaks
+    private fun smallWindows(name: String, pad: Int) = real(name, artLibrary { it.copy(controllerMode = pad, perGameEmulator = true, gameGrid = true) }, open = snes, then = { vm, settle ->
+        val g = vm.gameById("snes-2")!!; val menu = Dlg.GameMenu(g)
+        fun lines() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.mapNotNull { n ->
+            val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out); out.firstOrNull()?.let { it.layoutInput.text.text to (it.lineCount > 1 || it.isLineEllipsized(0)) }
+        }
+        fun whole(vararg want: String) { val all = lines(); for (w in want) { val at = all.filter { it.first == w }; org.junit.Assert.assertTrue("$w is there: ${all.map { it.first }}", at.isNotEmpty()); org.junit.Assert.assertTrue("$w is in one line", at.any { !it.second }) } }
+        fun show(d: Dlg, what: String) { rule.runOnUiThread { vm.leaveWindows(); vm.dialog = menu; if (d !== menu) vm.dialog = d }; settle(800); rule.onRoot().captureRoboImage("build/screens/${name}_$what.png") }
+        show(Dlg.GamePart(menu, false), "art"); whole("Artwork and details", "EarthBound", "Change artwork", "Cover, background and logo", "Download again", "Replaces artwork, details or both", "Change name", "The right name finds better artwork")
+        show(Dlg.GamePart(menu, true), "how"); whole("How it plays", "EarthBound", "Emulator", "Platform default", "Launch method", "If it does not start")
+        rule.runOnUiThread { vm.leaveWindows(); vm.renameGame(g, "Earthbound Zero") }; settle(300); show(Dlg.GamePart(menu, false), "named"); whole("Your own name. Clear it to undo", "Earthbound Zero")
+        rule.runOnUiThread { vm.leaveWindows(); vm.askAgain("EarthBound", false) {} }; settle(800); whole("Download again", "EarthBound", "Artwork", "Cover, background and logo", "Details", "Release date, genre, description and more", "Both")
+    })
+    @Test fun smallWindows31() = smallWindows("real_windows", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun smallWindows4331() = smallWindows("real_windows_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun smallWindowsSquare31() = smallWindows("real_windows_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun smallWindowsPhone31() = smallWindows("real_windows_phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun smallWindowsSide31() = smallWindows("real_windows_side", 2)
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */

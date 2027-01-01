@@ -183,8 +183,12 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
         m?.developer?.let { "Developer" to it }, m?.publisher?.let { "Publisher" to it },
     )
     val last = m?.lastPlayed?.takeIf { it > 0 }?.let { agoText(it) }
+    // where the hints begin, measured: the last line may go as far as that
+    val hintsAt = remember { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    val marks = LocalTourMark.current
+    val hintMarks = remember(marks) { { key: String -> marks(key).then(if (key.startsWith("hint-")) Modifier.onGloballyPositioned { hintsAt[key] = it.positionInRoot().x } else Modifier) } }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalPal provides p, LocalFire provides p.fire) { Box(Modifier.fillMaxSize()) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPal provides p, LocalFire provides p.fire, LocalTourMark provides hintMarks) { Box(Modifier.fillMaxSize()) {
         // held upright only a narrow strip of the wide picture would show, far too big: there it is the soft one of Showcase and the start page
         if (upright()) Backdrop(hero, d.settings.bgBlur) else {
             // held sideways it is sharp and in its own colours at the top, gets more transparent on its way down, and its colours shine on behind the words
@@ -294,20 +298,25 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3" || narrow) 0.5f else 0.7f).align(Alignment.Bottom), radius = 18.dp)
                     GameWords(
                         Modifier.weight(1f), logoSize?.height, { scale, lines -> Title(scale, lines) }, { Actions() },
-                        if (meta.isEmpty()) null else ({ MetaFacts(meta) }), m?.summary, { Played(Modifier) }, gap = 12.dp, inner = 12.dp, apart = false,
+                        if (meta.isEmpty()) null else ({ MetaFacts(meta) }), m?.summary, { Played(Modifier.testTag("game-played")) }, gap = 12.dp, inner = 12.dp, apart = false,
                     )
                 }
             } else {
                 Row(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                     // a 4:3 cover stays lower, so the words beside it keep their room
                     if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3") 0.62f else 0.8f).align(Alignment.Bottom), radius = 18.dp)
-                    // on a picture the words stand lower, down to the height of the hints, so more of it stays free
-                    val lower = if (onArt) 36.dp else 0.dp
-                    // on a picture the last line stands beside the hints, so it ends before them: all four take about 375
-                    val most = if (onArt) LocalScreenSize.current.width - 28.dp * 2 - 400.dp else 2000.dp
+                    // on a picture the words stand lower, down to the height of the hints, so more of it stays free. The last line is beside them then and has
+                    // all the room up to them; where it doesn't fit there whole, the words end above the hints
+                    val dens = androidx.compose.ui.platform.LocalDensity.current
+                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val lineStyle = fireText(FireType.SMALL, p.sub)
+                    val needs = remember(played, dens) { with(dens) { measurer.measure(played, lineStyle, maxLines = 1, softWrap = false).size.width.toDp() } + 16.dp }
+                    val first = hintsAt.values.minOrNull()
+                    val beside = (if (first == null) LocalScreenSize.current.width - 400.dp else with(dens) { first.toDp() } - cameraStart()) - 28.dp - FireSpec.EDGE
+                    val lower = if (onArt && needs <= beside) 36.dp else 0.dp
                     GameWords(
                         Modifier.weight(1f).offset(y = lower), logoSize?.height, { scale, lines -> Title(scale, lines) }, { Actions() },
-                        if (meta.isEmpty()) null else ({ MetaFacts(meta, FireType.ROW, 28.dp) }), m?.summary, { Played(Modifier.widthIn(max = most)) },
+                        if (meta.isEmpty()) null else ({ MetaFacts(meta, FireType.ROW, 28.dp) }), m?.summary, { Played(Modifier.testTag("game-played")) },
                         gap = 16.dp, inner = 10.dp, apart = true, share = if (hero != null) 0.62f else 0.8f, above = lower,
                     )
                 }
@@ -360,7 +369,7 @@ private fun GameWords(
         // rounded one by one, as two spaces
         val first = gap.roundToPx() + if (apart) inner.roundToPx() else 0
         val between = inner.roundToPx()
-        val buttons = one("actions", wide, actions); val fact = facts?.let { one("facts", part, it) }; val last = one("played", part, played)
+        val buttons = one("actions", wide, actions); val fact = facts?.let { one("facts", part, it) }; val last = one("played", wide, played)
         // a written name is measured with two lines; only a page without any room left gives it one
         val name = if (logo == null) one("name", wide) { title(1f, 2) } else null
         val tops = logo?.roundToPx() ?: name?.height ?: 0

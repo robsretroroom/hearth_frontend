@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class StickLightsTest {
+    @get:org.junit.Rule(order = -1) val quickClock = QuickClock()
     private val ctx get() = org.robolectric.RuntimeEnvironment.getApplication()
     private val writes = ArrayList<String>()
     private fun get(k: String): String? = Settings.System.getString(ctx.contentResolver, k)

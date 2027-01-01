@@ -67,7 +67,7 @@ class GameStart(private val d: AppData, private val there: (EmulatorDef) -> Bool
                 "hearth.accent" to hex(pal.accent), "hearth.dark" to pal.dark.toString(),
                 // what the kit makes its colours from: "light", "dark" or "amoled" (System is one of the first two by now), and the accent for firePal()
                 "hearth.mode" to (if (s.theme == ThemeMode.SYSTEM) (if (pal.dark) ThemeMode.DARK else ThemeMode.LIGHT) else s.theme).name.lowercase(),
-                "hearth.accentBase" to hex(app.hearth.home.ui.accentFor(if (pal.dark) ThemeMode.DARK else ThemeMode.LIGHT, app.hearth.home.ui.accentColors[s.accent.coerceIn(0, app.hearth.home.ui.accentColors.lastIndex)])),
+                "hearth.accentBase" to hex(app.hearth.home.ui.firelight.fireAccent(pal.fire.mode, app.hearth.home.ui.accentColors[s.accent.coerceIn(0, app.hearth.home.ui.accentColors.lastIndex)])),
                 "hearth.volume" to (if (s.uiSounds) s.uiVolume.coerceIn(0, 100) else 0).toString(),
             )
         }

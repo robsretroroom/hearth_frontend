@@ -348,7 +348,7 @@ private fun Modifier.quickPanel(f: FirePal, sheet: Boolean): Modifier = this
 private fun QamHeader(title: String, sub: String, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Label(title, size = FireType.CARD_TITLE, weight = FontWeight.SemiBold)
-        SubLabel(sub, size = FireType.SMALL, maxLines = 1)
+        WorkLabel(sub, size = FireType.SMALL, color = LocalPal.current.sub)
     }
 }
 
@@ -440,7 +440,7 @@ private fun InfoCard(title: String, value: String?, sub: String? = null, frac: F
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Label(title, Modifier.weight(1f), FireType.HINT, weight = FontWeight.SemiBold)
+            WorkLabel(title, Modifier.weight(1f), FireType.HINT, weight = FontWeight.SemiBold)
             if (value != null) Label(value, Modifier.padding(start = 8.dp), FireType.HINT, LocalPal.current.sub, FontWeight.SemiBold)
         }
         if (frac != null) FireBarTrack(frac, p.fire, LocalPal.current.sub.copy(alpha = 0.25f))
@@ -480,8 +480,8 @@ private fun LazyListScope.quickTab(vm: AppViewModel, d: AppData, ctx: Context) {
     }
     item { QRow("Android settings", icon = QIcons.phone, chevron = true) { startIntent(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) } }
     if (root) {
-        item { QRow("Reboot", icon = QIcons.reboot, tag = "Root") { vm.dialog = Dlg.Confirm("Reboot the device?", "Apps you have open will close.", true) { vm.rootPower(true) } } }
-        item { QRow("Power off", icon = QIcons.power, tag = "Root", danger = true) { vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true) { vm.rootPower(false) } } }
+        item { QRow("Reboot", icon = QIcons.reboot, tag = "Root") { vm.dialog = Dlg.Confirm("Reboot the device?", "Apps you have open will close.", true, yes = "Reboot") { vm.rootPower(true) } } }
+        item { QRow("Power off", icon = QIcons.power, tag = "Root", danger = true) { vm.dialog = Dlg.Confirm("Power off the device?", "Apps you have open will close.", true, red = true, yes = "Power off") { vm.rootPower(false) } } }
     }
 }
 

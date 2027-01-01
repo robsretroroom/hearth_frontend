@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0-rc31
+**Firelight:** the same words, sounds and colours as in the other six apps, and a preview of every theme. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Look and sound shows a preview of each theme.
+- The Start menu and the menu on X are blurred glass.
+- Settings have shorter lines, and "›" opens a choice.
+- The menu on X is a small card beside the game, in the middle where there is no room. On AMOLED it and the Start menu stay solid.
+- A game's artwork: "Artwork and details", "Change artwork", "Download again", "Change name" and "Wide cover". Both small windows say which game they are about.
+- A question's button says what happens: "Remove", "Restore", "Turn off". Setting up a platform ends with "Done". "Games folder" and "Looking for new games" in place of the words with ROM.
+- Settings, System, Access: an ember or a coal, "Allowed" or "Not allowed". Hearth says why it needs all files before Android asks. Root is "allowed" everywhere.
+- The chime is for news: something was found, is finished or didn't work, also after "Check for updates". What only explains a press is silent, and so is everything while a game runs.
+- Light: every accent has the same colour in all seven apps, and small text in it is dark enough to read.
+- View Cards on 4:3 and square screens: a smaller cover, so name, last played and facts are in view at once. On a phone "Play" has its sign.
+- "Order of platforms" has the back button, the time and the battery. B, the arrow and "Done" all keep the order.
+- A phone held upright: a download is a small sign in the header and covers nothing.
+- A game's page: when it was played last is always whole, beside the hints or above them.
+- Tours: "Skip tour" stands right beside "Back".
+- "Starting": a long name stands in the middle. Settings, Artwork: the group of the keys is called "Accounts and keys".
+
+For developers: this version uses kit alpha, https://github.com/robsretroroom/firelight_kit/tree/283e6b6
+
 ## 0.3.0-rc30
 **Firelight:** calmer windows, clearer messages and tours that cover nothing they explain. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

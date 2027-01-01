@@ -21,6 +21,7 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class PicturesTest {
+    @get:org.junit.Rule(order = -1) val quickClock = QuickClock()
     @get:Rule val tmp = TemporaryFolder()
     private val context get() = org.robolectric.RuntimeEnvironment.getApplication()
     private val covers get() = File(context.filesDir, "covers").apply { mkdirs() }

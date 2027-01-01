@@ -87,6 +87,7 @@ import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireSwitch
 import app.hearth.home.ui.firelight.FireType
 import app.hearth.home.ui.firelight.LocalFireSerif
+import app.hearth.home.ui.firelight.fireAccent
 import app.hearth.home.ui.firelight.fireCaps
 import app.hearth.home.ui.firelight.fireFocus
 import app.hearth.home.ui.firelight.fireGlass
@@ -101,6 +102,7 @@ import app.hearth.home.ui.firelight.fireInOrder
 import app.hearth.home.ui.firelight.fireNarrow
 import app.hearth.home.ui.firelight.fireLongName
 import app.hearth.home.ui.firelight.FireScrollEnds
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.focusable
@@ -123,15 +125,13 @@ class Pal(
     val fire: FirePal,
 )
 
-/** The accent a palette is made from: a little darker on the light theme. */
-fun accentFor(mode: ThemeMode, base: Color): Color = if (mode == ThemeMode.LIGHT) androidx.compose.ui.graphics.lerp(base, Color.Black, 0.22f) else base
+/** The kit's word for a theme that is resolved ("Follow system" is Light or Dark by then). */
+internal fun ThemeMode.fire(): FireMode = when (this) { ThemeMode.LIGHT -> FireMode.Light; ThemeMode.AMOLED -> FireMode.Amoled; else -> FireMode.Dark }
 
 /** Hearth's palette in Firelight's colours: warm, glass over the app's own screens, solid dialogs. */
 private fun firePalette(mode: ThemeMode, base: Color): Pal {
-    val f = firePal(
-        when (mode) { ThemeMode.LIGHT -> FireMode.Light; ThemeMode.AMOLED -> FireMode.Amoled; else -> FireMode.Dark },
-        accentFor(mode, base),
-    )
+    // Hearth's own accent, so it is made darker on Light here, once
+    val f = firePal(mode.fire(), fireAccent(mode.fire(), base))
     val raised = when (f.mode) {
         FireMode.Light -> f.tint(Color(0xFFE8DCCF))
         FireMode.Amoled -> f.tint(Color(0xFF1E1410))
@@ -230,11 +230,44 @@ val LocalScreenSize = staticCompositionLocalOf { androidx.compose.ui.unit.DpSize
 /** Lets any screen show an on-screen back button for touch use. Null when there is nothing to go back to. */
 val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** What is being downloaded, for the small sign in the header of a phone held upright. */
+internal val LocalDownload = staticCompositionLocalOf<app.hearth.home.AppViewModel.Download?> { null }
+
+/** Held upright a download is this in the header, in place of the card, which would lie over the page's name and the search. */
+@Composable
+private fun DownloadSign(d: app.hearth.home.AppViewModel.Download) {
+    val f = LocalPal.current.fire
+    val part = d.progress?.let { app.hearth.home.ui.firelight.fireDownloadPercent(it) }
+    Row(
+        Modifier.testTag("download-sign").semantics(mergeDescendants = true) { contentDescription = "Downloading " + d.name + if (part == null) "" else ", $part" },
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FireEmberDot(true, f)
+        // as wide as the longest one, so nothing beside it moves
+        if (part != null) Label(part, Modifier.widthIn(min = 38.dp).clearAndSetSemantics { }, FireType.BODY, weight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * What is going on, in one line. "Looking for new games: SNES" loses the platform where it doesn't fit whole, so it is never cut; everything else ends in "…" there.
+ */
+@Composable
+internal fun WorkLabel(text: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = FireType.ROW, color: Color? = null, weight: FontWeight = FontWeight.Medium) {
+    val short = app.hearth.home.AppViewModel.LOOKING
+    if (!text.startsWith("$short:")) { Label(text, modifier, size, color, weight); return }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = fireText(size, LocalPal.current.text, weight)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val fits = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+        Label(if (fits) text else short, size = size, color = color, weight = weight)
+    }
+}
+
 /** What a tap on the B hint does. Also set where no back arrow is shown but B still works: home (B opens the Library), the setup and the Quick Access Menu. */
 val LocalBackTap = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** The themes in the order of ThemeMode: the same names in the settings, the setup and the quick menu, and in every app. */
-internal val THEME_NAMES = listOf("Light", "Dark", "AMOLED", "Follow system")
+internal val THEME_NAMES = app.hearth.home.ui.firelight.FireTheme.entries.map { it.word }
 
 @Composable
 fun HearthTheme(data: AppData, /** Android asks for no animations. */ still: Boolean = false, content: @Composable () -> Unit) {
@@ -534,13 +567,19 @@ fun SettingRow(
     readOnly: Boolean = false,
     /** What the panel beside the page says, when that is more than [sub]. */
     more: String? = null,
+    /** It opens a choice: the kit's "›" after [value], which stays when a long value is cut. */
+    opens: Boolean = false,
     onClick: () -> Unit,
 ) {
     val about = LocalAbout.current
-    val shown = value?.takeIf { it.isNotBlank() }
+    // a row that leads somewhere has only the sign
+    val goes = opens || value == "\u203A"
+    val shown = value?.takeIf { it.isNotBlank() && it != "\u203A" }
     FocusBox(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub); onFocus?.invoke() }, readOnly = readOnly, contentAlignment = Alignment.CenterStart) {
         val f = LocalPal.current.fire
         val on = LocalItemFocused.current
+        // what the row says can change while the focus is on it (an access that was just allowed)
+        LaunchedEffect(more ?: sub) { if (on) about?.invoke(title, more ?: sub) }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val most = minOf(260.dp, maxWidth * 0.5f)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -551,7 +590,11 @@ fun SettingRow(
                     if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
                 }
                 if (dot != null) FireEmberDot(dot, f)
-                if (shown != null) Label(shown, Modifier.widthIn(max = most), FireType.BODY, LocalPal.current.sub, FontWeight.Medium)
+                // the value and the sign as the kit draws them (FireSettingValue)
+                if (shown != null || goes) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (shown != null) Label(shown, Modifier.widthIn(max = most), FireType.BODY, LocalPal.current.sub, FontWeight.Medium)
+                    if (goes) Label("\u203A", size = FireType.ARROW, color = LocalPal.current.sub)
+                }
             }
         }
     }
@@ -594,7 +637,7 @@ fun DropRow(
     vm: app.hearth.home.AppViewModel, title: String, sub: String? = null, options: List<String>, index: Int,
     modifier: Modifier = Modifier, /** See [SettingRow]. */ more: String? = null, /** The value while none of them is picked. */ none: String = "", onChange: (Int) -> Unit,
 ) {
-    SettingRow(title, sub, options.getOrElse(index) { none }, modifier, more = more) {
+    SettingRow(title, sub, options.getOrElse(index) { none }, modifier, more = more, opens = true) {
         vm.dialog = app.hearth.home.Dlg.Pick(title, options, index, null, onPick = onChange)
     }
 }
@@ -803,6 +846,8 @@ fun Frame(
     bleed: Boolean = false,
     /** The header lies right on a sharp picture: the clock gets a label of its own. */
     onArt: Boolean = false,
+    /** A button at the very end of the header, right of the clock. */
+    last: (@Composable () -> Unit)? = null,
     /** For the back arrow, when a screen has to hand it the focus. */
     backModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -823,6 +868,9 @@ fun Frame(
             if (headerCenter != null) Box(Modifier.weight(1f)) { headerCenter() }
             else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
             if (!compact) { trailing() }
+            // a phone shows a download here; the Quick Access Menu's Activity has all of it
+            val loads = LocalDownload.current
+            if (loads != null && upright()) { Spacer(Modifier.width(8.dp)); DownloadSign(loads) }
             val searches = onSearch != null && (!compact || LocalController.current)
             if (searches) {
                 if (compact) Spacer(Modifier.width(8.dp)) else if (status) Spacer(Modifier.width(12.dp))
@@ -839,6 +887,7 @@ fun Frame(
                 Spacer(Modifier.width(16.dp))
                 if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp)) { StatusBar() } } else StatusBar()
             }
+            if (last != null) { Spacer(Modifier.width(12.dp)); last() }
         }
         if (compact && hasTrailing) {
             val actions = rememberScrollState()

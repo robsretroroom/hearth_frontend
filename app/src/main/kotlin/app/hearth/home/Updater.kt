@@ -78,6 +78,7 @@ object Updater {
         changelog.replace("\r", "").split(Regex("(?m)^## ")).drop(1).firstOrNull { it.lineSequence().first().trim() == version }?.substringAfter('\n', "")
 
     fun check(settings: Settings): UpdateInfo {
+        testCheck?.let { return it() }
         val repo = repo(settings)
         // the Firelight alpha is its own app: the normal releases are not updates of it
         if (BuildConfig.FIRELIGHT) return UpdateInfo(BuildConfig.VERSION_NAME, null, null, "https://github.com/$repo", prerelease = true, newer = false)
@@ -101,6 +102,8 @@ object Updater {
 
     /** Only for the tests, which have no internet. */
     internal var testDownload: (() -> File)? = null
+    /** The same for the look on GitHub. */
+    internal var testCheck: (() -> UpdateInfo)? = null
 
     /** Downloads the APK and compares it with the published checksum. Throws when they differ or no checksum exists. */
     fun download(ctx: Context, info: UpdateInfo, progress: (Float?) -> Unit = {}): File {

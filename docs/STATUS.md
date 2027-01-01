@@ -2,65 +2,21 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc30** (`e9496ff`, a pre-release), versionCode 57, kit 43 (`e81ab4d`). The guide chat has checked it. Newest full version: 0.2.2.
-`docs/GUIDE-CHECK.md` stays until the guide chat's big check of all seven apps is done. Nothing is being built.
+**Newest test version: 0.3.0-rc31** (a pre-release), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version
-**Agreed with Paul, waits for his "start": clearer words for the artwork of a game.** Hearth and Cauldron get exactly the same; the guide on `main` (`adb102e`) has them.
-Only words change: what the rows do, their order, icons, the focus and his own pictures stay.
-1. The menu of a game: "Artwork and name" -> "Artwork and details".
-2. Its small window: the same title, below it the game's name, small and quiet, one line, "…" where it is too long. Rows: "Choose artwork" -> "Change artwork", below it
-   "Cover, background and logo"; "Get again" -> "Download again", below it "Replaces artwork, details or both"; "Rename" -> "Change name", below it "The right name finds
-   better artwork", and for a game with a name of its own "Your own name. Clear it to undo".
-   "How it plays" has the game's name below its title too, in the same way, so both small windows look alike.
-3. The window behind "Download again": that title, below it the game's or the platform's name. "Artwork": "Cover, background and logo". "Details": "Release date, genre,
-   description and more". The warning about pictures he chose himself stays, word for word.
-4. A platform's page: "Get again" -> "Download again". The rest of the row and "Get missing artwork" stay.
-5. "Wide capsule" -> "Wide cover" wherever one can read it: the tab in the window for the artwork, the settings. The README doesn't have it. Names in the code stay.
-6. All else that says "Get again", "Rename" or "Choose artwork" for this follows: messages, TalkBack, button help, the tour's card "A game"
-   ("artwork, name and emulator"). Hearth's settings have no search, so nothing to do there.
-7. Tests: no word cut and no line below a row broken, in 16:9, 4:3, square, on a phone upright and sideways, for the small menu too. New pictures of both windows in every shape.
-
-   Where: `Dialogs.kt` (the menu's row, `GamePart`, the tab in the artwork window), `AppViewModel.kt` (`askAgain`), `ScreensMain.kt` (the platform's page), `ScreensSettings.kt`
-   ("Get artwork for new games", twice), `Tour.kt` ("A game", twice), tests in `FirelightShotsTest.kt`: change their words, never loosen them.
-   To watch: `MenuRows` and the `Dlg.Pick` of `askAgain` have only a title so far, the line with the name is new. The focus comes back by a row's name (`dlg.at`), so a name is the
-   same everywhere. By calculation all lines fit; the tightest is "The right name finds better artwork" (206 of about 214 beside a "›"). Only the pictures prove it.
-
-**Decided by Paul after the big check (1 January), waits for his next message and "start".** The numbers, pictures and exact words are in `firelight_kit`, branch `main`,
-`mockups/README.md`: read it at GitHub, the submodule stays. Where a picture and the guide differ, the guide counts.
-- **3** Settings: shorter second lines for Start screen, Return to the last game, Icon pack and Interface sounds. The whole text stays in "About this setting".
-- **4** View Cards: by touch on 4:3 and square a smaller cover, so the details fit whole; "Play" on a phone gets the filled play sign.
-- **5** "Order of platforms": the header of every page (back, time, battery), "Done" stays at the right. B, the arrow and "Done" all keep the order.
-- **6** Phone upright: a download is only an ember and its percentage in the header. Wide screens keep the card.
-- **7** A game's page on 3:2: the last line gets all the room beside the measured hints, else it stands above them. With a picture on 3:2.
-- **15** Rows under "Access": ember or coal, "Allowed" or "Not allowed", "Allow in Android settings" below the name after a no; Hearth's own window says why first.
-- **17** Words: a question's button says what happens, not "Confirm"; "Done" for "OK" when a platform is set up, without "B cancels."; "Games folder", "Folder", "Looking for new games".
-- **21** The chime is for news: the last column of the table counts.
-- **23** The tour's cards: "Back" with "Skip tour" right beside it, "Next" at the far right; where they don't fit, "Next" alone below at the right.
-- **The sign after a value:** "›" on every row that opens a choice.
-
-Paul's answers to the questions about them (1 January):
-- **15, root:** the row keeps "Lists and closes running apps" below its name, also after a no; its value is "Allowed" or "Not allowed" with the ember or the coal, and "No root found" stays.
-  Root is "allowed" everywhere, never "granted" or "grant": the setup's card, the messages, the question "Turn root access off?". Names in the code stay.
-- **17, questions the table doesn't name:** "Turn off" (root), "Apply" (launch profiles), "Use SteamGridDB", and "Continue" for allowing Hearth to install emulators. That one gets "Not now" in
-  place of "Cancel", and its text says "Continue opens the Android setting". After this no question says only "Confirm"; a test checks it.
-- **21:** only the sounds change. Everything else about updates, backups and restoring stays as in rc30.
-- **The sign after a value, shorter lines too:** "Button layout": "Which button confirms". "Letter on the button": "The letter printed on the button". The long texts stay in "About this
-  setting". Kit 44 brings the same two lines for every app.
-
-**Kit 44** is planned, not built: wait for Paul's message, leave the submodule as it is and build none of this here.
-- **1** waits for kit 44: "Starting", a name in two lines is centred.
-- **2** waits for kit 44: the kit darkens the accent on Light. Then Hearth's own darkening (22 %, `accentFor` in `UiKit.kt`) goes out, or it is done twice.
-- **16** waits for kit 44: the menu on X is the kit's small card, 300 wide, beside the game. It and the Start menu become the same blurred glass, 82 % solid; fully solid on AMOLED and over
-  a game. Hearth draws its X menu itself today (`Dialogs.kt`). Paul sees it in Light first.
-- **19** waits for kit 44: one second line for each shared setting, from the kit.
-- **22** waits for kit 44: a preview of the theme in "Look and sound".
-- Also in it: `FireScrollTabs` keeps the open tab whole when its row gets narrower; `FireTile` gets a smaller size for a name (until then `HearthTileSmallName`).
+Nothing is agreed yet. Noticed with rc31, to ask Paul about:
+- **A page after a crash:** `rounds/rc31.md` asks for a picture of Hearth's own, but Hearth has no such page at all. There is only the kit's drawing of one with Hearth's words
+  (the test picture `crash`). Suggested: build it as the guide says ("Hearth stopped", Continue, Copy details) and show a picture first.
+- On a square screen with the quick menu the title "Home and layout" ends in "…". It did before too. Suggested: the title gets smaller letters where it doesn't fit.
+- In Settings, System the line under "Simulate screen" is longer than two lines on a phone. Suggested: "Shows Hearth as on another screen".
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
+- **rc31:** the blurred glass of the Start menu and the menu on X on a real handheld, on Light first, and how quickly it is there; the chime after "Check for updates", after a download and
+  when a message comes while a game runs (silent); "All files access" from its row to Android and back; a download on a phone held upright; the last line of a game's page on a 3:2 handheld.
 - **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
   controller; the quick menu from below on 4:3; the list of notifications after allowing it in the setup; TalkBack; the sound of a bar dragged with a finger;
   the confirm window with a real controller (A, B, Start); a game that does not start, from Hearth and from Roost; a game's page with one of his own high logos.

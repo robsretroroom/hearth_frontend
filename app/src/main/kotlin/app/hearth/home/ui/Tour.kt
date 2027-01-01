@@ -78,7 +78,7 @@ private val TOUR_LEAST = 300.dp
 private fun TourTop(text: String, step: Int, count: Int) {
     val f = LocalPal.current.fire
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.foundation.text.BasicText(text, Modifier.weight(1f), style = fireCaps(f.accent), maxLines = 1)
+        androidx.compose.foundation.text.BasicText(text, Modifier.weight(1f), style = fireCaps(f.accentText), maxLines = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(count) { i -> FireEmberDot(i <= step, f, size = 6.dp) } }
     }
 }
@@ -109,7 +109,7 @@ internal fun beside(item: Rect, r: TourRoom, height: (Float) -> Float): Rect? {
     return if (free >= r.least) side(minOf(free, r.most)) else null
 }
 
-/** The buttons of a card: one line from end to end. Where three of them have no room, the last one stands alone in a second line, at the right. */
+/** The buttons of a card: the last one at the far right, the others beside each other from the left. Where three of them have no room in one line, the last one stands alone in a second line. */
 @Composable
 private fun TourButtons(content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth()) { parts, c ->
     val all = parts.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
@@ -120,11 +120,10 @@ private fun TourButtons(content: @Composable () -> Unit) = androidx.compose.ui.l
     val high = first.maxOfOrNull { it.height } ?: 0
     val last = all.last()
     layout(wide, if (one) high else high + gap + last.height) {
-        val free = wide - first.sumOf { it.width }
         var x = 0
         first.forEachIndexed { i, p ->
-            p.place(if (first.size == 1 && one) wide - p.width else x, (high - p.height) / 2)
-            x += p.width + if (one) free / (first.size - 1).coerceAtLeast(1) else gap
+            p.place(if (one && i == first.lastIndex) wide - p.width else x, (high - p.height) / 2)
+            x += p.width + gap
         }
         if (!one) last.place(wide - last.width, high + gap)
     }
@@ -339,8 +338,8 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                 3 -> {
                     DTitle("A game")
                     SubLabel(
-                        if (compact) tapSays(d.settings, upright()) + ". Hold it for its menu: artwork, rename and emulator."
-                        else LocalLetters.current.of("A") + " plays it. " + LocalLetters.current.of("X") + " opens its menu: artwork, rename and emulator. " + LocalLetters.current.of("Y") + " marks a favorite. L1 and R1 jump to the next platform.",
+                        if (compact) tapSays(d.settings, upright()) + ". Hold it for its menu: artwork, name and emulator."
+                        else LocalLetters.current.of("A") + " plays it. " + LocalLetters.current.of("X") + " opens its menu: artwork, name and emulator. " + LocalLetters.current.of("Y") + " marks a favorite. L1 and R1 jump to the next platform.",
                         size = FireType.BODY, maxLines = 7,
                     )
                     if (empty) TourLibrary(DEMO_SYSTEMS, true, demoSel, showGames = true, focusFirst = true)
@@ -349,7 +348,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     if (empty) {
                         DTitle("Now add your games")
                         SubLabel(
-                            "Put your ROMs in one folder per platform, for example " + (d.settings.romRoot.ifBlank { "Hearth/Roms" }) + "/SNES. Hearth finds them the next time it opens. Hearth does not include games.",
+                            "Put your games in one folder per platform, for example " + (d.settings.romRoot.ifBlank { "Hearth/Roms" }) + "/SNES. Hearth finds them the next time it opens. Hearth does not include games.",
                             size = FireType.BODY, maxLines = 8,
                         )
                     } else {

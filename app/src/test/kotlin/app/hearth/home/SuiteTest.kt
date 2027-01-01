@@ -21,6 +21,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class SuiteTest {
+    @get:org.junit.Rule(order = -1) val quickClock = QuickClock()
     @get:Rule val tmp = TemporaryFolder()
     private lateinit var inner: File
     private lateinit var card: File

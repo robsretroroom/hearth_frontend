@@ -18,6 +18,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class StoreTest {
+    @get:org.junit.Rule(order = -1) val quickClock = QuickClock()
     private val context get() = org.robolectric.RuntimeEnvironment.getApplication()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val file get() = File(context.filesDir, "appdata.json")
