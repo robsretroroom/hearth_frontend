@@ -5,7 +5,10 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version
-Nothing is agreed yet. Noticed with rc31, to ask Paul about:
+**Decided by Paul (1 January), waits for his message and "start":** one small sign for running work, in place of the loading line, the pill at the top and the card of a download. The rule
+stands in the guide (`FIRELIGHT.md` on the kit's `main`).
+
+Noticed with rc31, to ask Paul about:
 - **A page after a crash:** `rounds/rc31.md` asks for a picture of Hearth's own, but Hearth has no such page at all. There is only the kit's drawing of one with Hearth's words
   (the test picture `crash`). Suggested: build it as the guide says ("Hearth stopped", Continue, Copy details) and show a picture first.
 - On a square screen with the quick menu the title "Home and layout" ends in "…". It did before too. Suggested: the title gets smaller letters where it doesn't fit.
@@ -16,7 +19,8 @@ Nothing is agreed yet. Noticed with rc31, to ask Paul about:
 
 ## What only Paul can try (not reported back yet)
 - **rc31:** the blurred glass of the Start menu and the menu on X on a real handheld, on Light first, and how quickly it is there; the chime after "Check for updates", after a download and
-  when a message comes while a game runs (silent); "All files access" from its row to Android and back; a download on a phone held upright; the last line of a game's page on a 3:2 handheld.
+  when a message comes while a game runs (silent); "All files access" from its row to Android and back; a download on a phone held upright; the last line of a game's page on a 3:2 handheld;
+  the window "Artwork for …" on his handheld.
 - **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
   controller; the quick menu from below on 4:3; the list of notifications after allowing it in the setup; TalkBack; the sound of a bar dragged with a finger;
   the confirm window with a real controller (A, B, Start); a game that does not start, from Hearth and from Roost; a game's page with one of his own high logos.

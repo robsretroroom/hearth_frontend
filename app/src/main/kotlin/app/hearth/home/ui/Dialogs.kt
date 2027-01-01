@@ -273,12 +273,14 @@ fun DialogHost(vm: AppViewModel) {
 }
 
 /**
- * The hints of the window that is open now. Null where the bar stays as it is: without a window, for a menu that opens from the bar, for what is a page or a
+ * The hints of the window that is open now. Null for the artwork of a game, which covers the bar, and where the bar stays as it is: without a window, for a menu that opens from the bar, for what is a page or a
  * tour with a bar of its own, in the setup (it has no bar), and where no hints show at all.
  */
 @Composable
 internal fun windowHints(vm: AppViewModel): List<Pair<String, String>>? =
     if (!LocalShowsHints.current || !ownBar(vm)) null else when (val d = vm.dialog) {
+        // the pictures need the height: this window lies over the bar, and has no hints there
+        is Dlg.Cover -> null
         // the next press only tells which button confirms
         is Dlg.Info -> if (d.title == AppViewModel.LEARN_CONFIRM_TITLE) emptyList() else listOf("A" to "Close")
         is Dlg.About, is Dlg.Changes -> listOf("A" to "Close")
@@ -1382,10 +1384,16 @@ private fun ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
         }
     }
     Airy {
+    // as high as there is room; the buttons below always stay in view
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+    val wide = maxWidth - FireSpec.EDGE * 2
+    // a whole row always stands clear of the soft ends, with the edge of its focus: where the height is not enough for that, the pictures get smaller
+    val most = (maxHeight - FireSpec.LIST_AIR * 2).coerceAtLeast(48.dp) * ratioValue(ratio)
+    fun columns(w: androidx.compose.ui.unit.Dp) = (wide + FireSpec.GAP) / (w + FireSpec.GAP)
+    val usual = columns(coverColumn(ratio, 100.dp, 140.dp, 190.dp)).toInt()
     LazyVerticalGrid(
-        GridCells.Adaptive(coverColumn(ratio, 100.dp, 140.dp, 190.dp)),
-        // as high as there is room; the buttons below always stay in view
-        Modifier.weight(1f, fill = false).fireListFade(gridState), state = gridState,
+        GridCells.Fixed(maxOf(1, usual, kotlin.math.ceil(columns(most)).toInt())),
+        Modifier.fireListFade(gridState), state = gridState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(FireSpec.EDGE),
         horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP),
     ) {
@@ -1409,6 +1417,7 @@ private fun ColumnScope.CoverDialog(vm: AppViewModel, g: GameEntry) {
             }
         }
         if (shown < all.size) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { CButton("Load more", { focusIdx = shown; shown += 10 }) }
+    }
     }
     }
     Spacer(Modifier.height(4.dp))

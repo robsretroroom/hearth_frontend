@@ -13,6 +13,7 @@
 - The chime is for news: something was found, is finished or didn't work, also after "Check for updates". What only explains a press is silent, and so is everything while a game runs.
 - Light: every accent has the same colour in all seven apps, and small text in it is dark enough to read.
 - View Cards on 4:3 and square screens: a smaller cover, so name, last played and facts are in view at once. On a phone "Play" has its sign.
+- "Artwork for …" uses the whole height again: at least one whole row of pictures is always in view.
 - "Order of platforms" has the back button, the time and the battery. B, the arrow and "Done" all keep the order.
 - A phone held upright: a download is a small sign in the header and covers nothing.
 - A game's page: when it was played last is always whole, beside the hints or above them.

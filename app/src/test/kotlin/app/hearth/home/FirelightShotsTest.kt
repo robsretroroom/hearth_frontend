@@ -3456,6 +3456,47 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun smallWindowsSquare31() = smallWindows("real_windows_square", 1)
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun smallWindowsPhone31() = smallWindows("real_windows_phone", 2)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun smallWindowsSide31() = smallWindows("real_windows_side", 2)
+
+    // the window "Artwork for …" lies over the bar: on every tab a whole row of pictures with the edge of its focus stands clear of the soft ends, above the buttons
+    private fun artWindow(name: String, pad: Int, shape: String = "2:3", long: Boolean = false) = real(name + "_logo", artLibrary { it.copy(controllerMode = pad, gameGrid = true) }.withLogo().let { d -> d.copy(
+        systems = d.systems.map { it.copy(artRatio = shape) }, meta = if (!long) d.meta else d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(titleOverride = "The Legend of the Lantern Keepers and the Long Winter Road to the Northern Sea")),
+    ) }, open = { vm ->
+        snes(vm); vm.testCandidates = { k -> List(18) { i -> CoverCandidate("file://$k$i", if (k == "cover") picture("k${i % 9}", 200, 300, hues[i % 9]) else picture("w${i % 9}", 640, 360, hues[i % 9]), "Test") } }
+        vm.dialog = Dlg.Cover(vm.gameById("snes-2")!!)
+    }, then = { vm, settle ->
+        val den = tagged().first().layoutInfo.density.density; val root = rule.onRoot().fetchSemanticsNode().size
+        fun pictures() = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Picture", substring = true) or androidx.compose.ui.test.hasContentDescription("Cover"), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+        fun t(tab: String) = !tab.startsWith("Cover")
+        fun whole(tab: String) {
+            repeat(6) { Thread.sleep(40); settle(150) }
+            val done = tagged().filter { "Done" in texts(it) }.maxBy { it.boundsInRoot.top }.boundsInRoot
+            org.junit.Assert.assertTrue("$tab: the buttons are on the screen $done", done.bottom <= root.height)
+            val seen = pictures().filter { kotlin.math.abs(it.boundsInRoot.height - it.size.height) < 1.5f && it.size.height > 40 * den }
+            org.junit.Assert.assertTrue("$tab: a whole picture, " + pictures().map { it.boundsInRoot to it.size }, seen.isNotEmpty())
+            val first = seen.minOf { it.boundsInRoot.top }; val row = seen.filter { it.boundsInRoot.top < first + 2 }
+            org.junit.Assert.assertTrue("$tab: a whole row, ${row.size}", row.size >= if (root.height > root.width && t(tab)) 1 else 2)
+            org.junit.Assert.assertTrue("$tab: with room for its focus above the buttons", row.maxOf { it.boundsInRoot.bottom } + 12 * den <= done.top)
+        }
+        org.junit.Assert.assertEquals("its hints are gone", emptyList<String>(), hintsShown("Select")); org.junit.Assert.assertTrue("and the page's draw nothing", pad == 2 || covered(vm))
+        for (t in listOf("Cover", "Wide cover", "Background", "Logo")) {
+            pad(Pad.R1, settle); whole(t)
+            if (t == "Cover") {
+                // further down too: the row with the focus is whole
+                if (pad == 1) {
+                    val one = app.hearth.home.ui.LastFocus.bounds!!; press(down); settle(400); whole("$t, further down"); val f = app.hearth.home.ui.LastFocus.bounds!!
+                    org.junit.Assert.assertEquals("the focus is on a whole picture: $one $f", one.height, f.height, 3f); press(up); settle(400)
+                }
+                rule.onRoot().captureRoboImage("build/screens/${name}_cover.png")
+            }
+        }
+    })
+    @Test fun artWindow31() = artWindow("real_art", 1)
+    @Test fun artWindowLong31() = artWindow("real_art_long", 1, long = true)
+    @Test fun artWindowSquareCovers31() = artWindow("real_art_ones", 1, "1:1")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun artWindow4331() = artWindow("real_art_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun artWindowSquare31() = artWindow("real_art_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun artWindowPhone31() = artWindow("real_art_phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun artWindowSide31() = artWindow("real_art_side", 2)
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */
