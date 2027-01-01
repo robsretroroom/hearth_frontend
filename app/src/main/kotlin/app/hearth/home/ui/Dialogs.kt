@@ -1149,7 +1149,7 @@ private fun ColumnScope.AddAppsDialog(vm: AppViewModel) {
     val have = d.games["android"].orEmpty().mapNotNull { it.extra }.toSet()
     val free = freeApps(vm, have)
     // the list is read anew when the window opens: what had the focus can be gone then
-    LaunchedEffect(free.isEmpty()) { delay(60); runCatching { fr.requestFocus() } }
+    LaunchedEffect(free.isEmpty()) { kotlinx.coroutines.delay(60); runCatching { fr.requestFocus() } }
     val chosen = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     DTitle("Add apps")
     if (free.isEmpty()) SubLabel("Every installed app is already added.")
