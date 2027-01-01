@@ -14,6 +14,9 @@
 - B always goes back. To stop a search for artwork, tap "Stop" at the top or use the quick menu, Activity.
 - The star and "Last played" stand on every cover. The game page on 4:3 looks as on 16:9.
 - The quick menu (that is its name everywhere now) has its hints inside when it opens from below.
+- Home on a square screen: fewer and wider tiles, so no platform's name is cut or broken inside a word. A single long word, such as WonderSwan, is written smaller.
+- "The game did not start" says in Hearth's own words what happened and what to do. Android's words are in the launch log.
+- While Hearth waits for the button that confirms, nothing has the focus. Start leaves it, or a tap on "Cancel".
 - The search shows three results below the keys on square screens, and has room on very low ones.
 - Setup: a backup that was found comes first, and the last step shows what is missing. New in Extras: notification access (QAM edition).
 - Texts that are only read can be reached with the controller, and TalkBack names every button.

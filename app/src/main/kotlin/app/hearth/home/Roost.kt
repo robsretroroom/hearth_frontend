@@ -194,7 +194,7 @@ object Roost {
         GameStart.record(store, g, start.emu, res)
         store.saveNow()
         if (res.ok) return@withContext false
-        failed(Help(g, res.message, res.method, res.gone))
+        failed(Help(g, res.says, res.method, res.gone))
         // the emulator is open, only without the game: it keeps the screen, and Hearth says it when it is back, as after its own Play
         !res.opened
     }
@@ -219,7 +219,10 @@ class RoostStartActivity : Activity() {
         val store = Store.of(this)
         Roost.follow(this, store)
         Roost.starting.launch {
-            val help = runCatching { Roost.start(this@RoostStartActivity, store, id) }.getOrElse { Roost.failed("Could not start the game: " + (it.message ?: it.javaClass.simpleName)) }
+            val help = runCatching { Roost.start(this@RoostStartActivity, store, id) }.getOrElse {
+                GameStart.note(store, store.state.value.games.values.firstNotNullOfOrNull { l -> l.find { g -> g.id == id } }?.title ?: id, "Could not start the game: " + (it.message ?: it.javaClass.simpleName))
+                Roost.failed("The game did not start. Try it from Hearth")
+            }
             if (help) runCatching { startActivity(Intent(this@RoostStartActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             finish(); quiet()
         }

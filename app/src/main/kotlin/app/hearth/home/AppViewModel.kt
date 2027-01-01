@@ -1201,7 +1201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val emu = start.emu
             if (gone != null) {
                 GameStart.record(store, g, emu, gone)
-                notStarted(g, gone.message, gone.method, true)
+                notStarted(g, gone.says, gone.method, true)
                 return@launch
             }
             Sounds.play(FireSound.Launch)
@@ -1220,7 +1220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             launching = null
             GameStart.record(store, g, emu, res)
-            if (!res.ok) notStarted(g, res.message, res.method, false)
+            if (!res.ok) notStarted(g, res.says, res.method, false)
         }
     }
 

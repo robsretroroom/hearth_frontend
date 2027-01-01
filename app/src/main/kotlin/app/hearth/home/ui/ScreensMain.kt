@@ -232,8 +232,8 @@ private fun PlatformsNormal(vm: AppViewModel) {
             val emu = Catalog.all(d).find { it.id == s.emulatorId }
             val n = d.games[s.id].orEmpty().count { d.meta[it.id]?.hidden != true }
             val ok = emu != null && vm.isInstalled(emu)
-            val which = if (emu == null) "No emulator yet" else if (ok) emu.name else emu.name + " is not installed"
-            add(Tile(s.id, s.name, counted(n, "game") + "  ·  " + which, if (ok) counted(n, "game") else "No emulator yet", ok))
+            val which = if (emu == null) NO_EMULATOR_YET else if (ok) emu.name else emu.name + " is not installed"
+            add(Tile(s.id, s.name, counted(n, "game") + "  ·  " + which, if (ok) counted(n, "game") else NO_EMULATOR_YET, ok))
         }
     }
 
@@ -360,7 +360,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
                FocusBox({ openTile(t) }, Modifier.tile(i).then(tileModifier), plain = true, onFocus = { onTile(t) }, onLongClick = options(t) ?: {}) {
                    val on = LocalItemFocused.current
                    if (t.game != null) ContinueCard(vm, t.game, on, Modifier.fillMaxSize(), height)
-                   else FireTile(t.name, t.short, p.fire, on, Modifier.fillMaxSize(), t.ok, LocalAnim.current)
+                   else HomeTile(t.name, t.short, on, t.ok)
                }
            } else if (grid) {
             // the canvas's tiles at Hearth's own size: four to a row on a handheld, three on a 4:3 one (four would split the longer names), the Continue tile two wide
@@ -379,7 +379,7 @@ private fun PlatformsNormal(vm: AppViewModel) {
                         val on = LocalItemFocused.current
                         if (t.game != null) {
                             ContinueCard(vm, t.game, on, Modifier.fillMaxSize(), cardH)
-                        } else FireTile(t.name, t.short, p.fire, on, Modifier.fillMaxSize(), t.ok, LocalAnim.current)
+                        } else HomeTile(t.name, t.short, on, t.ok)
                     }
                 }
             } }
@@ -408,6 +408,44 @@ private fun PlatformsNormal(vm: AppViewModel) {
         }
     }
     }
+}
+
+private const val NO_EMULATOR_YET = "No emulator yet"
+/** The least width of a tile on Home: "PlayStation" fits in one line at the full size. */
+private val HOME_TILE_LEAST = 158.dp
+
+/**
+ * One tile of Home. No name is cut or broken inside a word: one with a word that is too long for the tile (WonderSwan, or a name of the player's own) is
+ * written smaller, only that one. The small line says less where its words don't fit.
+ */
+@Composable
+private fun HomeTile(name: String, line: String, on: Boolean, ember: Boolean?) {
+    val fire = LocalPal.current.fire
+    val anim = LocalAnim.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = fireTitle(FireType.TILE_NAME, fire.text, FontWeight.Medium)
+    val small = fireText(FireType.SMALL, fire.sub)
+    val dens = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = constraints.maxWidth - with(dens) { 18.dp.roundToPx() * 2 }
+        val size = remember(name, wide, style, dens) { tileName(name, wide, style, measurer) }
+        val words = remember(line, wide, small, dens) {
+            val room = wide - if (ember != null) /* the ember and the gap beside it */ with(dens) { (8.dp + 8.dp).roundToPx() } else 0
+            if (line == NO_EMULATOR_YET && measurer.measure(line, small, maxLines = 1).size.width > room) "No emulator" else line
+        }
+        if (size == style.fontSize) FireTile(name, words, fire, on, Modifier.fillMaxSize(), ember, anim)
+        else app.hearth.home.ui.firelight.hearth.HearthTileSmallName(name, words, fire, on, size, Modifier.fillMaxSize(), ember, anim)
+    }
+}
+
+/** The size at which [name] stands in two lines of [wide] pixels with every word whole: the style's own where it fits. */
+internal fun tileName(name: String, wide: Int, style: androidx.compose.ui.text.TextStyle, measurer: androidx.compose.ui.text.TextMeasurer): androidx.compose.ui.unit.TextUnit {
+    val words = name.split(' ').filter { it.isNotBlank() }
+    fun fits(s: androidx.compose.ui.text.TextStyle) = words.all { measurer.measure(it, s, softWrap = false, maxLines = 1).size.width <= wide } &&
+        measurer.measure(name, s, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide.coerceAtLeast(1))).lineCount <= 2
+    var n = style.fontSize.value
+    while (n > FireType.SMALL.value && !fits(style.copy(fontSize = n.sp))) n -= 0.5f
+    return if (n == style.fontSize.value) style.fontSize else n.sp
 }
 
 /** Room for the words of the Continue card: CONTINUE, up to two lines of the title, when it was played. */
@@ -469,10 +507,10 @@ private fun HomeRow(count: Int, hasBig: Boolean, modifier: Modifier, state: andr
         // the room to the right of the Continue card, up to the screen's edge or the camera
         val room = maxWidth - start - cameraEnd() - (if (hasBig) big + gap else 0.dp)
         val columns = ((count - (if (hasBig) 1 else 0)) + 1) / 2
-        val whole = ((room / (158.dp + gap)).toInt()).coerceAtLeast(1)
+        val whole = ((room / (HOME_TILE_LEAST + gap)).toInt()).coerceAtLeast(1)
         val peek = 0.3f
         val tileW = if (columns <= whole) minOf((room - sidePad() - gap * (columns - 1)) / columns.coerceAtLeast(1), 210.dp)
-        else (room - gap * whole) / (whole + peek)
+        else ((room - gap * whole) / (whole + peek)).coerceAtLeast(HOME_TILE_LEAST) // on a square screen fewer columns, so that no name is cut
         val dens = LocalDensity.current
         // a focused tile stops clear of the camera, with the edge of the next column still in view
         val before = with(dens) { start.toPx() }

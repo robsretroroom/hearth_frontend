@@ -24,10 +24,15 @@ class PinShortcutActivity : Activity() {
                 Toast.makeText(this, "No game is waiting for a shortcut.", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Could not read the shortcut: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            val store = Store.of(this)
+            val id = LearnState.pendingGameId
+            GameStart.note(store, store.state.value.games.values.firstNotNullOfOrNull { l -> l.find { it.id == id } }?.title ?: "Shortcut", "Could not read the shortcut: " + (e.message ?: e.javaClass.simpleName))
+            Toast.makeText(this, UNREAD, Toast.LENGTH_LONG).show()
         }
         finish()
     }
+
+    internal companion object { const val UNREAD = "The shortcut could not be read. Pin it again in the emulator." }
 }
 
 object LearnState {

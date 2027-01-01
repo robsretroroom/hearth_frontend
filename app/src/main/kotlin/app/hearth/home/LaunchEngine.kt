@@ -12,7 +12,26 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /** [opened]: the app has the screen, although the game did not start. */
-data class LaunchResult(val ok: Boolean, val message: String, val command: String, val method: String = "", val opened: Boolean = false, /** The game's file is not there: another method can't help. */ val gone: Boolean = false)
+data class LaunchResult(val ok: Boolean, val message: String, val command: String, val method: String = "", val opened: Boolean = false, /** The game's file is not there: another method can't help. */ val gone: Boolean = false,
+    /** Why it did not start, for the player. [message] is for the launch log, with Android's own words. */ val why: NoStart? = null) {
+    /** What the window says: never Android's words. */
+    val says: String get() = (why ?: if (opened) NoStart.APP_ONLY else NoStart.NOT_OPENED).words
+}
+
+/** Every reason Hearth can tell apart when a game does not start: what happened, and what to do. */
+enum class NoStart(val words: String) {
+    NO_EMULATOR("No emulator is set for this platform. Choose one in the platform's settings."),
+    NOT_INSTALLED("The emulator for this game is not installed. Install it in Settings, Emulators."),
+    COMMAND_APP("The app in your launch command is not installed. Check the command in the platform's settings."),
+    FILE_GONE("The file of this game was not found. If it is on an SD card, check that the card is in."),
+    METHOD("This method does not fit the emulator, so only the app opened. Try the next method."),
+    APP_ONLY("The emulator could not open this game, so only the app opened. Try the next method."),
+    NOT_OPENED("The emulator did not open. Try the next method, or install the emulator again."),
+    NO_ID("Hearth has no ID for this game, so only the app opened. Start the game there."),
+    SHORTCUT("The shortcut of this game did not work, so only the app opened. Pin it again, or try the next method."),
+    NO_SHORTCUT("This game has no shortcut yet, so only the app opened. Pin one, or try the next method."),
+    NOT_HOME("Shortcuts need Hearth as the home app, so only the app opened. Try the next method."),
+}
 
 /** The start comes from Roost's lockscreen. The pictures go along to the apps that show Roost's card on their Starting screen; null: there is none. */
 class FromRoost(val cover: File?, val art: File?)
@@ -85,9 +104,9 @@ object LaunchEngine {
         if (!path.startsWith("/") || !runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)) return null
         val to = target(ctx, sys, emu, meta, variantId) ?: return null
         if (!to.direct || !handsFile(to.spec!!) || File(path).exists()) return null
-        return LaunchResult(false, FILE_GONE, "", if (sys.customLaunch != null) "Custom command" else variantFor(emu, sys, meta, variantId).label, gone = true)
+        return LaunchResult(false, FILE_GONE, "", if (sys.customLaunch != null) "Custom command" else variantFor(emu, sys, meta, variantId).label, gone = true, why = NoStart.FILE_GONE)
     }
-    const val FILE_GONE = "The file of this game was not found. If it is on an SD card, check that the card is in."
+    val FILE_GONE = NoStart.FILE_GONE.words
 
     private fun handsFile(s: LaunchSpec): Boolean = (listOfNotNull(s.data) + s.extras.map { it.value }).any { "{file." in it || "{disc.m3u}" in it }
 
@@ -107,21 +126,23 @@ object LaunchEngine {
         val extra = g.extra.orEmpty()
         vars["game.source"] = if (extra.contains('|')) extra.substringBefore('|') else "STEAM"
         vars["game.id"] = if (extra.contains('|')) extra.substringAfter('|') else extra
-        val to = target(ctx, sys, emu, meta, variantId) ?: return LaunchResult(false, "The emulator is not installed.", "")
+        val to = target(ctx, sys, emu, meta, variantId) ?: return LaunchResult(false, "The emulator is not installed.", "", why = if (emu == null) NoStart.NO_EMULATOR else NoStart.NOT_INSTALLED)
         val pkg = to.pkg; val spec = to.spec; val kind = to.kind
         vars["pkg"] = pkg
         vars.putAll(themeVars)
 
         val usesId = spec?.extras?.any { it.value.contains("{game.id}") } == true
         if (usesId && vars["game.id"].isNullOrBlank()) {
-            return openApp(ctx, pkg, "No game id found for this entry. Opened the app only.", "", roost)
+            return openApp(ctx, pkg, "No game id found for this entry. Opened the app only.", "", roost, NoStart.NO_ID)
         }
 
-        return when (kind) {
+        val r = when (kind) {
             LaunchKind.SHORTCUT, LaunchKind.LEARNED -> shortcutLaunch(ctx, g, pkg, meta?.learned, roost)
             LaunchKind.OPEN_ONLY -> openApp(ctx, pkg, "Opened the app.", "", roost)
             LaunchKind.DIRECT -> if (spec == null) openApp(ctx, pkg, "Opened the app.", "", roost) else runDirect(ctx, spec, pkg, vars, roost)
         }
+        // an own launch command can name an app that is not there
+        return if (!r.ok && !r.opened && sys.customLaunch != null && runCatching { ctx.packageManager.getPackageInfo(pkg, 0) }.isFailure) r.copy(why = NoStart.COMMAND_APP) else r
     }
 
     /** The apps that open on Hearth's Starting picture and go on from there. */
@@ -190,24 +211,27 @@ object LaunchEngine {
                         return LaunchResult(true, "Started (activity looked up)", command)
                     }
                 } catch (e2: Exception) {
-                    return openApp(ctx, pkg, "Could not start the game: " + (e2.message ?: e2.javaClass.simpleName), command, roost)
+                    return openApp(ctx, pkg, "Could not start the game: " + (e2.message ?: e2.javaClass.simpleName), command, roost, whyNot(e2))
                 }
             }
-            return openApp(ctx, pkg, "Activity not found. Opened the app only.", command, roost)
+            return openApp(ctx, pkg, "Activity not found. Opened the app only.", command, roost, NoStart.METHOD)
         } catch (e: Exception) {
-            return openApp(ctx, pkg, "Could not start the game: " + (e.message ?: e.javaClass.simpleName), command, roost)
+            return openApp(ctx, pkg, "Could not start the game: " + (e.message ?: e.javaClass.simpleName), command, roost, whyNot(e))
         }
     }
 
-    private fun openApp(ctx: Context, pkg: String, message: String, command: String, roost: FromRoost?): LaunchResult {
+    /** Android refuses a screen that is not open to other apps, or there is none of that name: the method is the wrong one. Anything else is the game. */
+    private fun whyNot(e: Exception) = if (e is SecurityException || e is ActivityNotFoundException) NoStart.METHOD else NoStart.APP_ONLY
+
+    private fun openApp(ctx: Context, pkg: String, message: String, command: String, roost: FromRoost?, why: NoStart = NoStart.APP_ONLY): LaunchResult {
         val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
-            ?: return LaunchResult(false, "$message The app has no launcher activity.", command)
+            ?: return LaunchResult(false, "$message The app has no launcher activity.", command, why = NoStart.NOT_OPENED)
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             if (roost == null) ctx.startActivity(i) else startQuietly(ctx, i, pkg, roost)
-            LaunchResult(message.startsWith("Opened"), message, command, opened = true)
+            LaunchResult(message.startsWith("Opened"), message, command, opened = true, why = why)
         } catch (e: Exception) {
-            LaunchResult(false, message + " " + (e.message ?: ""), command)
+            LaunchResult(false, message + " " + (e.message ?: ""), command, why = NoStart.NOT_OPENED)
         }
     }
 
@@ -235,11 +259,11 @@ object LaunchEngine {
                     return LaunchResult(true, "Started the home screen shortcut", "shortcut " + hit.`package` + "|" + hit.id)
                 }
             } catch (e: Exception) {
-                return openApp(ctx, pkg, "Shortcut failed: " + (e.message ?: e.javaClass.simpleName) + ".", "", roost)
+                return openApp(ctx, pkg, "Shortcut failed: " + (e.message ?: e.javaClass.simpleName) + ".", "", roost, NoStart.SHORTCUT)
             }
-            return openApp(ctx, pkg, "No shortcut found for this game. Opened the app only.", "", roost)
+            return openApp(ctx, pkg, "No shortcut found for this game. Opened the app only.", "", roost, NoStart.NO_SHORTCUT)
         }
-        return openApp(ctx, pkg, "Hearth is not the home app, so shortcuts cannot be started. Opened the app only.", "", roost)
+        return openApp(ctx, pkg, "Hearth is not the home app, so shortcuts cannot be started. Opened the app only.", "", roost, NoStart.NOT_HOME)
     }
 
     // ---------- building intents ----------

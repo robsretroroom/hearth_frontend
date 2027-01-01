@@ -512,6 +512,27 @@ class SuiteTest {
         a.pause().stop().destroy()
     }
 
+    /** With the real keys: in the window that waits for the confirm button A and B are learned, and Start leaves it without a change, and without opening the menu. */
+    @Test fun theConfirmWindowsKeys() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("storage")
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), app.packageName, android.app.AppOpsManager.MODE_IGNORED)
+        File(app.filesDir, "appdata.json").writeText(kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(AppData.serializer(), AppData(settings = Settings(firstRunDone = true, tourDone = true, qamTourDone = true, animations = false, uiSounds = false, autoUpdate = false, autoCover = false, weeklyBackup = false, controllerMode = 1))))
+        Store.forget()
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        fun pass() = repeat(15) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(5) }
+        pass()
+        val vm = androidx.lifecycle.ViewModelProvider(a.get())[AppViewModel::class.java]
+        fun key(code: Int) { for (k in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) a.get().dispatchKeyEvent(android.view.KeyEvent(k, code)); pass() }
+        fun ask() { vm.dialog = null; pass(); vm.askConfirmButton(); pass(); assertEquals(AppViewModel.LEARN_CONFIRM_TITLE, (vm.dialog as Dlg.Info).title) }
+        val was = vm.data.value.settings
+        ask(); key(android.view.KeyEvent.KEYCODE_BUTTON_START); assertNull("Start: closed, and no menu", vm.dialog); assertEquals(was, vm.data.value.settings)
+        ask(); key(android.view.KeyEvent.KEYCODE_BUTTON_B); assertEquals(listOf("A", "B"), (vm.dialog as Dlg.Pick).options); assertTrue(vm.data.value.settings.nintendoLayout)
+        ask(); key(android.view.KeyEvent.KEYCODE_BUTTON_A); assertEquals(listOf("A", "B"), (vm.dialog as Dlg.Pick).options); assertFalse(vm.data.value.settings.nintendoLayout)
+        a.pause().stop().destroy(); Store.forget()
+    }
+
     /** The letter on the confirm button: empty until it was asked for, then handed over beside confirm. */
     @Test fun lettersOnTheButtons() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()

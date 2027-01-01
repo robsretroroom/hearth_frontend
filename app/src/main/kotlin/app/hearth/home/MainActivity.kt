@@ -99,6 +99,11 @@ class MainActivity : ComponentActivity() {
                 if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) vm.learnConfirm(e.keyCode)
                 return true
             }
+            // nothing has the focus there, so Start is the way out with a controller
+            if (e.keyCode == KeyEvent.KEYCODE_BUTTON_START) {
+                if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) vm.back()
+                return true
+            }
             return super.dispatchKeyEvent(e)
         }
         val nintendo = vm.data.value.settings.nintendoLayout

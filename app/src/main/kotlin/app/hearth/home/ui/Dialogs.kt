@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -243,7 +244,7 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.MatchSticks -> MatchSticksDialog(vm)
                 is Dlg.InstallEmulator -> InstallEmulatorDialog(vm, dlg.emulatorId)
                 is Dlg.SetupSystem -> SetupSystemDialog(vm, dlg.systemId)
-                is Dlg.Info -> InfoDialog(vm, dlg)
+                is Dlg.Info -> if (dlg.title == AppViewModel.LEARN_CONFIRM_TITLE) ConfirmButtonWindow(vm, dlg) else InfoDialog(vm, dlg)
                 is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Update, is Dlg.Changes, is Dlg.View, is Dlg.Text, is Dlg.Licences, is Dlg.About, is Dlg.Slider, is Dlg.AddPcGame -> {}
                 is Dlg.EmuDetail -> EmuDetailDialog(vm, dlg.emulatorId)
                 is Dlg.LaunchMethod -> LaunchMethodDialog(vm, dlg)
@@ -646,6 +647,21 @@ private fun CloseTakesFocus(fr: FocusRequester) {
     }
 }
 
+/**
+ * Waits for the button that confirms. A and B are both the answer, so nothing here has the focus: "Cancel" is for a finger, and Start is the same with a
+ * controller (see MainActivity). The window holds the focus without showing it, or the page behind would get it and the D-pad would walk there.
+ */
+@Composable
+private fun ColumnScope.ConfirmButtonWindow(vm: AppViewModel, d: Dlg.Info) {
+    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+    // as every window does, so that the focus can go back to what opened it, also after a finger opened it
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) } }
+    Box(Modifier.testTag("holds-focus").focusable()) { Column { DTitle(d.title) } }
+    SubLabel(d.body, size = FireType.ROW, maxLines = 3)
+    Spacer(Modifier.height(16.dp))
+    DButtons { CButton("Cancel", { vm.dialog = null }, Modifier.focusProperties { canFocus = false }) }
+}
+
 /** Moves a text by so much: every press adds to it and the text glides there, so a held button scrolls evenly. With the animations off it jumps. */
 @Composable
 internal fun rememberGlider(list: androidx.compose.foundation.gestures.ScrollableState): (Float) -> Unit {
@@ -696,7 +712,7 @@ private fun ColumnScope.LongText(vm: AppViewModel, title: String, blocks: List<S
     }
     Spacer(Modifier.height(16.dp))
     DButtons { CButton(
-        if (title == AppViewModel.LEARN_CONFIRM_TITLE) "Cancel" else "Close", { vm.dialog = null },
+        "Close", { vm.dialog = null },
         Modifier.focusRequester(fr).onPreviewKeyEvent(glide),
     ) }
 }

@@ -87,6 +87,9 @@ class GameStart(private val d: AppData, private val there: (EmulatorDef) -> Bool
             (if (res.ok) played(cur, g) else cur).copy(log = (cur.log + entry).takeLast(60))
         }
 
+        /** Something around a start that went wrong, for the launch log: [message] word for word. */
+        fun note(store: Store, game: String, message: String) = store.update { it.copy(log = (it.log + LogEntry(System.currentTimeMillis(), game, "none", false, message, "")).takeLast(60)) }
+
         fun appGone(g: GameEntry) = g.title + " is not installed any more"
     }
 }

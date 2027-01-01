@@ -237,7 +237,7 @@ class RoostTest {
             val vm = hearth(); wait("the help") { vm.dialog != null || vm.toast != null }; check(vm); assertNull("said once", Roost.help.value); close()
         }
         access(true); help({ File(tmp.root, "snes/chrono.sfc").delete() }, 1) { isGone(it) }; access(false)
-        help({ shadowOf(context.packageManager).removePackage("app.hearth.cauldron") }, 1) { assertEquals("The emulator is not installed.", (it.dialog as Dlg.LaunchHelp).message) }
+        help({ shadowOf(context.packageManager).removePackage("app.hearth.cauldron") }, 1) { assertEquals(NoStart.NOT_INSTALLED.words, (it.dialog as Dlg.LaunchHelp).message); assertEquals("The emulator is not installed.", it.data.value.log.single().message) }
         help({ Store.of(context).update { d -> d.copy(games = d.games - "snes") } }, 0) { assertEquals("This game is not in your library any more", it.toast) }
     }
 
@@ -293,6 +293,43 @@ class RoostTest {
                 close()
             }
         } finally { Sounds.heard = null; access(false) }
+    }
+
+    /** What the window says is Hearth's own, for every reason it can tell apart; Android's words stand in the launch log, as they came. */
+    @Test fun neverAndroidsWords() {
+        val main = ComponentName("app.hearth.cauldron", "app.hearth.cauldron.Main")
+        val raw = "Permission Denial: starting Intent { cmp=x/.Y } from ProcessRecord{1a2b}"
+        /** The first [bad] starts end with [why]. */
+        class Refuses(val bad: Int, val why: () -> RuntimeException) : android.content.ContextWrapper(context) {
+            var n = 0
+            override fun startActivity(i: Intent?) { if (n++ < bad) throw why() }
+            override fun startActivity(i: Intent?, o: Bundle?) = startActivity(i)
+        }
+        put(library()); val d = Store.of(context).state.value; val g = d.games["snes"]!!.first { it.id == "chrono" }; val sys = d.systems.first { it.id == "snes" }; val emu = Catalog.all(d).first { it.id == "cauldron" }
+        fun start(ctx: android.content.Context, e: EmulatorDef? = emu, s: SystemCfg = sys, m: GameMeta? = null, method: String? = null, from: FromRoost? = null) = LaunchEngine.launch(ctx, g, s, Catalog.system("snes"), e, m, method, from)
+        fun check(what: String, r: LaunchResult, why: NoStart, log: String) {
+            assertFalse(what, r.ok); assertEquals(what, why, r.why); assertEquals(what, why.words, r.says); assertTrue("$what, the log: ${r.message}", log in r.message)
+            for (x in listOf("Permission", "Intent", "Exception", "ProcessRecord", "{", "Activity")) assertFalse("$what: $x", x in r.says)
+        }
+        check("no emulator", start(context, null), NoStart.NO_EMULATOR, "not installed")
+        check("nothing opens it", start(Refuses(9) { SecurityException(raw) }), NoStart.NOT_OPENED, raw)
+        shadowOf(context.packageManager).addActivityIfNotPresent(main)
+        shadowOf(context.packageManager).addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        for (roost in listOf(null, FromRoost(null, null))) {
+            check("not allowed", start(Refuses(1) { SecurityException(raw) }, from = roost), NoStart.METHOD, raw)
+            check("no such screen", start(Refuses(1) { android.content.ActivityNotFoundException(raw) }, from = roost), NoStart.METHOD, "")
+            check("something else", start(Refuses(1) { IllegalStateException(raw) }, from = roost), NoStart.APP_ONLY, raw)
+            check("not even the app", start(Refuses(9) { IllegalStateException(raw) }, from = roost), NoStart.NOT_OPENED, raw)
+            check("not the home app", start(Refuses(0) { IllegalStateException(raw) }, method = "shortcut", from = roost), NoStart.NOT_HOME, "Hearth is not the home app")
+        }
+        shadowOf(context).checkActivities(true)
+        check("the command's app", start(context, s = sys.copy(customLaunch = LaunchSpec(packageName = "com.never.there"))), NoStart.COMMAND_APP, "")
+        shadowOf(context).checkActivities(false)
+        shadowOf(context.packageManager).removePackage("app.hearth.cauldron")
+        check("gone", start(context), NoStart.NOT_INSTALLED, "The emulator is not installed.")
+        for (w in NoStart.entries) { assertTrue(w.words, w.words.endsWith(".") && w.words.length <= 110) }
+        // a shortcut that can't be read: the same
+        assertFalse(":" in PinShortcutActivity.UNREAD); GameStart.note(Store.of(context), "Chrono", "Could not read the shortcut: $raw"); assertEquals("Could not read the shortcut: $raw", Store.of(context).state.value.log.last().message)
     }
 
     /** The press that starts a game has one sound, as before: the one of the start, or the one of the window. Many times, because the file is found at once or a moment later. */

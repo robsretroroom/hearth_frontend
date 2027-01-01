@@ -5,6 +5,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -1164,7 +1165,18 @@ abstract class FirelightShotsTest {
     @Test fun realConfirm() = real("real_confirm", library()) { vm -> vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.") {} }
     @Test fun realConfirmMain() = real("real_confirm_main", library()) { vm -> vm.dialog = Dlg.Confirm("Turn root access off?", "Hearth no longer lists running apps or closes them. You can grant root again here at any time.", danger = false) {} }
     @Test fun realSetupPlatform() = real("real_setup_platform", library()) { vm -> vm.dialog = Dlg.SetupSystem("snes") }
-    @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, "The emulator did not answer.", "Standard") }
+    @Test fun realLaunchHelp() = real("real_launch_help", library()) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, NoStart.APP_ONLY.words, "Standard") }
+    /** The longest of the words, whole in every shape. */
+    private fun launchHelp(name: String, pad: Int) = real(name, library { it.copy(controllerMode = pad) }, then = { _, _ ->
+        val w = NoStart.entries.maxBy { it.words.length }.words; val n = rule.onAllNodes(has(w), useUnmergedTree = true).fetchSemanticsNodes().single()
+        val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
+        org.junit.Assert.assertTrue((0 until out[0].lineCount).none { out[0].isLineEllipsized(it) })
+    }) { vm -> vm.dialog = Dlg.LaunchHelp(vm.gameById("snes-2")!!, NoStart.entries.maxBy { it.words.length }.words, "Home screen shortcut") }
+    @Test fun launchHelpWide() = launchHelp("real_launch_help_long", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun launchHelp43() = launchHelp("real_launch_help_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun launchHelpSquare() = launchHelp("real_launch_help_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun launchHelpPhone() = launchHelp("real_launch_help_phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun launchHelpSide() = launchHelp("real_launch_help_side", 1)
     /** The game's file is not there: only Close, no other method. */
     @Test fun realFileGone() = real("real_file_gone", library()) { vm -> vm.dialog = Dlg.Info(NOT_STARTED, LaunchEngine.FILE_GONE, bad = true) }
     @Test fun realUpdateAnyway() = real("real_update_anyway", library()) { vm ->
@@ -2783,8 +2795,77 @@ abstract class FirelightShotsTest {
         for (t in listOf("Press the button you use to confirm", "Then choose the letter on it.", "Cancel")) org.junit.Assert.assertEquals(t, 1, shown(t)); org.junit.Assert.assertEquals(0, shown("Close"))
         rule.runOnUiThread { vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_B) }; settle(700); val p = vm.dialog as Dlg.Pick; org.junit.Assert.assertEquals(listOf("A", "B") to 1, p.options to p.selected); rule.runOnUiThread { vm.dialog = null; p.onPick(0) }; settle(900)
         org.junit.Assert.assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasText("A confirms. Press to change"), useUnmergedTree = true).fetchSemanticsNodes().size)
-        rule.runOnUiThread { vm.toast = null; vm.askConfirmButton() }; settle(900)
+        rule.runOnUiThread { vm.toast = null }; settle(300)
+        for (n in 1..8) { if ("Confirm button" in texts(focusedNode())) break; press(androidx.compose.ui.input.key.Key.DirectionUp); settle(200) }
+        onRow("Confirm button"); waitsForTheButton(vm, settle, enter)
     })
+    /** In the window that waits for the confirm button nothing has the focus, the D-pad moves nothing, and a tap on Cancel leaves it without a change, with the focus back. The window stays open at the end. */
+    private fun waitsForTheButton(vm: AppViewModel, settle: (Long) -> Unit, open: androidx.compose.ui.input.key.Key) {
+        val was = vm.data.value.settings; val on = texts(focusedNode()); val at = app.hearth.home.ui.LastFocus.current
+        fun nothing(what: String) {
+            org.junit.Assert.assertEquals("$what: still open", AppViewModel.LEARN_CONFIRM_TITLE, (vm.dialog as? Dlg.Info)?.title)
+            org.junit.Assert.assertEquals("$what: nothing shows the focus", "holds-focus", focusedNode()?.config?.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null })
+            org.junit.Assert.assertEquals("$what: no text in it", emptyList<String>(), texts(focusedNode())); org.junit.Assert.assertTrue("$what: the page behind keeps its place", app.hearth.home.ui.LastFocus.current === at)
+        }
+        press(open); settle(900); nothing("at the start")
+        for (k in listOf(down, right, androidx.compose.ui.input.key.Key.DirectionUp, androidx.compose.ui.input.key.Key.DirectionLeft, enter)) { press(k); settle(200); nothing("$k") }
+        org.junit.Assert.assertEquals("no hints", emptyList<String>(), hintsShown("Select", "Back", "Close", "Cancel"))
+        rule.onNode(has("Cancel")).performTouchInput { click() }; settle(900)
+        org.junit.Assert.assertNull("a tap on Cancel", vm.dialog); org.junit.Assert.assertEquals("without a change", was, vm.data.value.settings)
+        org.junit.Assert.assertEquals("the focus is back", on, texts(focusedNode()))
+        press(open); settle(900); nothing("again")
+    }
+    private fun confirmInSettings(name: String) = real(name, library { it.copy(controllerMode = 1) }, then = { vm, settle -> for (n in 1..8) { if ("Learn the confirm button" in texts(focusedNode())) break; press(down); settle(200) }; onRow("Learn the confirm button"); waitsForTheButton(vm, settle, enter) }) { vm -> vm.openSettingsPage(SettingsPages.CONTROLS) }
+    @Test fun confirmSettings() = confirmInSettings("real_confirm_settings")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun confirmSettings43() = confirmInSettings("real_confirm_settings_43")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun confirmSettingsSquare() = confirmInSettings("real_confirm_settings_square")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun confirmSettingsPhone() = confirmInSettings("real_confirm_settings_phone")
+
+    /** No platform's name on Home and in "Order of platforms" is cut or broken inside a word, for every platform of the catalogue; the small line below it is whole too. */
+    private fun names(name: String, pad: Int, reorder: Boolean = false, change: (Settings) -> Settings = { it }) {
+        val base = library { change(it.copy(controllerMode = pad)) }; val all = Catalog.systems
+        val data = base.copy(
+            systems = all.mapIndexed { i, s -> SystemCfg(s.id, s.name, "/roms/${s.id}", listOf("zip"), if (i % 2 == 0) "" else "sample") },
+            games = all.associate { s -> s.id to List(112) { i -> GameEntry("${s.id}-$i", s.id, "Game $i", "/roms/${s.id}/$i.zip") } },
+        )
+        real(name, data, then = { vm, settle ->
+            if (reorder) { rule.runOnUiThread { vm.reorderMode = true }; settle(700) }
+            val seen = mutableSetOf<String>(); val bad = mutableSetOf<String>()
+            fun look() {
+                for (n in rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()) {
+                    val t = texts(n).joinToString(""); val isName = all.any { it.name == t }
+                    if (!n.layoutInfo.isPlaced || !(isName || t.startsWith("No emulator") || Regex("\\d+ games?.*").matches(t))) continue
+                    val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out); val r = out.single()
+                    if (isName) seen += t
+                    if ((0 until r.lineCount).any { r.isLineEllipsized(it) } || r.didOverflowWidth) bad += "$t is cut"
+                    for (l in 0 until r.lineCount - 1) { val e = r.getLineEnd(l); if (!t[e - 1].isWhitespace() && !t[e].isWhitespace()) bad += "$t is broken inside a word" }
+                    if (r.lineCount > 2) bad += "$t has ${r.lineCount} lines"
+                }
+            }
+            val list = rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).let { it[it.fetchSemanticsNodes().lastIndex] }
+            look()
+            for (i in 0..all.size + 2) { if (runCatching { list.performScrollToIndex(i) }.isFailure) break; settle(120); look() }
+            org.junit.Assert.assertEquals("every platform was looked at", emptySet<String>(), all.map { it.name }.toSet() - seen)
+            org.junit.Assert.assertEquals(emptySet<String>(), bad)
+            list.performScrollToIndex(all.indexOfFirst { "WonderSwan" in it.name }); settle(300)
+        })
+    }
+    @Test fun namesWide() = names("real_names", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun names43() = names("real_names_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun namesSquare() = names("real_names_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun namesPhone() = names("real_names_phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun namesSide() = names("real_names_side", 1)
+    @Test @Config(qualifiers = "w360dp-h640dp-port-mdpi") fun namesSmallPhone() = names("real_names_small_phone", 2)
+    @Test fun namesListWide() = names("real_names_list", 1) { it.copy(platformGrid = false) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun namesList43() = names("real_names_list_43", 1) { it.copy(platformGrid = false) }
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun namesListSquare() = names("real_names_list_square", 1) { it.copy(platformGrid = false) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun namesListPhone() = names("real_names_list_phone", 2) { it.copy(platformGrid = false) }
+    @Test fun namesOrderWide() = names("real_names_order", 1, true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun namesOrder43() = names("real_names_order_43", 1, true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun namesOrderSquare() = names("real_names_order_square", 1, true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun namesOrderPhone() = names("real_names_order_phone", 2, true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun homeSquare() = real("real_home_square", artLibrary { it.copy(controllerMode = 1) })
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun homeSquareMoved() = real("real_home_square_moved", artLibrary { it.copy(controllerMode = 1) }, keys = List(3) { right })
     @Test fun confirmCard() = confirmCard("real_confirm_card")
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun confirmCard43() = confirmCard("real_confirm_card_43")
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun confirmCardSquare() = confirmCard("real_confirm_card_square")
