@@ -733,7 +733,8 @@ abstract class FirelightShotsTest {
             summary = if (what == "text" || all) "A boy, his bat and three friends set out to stop a star that fell on a quiet town. On the way they meet robots, a zoo at night, a city that is not there and a machine that only wants to be left alone, and every road leads them a little further from home than the one before." else m.summary,
         )))
     }, then = { _, _ ->
-        val den = rule.onRoot().fetchSemanticsNode().layoutInfo.density.density; val root = rule.onRoot().fetchSemanticsNode().size
+        // Hearth's own units
+        val den = tagged().first().layoutInfo.density.density; val root = rule.onRoot().fetchSemanticsNode().size
         fun of(tag: String) = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced }
         fun words(start: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(start, substring = true), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
         fun whole(w: String, n: androidx.compose.ui.semantics.SemanticsNode) {
@@ -2414,7 +2415,8 @@ abstract class FirelightShotsTest {
                     rowsOf(at)
                     // from a round button A goes to the row beside it, so the rows above are walked too
                     if (pad) { openAt(tab); walk(at, androidx.compose.ui.input.key.Key.DirectionUp) }
-                    if (tab == "apps") { openAt(tab); if (pad) { rule.runOnUiThread { vm.back() }; settle(300) }; rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(500); if (pad && texts(focusedNode()).isEmpty()) { press(enter); settle(300) }; rowsOf(at) }
+                    if (tab == "apps") { openAt(tab); if (pad) { rule.runOnUiThread { vm.back() }; settle(300) }; // an answer about root that comes late would empty the list again
+                        repeat(4) { rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(100); Thread.sleep(80) }; rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(500); if (pad && texts(focusedNode()).isEmpty()) { press(enter); settle(300) }; rowsOf(at) }
                 }
                 rule.runOnUiThread { vm.leaveQam() }; settle(500)
             }

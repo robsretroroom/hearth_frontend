@@ -440,9 +440,10 @@ private fun HomeTile(name: String, line: String, on: Boolean, ember: Boolean?) {
 
 /** The size at which [name] stands in two lines of [wide] pixels with every word whole: the style's own where it fits. */
 internal fun tileName(name: String, wide: Int, style: androidx.compose.ui.text.TextStyle, measurer: androidx.compose.ui.text.TextMeasurer): androidx.compose.ui.unit.TextUnit {
-    val words = name.split(' ').filter { it.isNotBlank() }
-    fun fits(s: androidx.compose.ui.text.TextStyle) = words.all { measurer.measure(it, s, softWrap = false, maxLines = 1).size.width <= wide } &&
-        measurer.measure(name, s, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide.coerceAtLeast(1))).lineCount <= 2
+    fun fits(s: androidx.compose.ui.text.TextStyle): Boolean {
+        val r = measurer.measure(name, s, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide.coerceAtLeast(1)))
+        return r.lineCount <= 2 && (0 until r.lineCount - 1).all { val end = r.getLineEnd(it); name[end - 1].let { c -> c.isWhitespace() || c == '-' } || name[end].isWhitespace() }
+    }
     var n = style.fontSize.value
     while (n > FireType.SMALL.value && !fits(style.copy(fontSize = n.sp))) n -= 0.5f
     return if (n == style.fontSize.value) style.fontSize else n.sp
