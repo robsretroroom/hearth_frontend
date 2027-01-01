@@ -651,6 +651,7 @@ private fun CloseTakesFocus(fr: FocusRequester) {
  * Waits for the button that confirms. A and B are both the answer, so nothing here has the focus: "Cancel" is for a finger, and Start is the same with a
  * controller (see MainActivity). The window holds the focus without showing it, or the page behind would get it and the D-pad would walk there.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun ColumnScope.ConfirmButtonWindow(vm: AppViewModel, d: Dlg.Info) {
     val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
