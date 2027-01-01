@@ -39,11 +39,14 @@ Only words change: what the rows do, their order, icons, the focus and his own p
 - **23** The tour's cards: "Back" with "Skip tour" right beside it, "Next" at the far right; where they don't fit, "Next" alone below at the right.
 - **The sign after a value:** "›" on every row that opens a choice.
 
-Asked, Paul hasn't answered yet:
-- 15: the root row after a no. "Allow in Android settings" isn't true there, the root app asks. Suggested: its line stays "Lists and closes running apps", and "No root found" stays.
-- 17: questions the table doesn't name. Suggested: "Turn off" (root), "Apply" (launch profiles), "Use SteamGridDB", "Continue" (allow installing emulators; its text names "Confirm" too).
-- 21: changes sounds in the update, which stays as in rc30. Suggested: only the sounds change, nothing else.
-- The sign after a value: its picture also has shorter second lines for "Button layout" and "Letter on the button". Suggested: take them too.
+Paul's answers to the questions about them (1 January):
+- **15, root:** the row keeps "Lists and closes running apps" below its name, also after a no; its value is "Allowed" or "Not allowed" with the ember or the coal, and "No root found" stays.
+  Root is "allowed" everywhere, never "granted" or "grant": the setup's card, the messages, the question "Turn root access off?". Names in the code stay.
+- **17, questions the table doesn't name:** "Turn off" (root), "Apply" (launch profiles), "Use SteamGridDB", and "Continue" for allowing Hearth to install emulators. That one gets "Not now" in
+  place of "Cancel", and its text says "Continue opens the Android setting". After this no question says only "Confirm"; a test checks it.
+- **21:** only the sounds change. Everything else about updates, backups and restoring stays as in rc30.
+- **The sign after a value, shorter lines too:** "Button layout": "Which button confirms". "Letter on the button": "The letter printed on the button". The long texts stay in "About this
+  setting". Kit 44 brings the same two lines for every app.
 
 **Kit 44** is planned, not built: wait for Paul's message, leave the submodule as it is and build none of this here.
 - **1** waits for kit 44: "Starting", a name in two lines is centred.
