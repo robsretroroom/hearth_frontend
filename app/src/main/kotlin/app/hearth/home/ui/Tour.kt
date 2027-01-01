@@ -2,15 +2,13 @@ package app.hearth.home.ui
 
 import app.hearth.home.ui.firelight.FireSound
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.clipPath
 import app.hearth.home.ui.firelight.fireSolid
 import app.hearth.home.ui.firelight.fireFocus
 import app.hearth.home.ui.firelight.fireCaps
 import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireTourSpec
+import app.hearth.home.ui.firelight.FireTourVeil
+import app.hearth.home.ui.firelight.FireTouchSpec
 import app.hearth.home.ui.firelight.FireMissingCover
 import app.hearth.home.ui.firelight.FireFocusKind
 import app.hearth.home.ui.firelight.FireEmberDot
@@ -44,18 +42,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -63,7 +57,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
 import app.hearth.home.AppViewModel
 import app.hearth.home.BuildConfig
 import app.hearth.home.Catalog
@@ -76,6 +69,8 @@ import app.hearth.home.ui.firelight.FireType
 import androidx.compose.ui.unit.sp
 
 private const val TOUR_STEPS = 5
+/** A card gets so narrow where there is no room beside what it marks. */
+private val TOUR_LEAST = 300.dp
 
 
 /** The top line of a tour card: which card it is, and the steps as embers. */
@@ -88,35 +83,52 @@ private fun TourTop(text: String, step: Int, count: Int) {
     }
 }
 
+/** How a card of a tour is placed: see [beside]. All in pixels of the whole screen. */
+internal class TourRoom(val width: Float, val top: Float, val bottom: Float, val left: Float, val right: Float, val gap: Float, val most: Float, val least: Float)
+
 /**
- * The dimmed layer of a tour: a hole around each of [holes], and round each item the kit's focus glow, a thin ring and a soft light outside
- * its edge, because the real focus sits on the card's button meanwhile. [radii] are the corners of the items themselves.
+ * Where the card of a tour stands so that it covers neither [item] nor the bar: at its right or left, below or above it with its full width, else beside it and narrower, down to
+ * [TourRoom.least]. [height]: how high the card is at a width. Null where there is no room at all.
  */
-@Composable
-private fun TourVeil(items: List<Rect>, holes: List<Rect>, radii: List<Float>) {
-    val f = LocalPal.current.fire
-    Canvas(Modifier.fillMaxSize()) {
-        val veil = androidx.compose.ui.graphics.Path().apply {
-            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
-            addRect(Rect(0f, 0f, size.width, size.height))
-            holes.forEachIndexed { i, h -> addRoundRect(androidx.compose.ui.geometry.RoundRect(h, CornerRadius(radii[i] + (items[i].left - h.left).coerceAtLeast(0f)))) }
-        }
-        drawPath(veil, f.scrim)
-        items.forEachIndexed { i, r ->
-            // the glow only outside the item, so it does not tint what is explained
-            val edge = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(radii[i]))) }
-            clipPath(edge, androidx.compose.ui.graphics.ClipOp.Difference) {
-                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = f.glow.toArgb()
-                    maskFilter = android.graphics.BlurMaskFilter(FireSpec.GLOW.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-                }
-                drawIntoCanvas { it.nativeCanvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radii[i], radii[i], paint) }
-            }
-            drawRoundRect(f.ring, r.topLeft, r.size, CornerRadius(radii[i]), style = Stroke(1.5.dp.toPx()))
-        }
+internal fun beside(item: Rect, r: TourRoom, height: (Float) -> Float): Rect? {
+    fun side(w: Float): Rect? {
+        val h = height(w)
+        if (h > r.bottom - r.top) return null
+        val y = (item.center.y - h / 2).coerceIn(r.top, r.bottom - h)
+        val right = item.right + r.gap
+        if (right + w <= r.right) return Rect(Offset(right, y), androidx.compose.ui.geometry.Size(w, h))
+        val left = item.left - r.gap - w
+        return if (left >= r.left) Rect(Offset(left, y), androidx.compose.ui.geometry.Size(w, h)) else null
     }
+    side(r.most)?.let { return it }
+    val h = height(r.most)
+    val x = (item.center.x - r.most / 2).coerceIn(r.left, maxOf(r.left, r.right - r.most))
+    if (item.bottom + r.gap + h <= r.bottom) return Rect(Offset(x, item.bottom + r.gap), androidx.compose.ui.geometry.Size(r.most, h))
+    if (item.top - r.gap - h >= r.top) return Rect(Offset(x, item.top - r.gap - h), androidx.compose.ui.geometry.Size(r.most, h))
+    val free = maxOf(r.right - item.right, item.left - r.left) - r.gap
+    return if (free >= r.least) side(minOf(free, r.most)) else null
 }
 
+/** The buttons of a card: one line from end to end. Where three of them have no room, the last one stands alone in a second line, at the right. */
+@Composable
+private fun TourButtons(content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth()) { parts, c ->
+    val all = parts.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
+    val gap = 8.dp.roundToPx()
+    val wide = if (c.hasBoundedWidth) c.maxWidth else all.sumOf { it.width } + gap * (all.size - 1)
+    val one = all.size < 2 || all.sumOf { it.width } + gap * (all.size - 1) <= wide
+    val first = if (one) all else all.dropLast(1)
+    val high = first.maxOfOrNull { it.height } ?: 0
+    val last = all.last()
+    layout(wide, if (one) high else high + gap + last.height) {
+        val free = wide - first.sumOf { it.width }
+        var x = 0
+        first.forEachIndexed { i, p ->
+            p.place(if (first.size == 1 && one) wide - p.width else x, (high - p.height) / 2)
+            x += p.width + if (one) free / (first.size - 1).coerceAtLeast(1) else gap
+        }
+        if (!one) last.place(wide - last.width, high + gap)
+    }
+}
 
 /** One platform in the tour bar: its name, how many games it has, and the titles shown as sample cards. */
 private data class TourSystem(val name: String, val count: Int, val titles: List<String>)
@@ -232,7 +244,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
         else vm.tourTargets[key]
     }
     val keys = when (step) {
-        1 -> listOf("tile")
+        1 -> listOf("platform")
         2 -> if (compact) listOf("add", "apps", "search", if (at("menu") != null) "menu" else "hint-Start")
         else listOf("add", if (at("hint-Y") != null) "hint-Y" else "search", "hint-Start")
         3 -> if (empty) emptyList() else if (compact) listOf("game") else listOf("game", "hints")
@@ -258,8 +270,8 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
             if (vm.tourRows[marks[i].first] != true) ring
             else Rect(maxOf(r.left - rowHole, 0f), maxOf(r.top - rowHole, 0f), minOf(r.right + rowHole, wPx), minOf(r.bottom + rowHole, hPx))
         }
-        TourVeil(rects, rings, marks.map { (k, r) -> if (k == "tile" || k == "game") minOf(with(dens) { (if (vm.tourRows[k] == true) FireSpec.ROW_RADIUS else FireSpec.TILE_RADIUS).toPx() }, r.height / 2) else r.height / 2 })
-        val cardW = minOf(360.dp, maxWidth - 24.dp)
+        FireTourVeil(p.fire, rects, rings, marks.map { (k, r) -> if (k == "platform" || k == "game") minOf(with(dens) { (if (vm.tourRows[k] == true) FireSpec.ROW_RADIUS else FireSpec.TILE_RADIUS).toPx() }, r.height / 2) else r.height / 2 })
+        val cardW = minOf(FireTourSpec.CARD_WIDTH, maxWidth - 24.dp)
         val cardWpx = with(dens) { cardW.toPx() }
         val edge = with(dens) { 12.dp.toPx() }
         val camL = with(dens) { cameraStart().toPx() }
@@ -268,24 +280,30 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
         // the card sits next to its main element, below it when that is in the upper half. For a game it sits above the bottom bar,
         // and beside the game when there is room
         val game = marks.firstOrNull { it.first == "game" }?.second
-        val anchor = if (game != null) at("bar")?.translate(-origin) else rects.firstOrNull()
+        val bar = at("bar")?.translate(-origin)
+        val anchor = if (game != null) bar else rects.firstOrNull()
+        val room = TourRoom(wPx, edge, (bar?.top ?: hPx) - edge, edge + camL, wPx - edge - camR, gapPx, cardWpx, with(dens) { minOf(TOUR_LEAST, cardW).toPx() })
         val place: Modifier = if (anchor == null) Modifier.align(Alignment.Center) else {
-            // beside a game, and beside a tall item such as the Continue card, which leaves no room above or below it
-            val beside = (game != null && game.right + gapPx + cardWpx + edge + camR <= wPx) || (game == null && anchor.height > hPx * 0.4f && anchor.right + gapPx + cardWpx + edge + camR <= wPx)
-            val x = if (beside) (game ?: anchor).right + gapPx else (anchor.center.x - cardWpx / 2).coerceIn(edge + camL, maxOf(edge + camL, wPx - cardWpx - edge - camR))
+            val x = (anchor.center.x - cardWpx / 2).coerceIn(edge + camL, maxOf(edge + camL, wPx - cardWpx - edge - camR))
             // the card is measured first, so it never leaves the screen
             Modifier.align(Alignment.TopStart).layout { m, c ->
-                val pl = m.measure(c)
-                val y = when {
-                    game == null && beside -> anchor.center.y - pl.height / 2f
-                    anchor.center.y < hPx / 2 -> anchor.bottom + gapPx
-                    else -> anchor.top - gapPx - pl.height
-                }.coerceIn(edge, maxOf(edge, hPx - pl.height - edge))
+                // the first platform and a game: the card stands beside it and covers neither it nor the bar
+                val one = if (step == 1) anchor else game
+                val spot = one?.let { item -> beside(item, room) { w -> m.maxIntrinsicHeight(w.toInt()).toFloat() } }
+                // over a game without room beside it, the card stands right above the bar
+                if (spot != null && (game == null || spot.left >= game.right || spot.right <= game.left)) {
+                    val pl = m.measure(c.copy(minWidth = spot.width.toInt(), maxWidth = spot.width.toInt(), minHeight = 0))
+                    // beside a game it stands low, near the hints it speaks of
+                    val y = if (game != null) room.bottom - pl.height else spot.top
+                    return@layout layout(pl.width, pl.height) { pl.place(spot.left.toInt(), y.toInt()) }
+                }
+                val pl = m.measure(c.copy(minWidth = cardWpx.toInt(), maxWidth = cardWpx.toInt(), minHeight = 0))
+                val y = (if (anchor.center.y < hPx / 2) anchor.bottom + gapPx else anchor.top - gapPx - pl.height).coerceIn(edge, maxOf(edge, hPx - pl.height - edge))
                 layout(pl.width, pl.height) { pl.place(x.toInt(), y.toInt()) }
             }
         }
         Column(
-            place.width(cardW).testTag("tour-card").fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
+            (if (anchor == null) place.width(cardW) else place).testTag("tour-card").fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TourTop((step + 1).toString() + " OF " + TOUR_STEPS, step, TOUR_STEPS)
@@ -311,7 +329,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     DTitle("Search and menu")
                     SubLabel(
                         if (compact) "The marked buttons open your apps, search every platform and open the menu with Settings. Add platform sets up a new one."
-                        else LocalLetters.current.of("Y") + " searches every platform at once. After the tour, Start opens the menu with Settings and the app switcher. Add platform sets up a new one.",
+                        else LocalLetters.current.of("Y") + " searches every platform at once. After the tour, Start opens the menu with Settings. Add platform sets up a new one.",
                         size = FireType.BODY, maxLines = 6,
                     )
                 }
@@ -334,24 +352,21 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
                     } else {
                         DTitle("You are set")
                         SubLabel("Settings has the rest. If a game does not start, Settings, System has Copy launch log, and the tour can be replayed there.", size = FireType.BODY, maxLines = 6)
-                        if (BuildConfig.QAM) SubLabel("The Quick Access Menu has volume, Wi-Fi and running apps. Turn it on in Settings.", size = FireType.BODY, maxLines = 3)
+                        if (BuildConfig.QAM) SubLabel("The quick menu has volume, Wi-Fi and running apps. Turn it on in Settings.", size = FireType.BODY, maxLines = 3)
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
             val made = remember(step) { app.hearth.home.Suite.find() }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TourButtons {
                 val later = last && empty && (made.isEmpty() || d.settings.romRoot.isBlank())
                 // two buttons that stay on every card and only change their words: one that goes away would lose the focus, and what the card marks would flash
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (step == 0 && !compact) StartSkips()
-                    else CButton(if (step == 0) "Skip tour" else if (later) "Later" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0 || later) vm.endTour() else vm.tourGo(step - 1) })
-                    // by touch there is no Start button, so every card can end the tour; the last one does it anyway
-                    if (compact && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endTour() })
-                }
+                if (step == 0 && !compact) StartSkips()
+                else CButton(if (step == 0) "Skip tour" else if (later) "Later" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0 || later) vm.endTour() else vm.tourGo(step - 1) })
+                // by touch there is no Start button, so every card can end the tour; the last one does it anyway
+                if (compact && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endTour() })
                 if (!compact && step > 0 && !last) StartSkips()
                 val (word, go) = when {
-                    step == 0 -> "Start the tour" to { vm.tourGo(1) }
                     // the folder is there already: use it when none was chosen, else there is nothing left to do
                     last && empty && made.isNotEmpty() && d.settings.romRoot.isBlank() -> "Use the Hearth folder" to { vm.endTour(); if (made.size == 1) vm.useSuite(made[0].dir) else vm.dialog = Dlg.TwoFolders }
                     last && empty && made.isNotEmpty() -> "Done" to { vm.endTour() }
@@ -366,7 +381,7 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
 }
 
 /**
- * The tour of the Quick Access Menu, in the style of the first tour: the screen is dimmed and a ring marks what each card explains.
+ * The tour of the quick menu, in the style of the first tour: the screen is dimmed and a ring marks what each card explains.
  * The view model opens the menu on the right tab for each step. Start skips it, B steps back.
  */
 @Composable
@@ -389,8 +404,8 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
             // the tab buttons with the same air on every side, clear of the screen's edge
             ?.let { r -> if (key == "qam-rail") r.inflate(with(dens) { 6.dp.toPx() }) else r }
         val rings = if (target != null) tourRings(listOf(target), with(dens) { (if (key == "qam-rail") 4.dp else FireSpec.EDGE).toPx() }, 0f, wPx, hPx) else emptyList()
-        TourVeil(listOfNotNull(target), rings, listOfNotNull(target).map { r -> if (key == "qam-content") with(dens) { FireSpec.ROW_RADIUS.toPx() } else minOf(r.width, r.height) / 2 })
-        val cardW = minOf(340.dp, maxWidth - 24.dp)
+        FireTourVeil(p.fire, listOfNotNull(target), rings, listOfNotNull(target).map { r -> if (key == "qam-content") with(dens) { FireSpec.ROW_RADIUS.toPx() } else minOf(r.width, r.height) / 2 })
+        val cardW = minOf(FireTourSpec.CARD_WIDTH, maxWidth - 24.dp)
         val cardWpx = with(dens) { cardW.toPx() }
         val edge = with(dens) { 12.dp.toPx() }
         val camL = with(dens) { cameraStart().toPx() }
@@ -400,29 +415,29 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
         val place: Modifier = when {
             target == null -> Modifier.align(Alignment.Center)
             upright && vm.qam -> Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
-            // the button is in the header: the card goes below it
-            step == 0 -> {
-                val x = (target.center.x - cardWpx / 2).coerceIn(edge + camL, maxOf(edge + camL, wPx - cardWpx - edge - camR))
-                Modifier.align(Alignment.TopStart).offset { IntOffset(x.toInt(), (target.bottom + gap).toInt()) }
-            }
-            // on 4:3 and a square screen the menu is a sheet too: the card stands above the open tab it marks, not over it
-            step == 3 && LocalCompact.current -> Modifier.align(Alignment.TopCenter).layout { m, c ->
-                val pl = m.measure(c)
+            // on 4:3 and a square screen the menu is a sheet too: the card stands above what it marks in an open tab, not over it
+            (step == 2 || step == 3) && LocalCompact.current -> Modifier.align(Alignment.TopCenter).layout { m, c ->
+                val pl = m.measure(c.copy(minWidth = cardWpx.toInt(), maxWidth = cardWpx.toInt(), minHeight = 0))
                 layout(pl.width, pl.height) { pl.place(0, (target.top - 6.dp.toPx() - pl.height).coerceIn(4.dp.toPx(), edge).toInt()) }
             }
             else -> {
-                val x = (target.left - gap - cardWpx).coerceIn(edge + camL, maxOf(edge + camL, wPx - cardWpx - edge - camR))
-                Modifier.align(Alignment.CenterStart).offset { IntOffset(x.toInt(), 0) }
+                val room = TourRoom(wPx, edge, hPx - edge, edge + camL, wPx - edge - camR, gap, cardWpx, with(dens) { minOf(TOUR_LEAST, cardW).toPx() })
+                Modifier.align(Alignment.TopStart).layout { m, c ->
+                    val spot = beside(target, room) { w -> m.maxIntrinsicHeight(w.toInt()).toFloat() }
+                    val w = (spot?.width ?: cardWpx).toInt()
+                    val pl = m.measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0))
+                    layout(pl.width, pl.height) { pl.place((spot?.left ?: room.left).toInt(), (spot?.top ?: ((hPx - pl.height) / 2)).toInt()) }
+                }
             }
         }
         Column(
-            place.width(cardW).testTag("tour-card").fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
+            (if (target == null || (upright && vm.qam)) place.width(cardW) else place).testTag("tour-card").fireSolid(p.fire, RoundedCornerShape(FireSpec.TILE_RADIUS)).padding(20.dp).then(cardMod),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TourTop("MENU " + (step + 1) + " OF " + QAM_TOUR_STEPS, step, QAM_TOUR_STEPS)
             when (step) {
                 0 -> {
-                    DTitle("The Quick Access Menu")
+                    DTitle("The quick menu")
                     SubLabel(
                         if (touch) "The round button at the top right opens it."
                         else "Select opens it on every Hearth screen. By touch, the round button at the top right does.",
@@ -455,12 +470,10 @@ fun QamTourOverlay(vm: AppViewModel, cardMod: Modifier) {
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (step == 0 && !touch) StartSkips()
-                    else CButton(if (step == 0) "Skip tour" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
-                    if (touch && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endQamTour() })
-                }
+            TourButtons {
+                if (step == 0 && !touch) StartSkips()
+                else CButton(if (step == 0) "Skip tour" else "Back", { if (step == 0) app.hearth.home.Sounds.play(FireSound.Back); if (step == 0) vm.endQamTour() else vm.qamTourGo(step - 1) })
+                if (touch && step > 0 && !last) CButton("Skip tour", { app.hearth.home.Sounds.play(FireSound.Back); vm.endQamTour() })
                 if (!touch && step > 0 && !last) StartSkips()
                 CButton(if (last) "Done" else "Next", { if (last) vm.endQamTour() else vm.qamTourGo(step + 1) }, Modifier.focusRequester(fr), page = true)
             }
@@ -474,7 +487,6 @@ fun TipBanner(vm: AppViewModel, tip: Dlg.Tip, cardMod: Modifier) {
     val d by vm.data.collectAsState()
     val p = LocalPal.current
     val fr = rememberAutoFocus()
-    val compact = LocalCompact.current && !LocalController.current
     val title: String
     val body: String
     val actionLabel: String
@@ -501,7 +513,7 @@ fun TipBanner(vm: AppViewModel, tip: Dlg.Tip, cardMod: Modifier) {
     }
     Box(Modifier.fillMaxSize()) {
         Row(
-            Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = if (compact) 96.dp else 72.dp).widthIn(max = 640.dp)
+            Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = barRoom(vm) + FireSpec.EDGE).widthIn(max = 640.dp)
                 .fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 18.dp, vertical = 14.dp).then(cardMod),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

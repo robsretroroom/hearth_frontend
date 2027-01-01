@@ -21,7 +21,7 @@ Hearth starts your emulators and keeps your collection tidy. It contains no game
 - **Firelight.** One warm look and one set of sounds, in Dark, Light and AMOLED, with an accent colour that colours all of it. Held sideways or upright.
 - **Everything together.** The other Firelight apps can follow Hearth's look with their "Match Hearth" switch.
 - **PC and Android games.** GameNative, Winlator, DroidDeck, Peanuts Native and installed apps can sit beside your ROMs.
-- **Two editions.** *Standard*, and *QAM* with the Quick Access Menu for handhelds that need it (extra permissions: write settings, notification policy, Wi-Fi state).
+- **Two editions.** *Standard*, and *QAM* with the quick menu for handhelds that need it (extra permissions: write settings, notification policy, Wi-Fi state).
 - **Backups.** One JSON file in `Hearth/Backups`, and the pictures you chose yourself beside it in `Artwork/hearth`; API keys are left out unless you turn that on.
 
 ## Install

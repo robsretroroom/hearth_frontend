@@ -485,7 +485,7 @@ abstract class FirelightShotsTest {
         then: ((AppViewModel, (Long) -> Unit) -> Unit)? = null,
         /** Checked when the picture is taken. */
         after: ((AppViewModel) -> Unit)? = null,
-        /** As in the edition with the Quick Access Menu. */
+        /** As in the edition with the quick menu. */
         qam: Boolean = true,
         /** Every row of the settings, of both editions. */
         rows: Boolean = false,
@@ -927,6 +927,8 @@ abstract class FirelightShotsTest {
             sounds("a line that is only read") { press(enter) }
             ui { vm.openSettingsPage(SettingsPages.LOOK) }
             sounds("a slider's window", f["Select"]!!) { ui { vm.dialog = Dlg.Slider("Test", 0, 1, 0, "") { } } }
+            sounds("a finger on the bar: one sound, when it lets go", f["Select"]!!) { rule.onNode(androidx.compose.ui.test.hasTestTag("slider")).performTouchInput { down(Offset(width * 0.1f, height / 2f)); moveTo(Offset(width * 0.9f, height / 2f)); moveTo(Offset(width * 0.05f, height / 2f)); up() } }
+            rule.runOnUiThread { vm.dialog = null }; settle(500); rule.runOnUiThread { vm.dialog = Dlg.Slider("Test", 0, 1, 0, "") { } }; settle(500)
             sounds("a step", f["Move"]!!) { press(right) }
             sounds("its end", f["Edge"]!!) { press(right) }
             sounds("away again", f["Back"]!!) { ui { vm.back() } }
@@ -965,7 +967,7 @@ abstract class FirelightShotsTest {
         org.junit.Assert.assertTrue("Menu opens: " + vm.dialog, (vm.dialog as? Dlg.Pick)?.menu == true)
     })
 
-    // ---- the button of the Quick Access Menu
+    // ---- the button of the quick menu
     private val quick: (Settings) -> Settings = { it.copy(qam = true) }
     @Test fun realQuickButton() = real("real_quick_button", artLibrary(quick), open = snes)
     @Test fun realQuickButtonLight() = real("real_quick_button_light", artLibrary { quick(it).copy(theme = ThemeMode.LIGHT) }, open = snes)
@@ -1397,7 +1399,47 @@ abstract class FirelightShotsTest {
     @Test fun realDownloadUpdate() = real("real_download_update", library()) { vm -> vm.busy = "Downloading and verifying"; vm.download = AppViewModel.Download("Version 0.3.1 is available", "Downloading from GitHub", 0.52f) }
     @Test fun realDownloadUnknown() = real("real_download_unknown", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading") }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneDownload() = real("real_phone_download", library()) { vm -> vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
-    @Test fun realMessage() = real("real_message", library()) { vm -> vm.busy = "Finding artwork 48 of 112"; vm.stoppable = true }
+    @Test fun realWorking() = real("real_working", library()) { vm -> vm.busy = "Finding artwork 48 of 112"; vm.stoppable = true }
+    /** A message, 12 above whatever bar is there, in two lines at most. */
+    private fun message(name: String, pad: Int, text: String, ok: Boolean?) = real(name, artLibrary { it.copy(controllerMode = pad) }, then = { vm, settle ->
+        rule.runOnUiThread { if (ok == null) vm.tell(text, 90_000) else if (ok) vm.say(text, 90_000) else vm.fail(text, 90_000) }; settle(700)
+        org.junit.Assert.assertEquals(ok, vm.toastOk)
+        val n = rule.onAllNodes(has(text), useUnmergedTree = true).fetchSemanticsNodes().single(); val root = rule.onRoot().fetchSemanticsNode().size
+        val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out)
+        org.junit.Assert.assertTrue("lines: " + out[0].lineCount, out[0].lineCount <= 2 && !out[0].hasVisualOverflow)
+        org.junit.Assert.assertTrue("${n.boundsInRoot} of $root", n.boundsInRoot.bottom < root.height - 48 * n.layoutInfo.density.density)
+    }) { vm -> snes(vm) }
+    private val longOne = "The backup could not be saved. Check that there is free space"
+    @Test fun realMessage() = message("real_message", 1, "Found 12 covers and 3 background pictures", true)
+    @Test fun realMessageTold() = message("real_message_told", 1, "Still downloading, 52%", null)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realMessage43() = message("real_message_43", 1, longOne, false)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun realMessageSquare() = message("real_message_square", 1, longOne, false)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneMessage() = message("real_phone_message", 2, longOne, false)
+    /** No message is longer than two lines on a phone, and none shows a raw error. */
+    @Test fun messagesAreShort() {
+        val all = java.io.File("src/main/kotlin/app/hearth/home").walk().filter { it.extension == "kt" }.flatMap { f -> f.readLines().map { f.name + ": " + it.trim() } }.toList()
+        val calls = all.filter { Regex("""\b(say|tell|fail|failed)\(""").containsMatchIn(it) }
+        org.junit.Assert.assertTrue("" + calls.size, calls.size > 40)
+        val long = calls.flatMap { l -> Regex("""\b(?:say|tell|fail|failed)\((?:if \([^"]*)?"([^"]*)"""").findAll(l).map { it.groupValues[1] }.filter { it.length > 72 } }
+        org.junit.Assert.assertEquals("too long", emptyList<String>(), long)
+        org.junit.Assert.assertEquals("raw errors", emptyList<String>(), calls.filter { Regex("""\b(say|tell|fail)\(.*(it|e|ex)\.message""").containsMatchIn(it) })
+    }
+    // the window for a value in the other shapes
+    private fun slider(name: String, pad: Int) = real(name, library { it.copy(controllerMode = pad) }, then = { vm, settle ->
+        var kept = -1; val live = mutableListOf<Int?>()
+        fun open() { rule.runOnUiThread { vm.dialog = Dlg.Slider("Sound volume", 0, 100, 60, "%", step = 5, live = { live += it }) { kept = it } }; settle(700) }
+        open(); press(right); settle(200); org.junit.Assert.assertEquals("it changes at once", 65, live.last()); press(enter); settle(600)
+        org.junit.Assert.assertNull("A is Done", vm.dialog); org.junit.Assert.assertEquals(65, kept)
+        kept = -1; open(); press(right); settle(200); press(down); settle(200); press(enter); settle(600)
+        org.junit.Assert.assertNull("Cancel", vm.dialog); org.junit.Assert.assertEquals("keeps nothing", -1, kept); org.junit.Assert.assertNull("the old value is back", live.last())
+        open(); press(right); settle(200); rule.onRoot().performTouchInput { click(Offset(width / 2f, height * 0.03f)) }; settle(600)
+        org.junit.Assert.assertNull("a tap beside it", vm.dialog); org.junit.Assert.assertEquals(-1, kept); org.junit.Assert.assertNull(live.last())
+        open()
+    }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
+    @Test fun sliderWide() = slider("real_slider_volume", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun slider43() = slider("real_slider_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun sliderSquare() = slider("real_slider_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun sliderPhone() = slider("real_slider_phone", 2)
     /** Android's "Remove animations" stops Hearth's too, and gives them back. */
     @Test fun androidStopsTheAnimations() = real("real_still", library { it.copy(animations = true) }, then = { vm, settle ->
         val cr = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
@@ -1433,7 +1475,7 @@ abstract class FirelightShotsTest {
         android.provider.Settings.System.putString(org.robolectric.RuntimeEnvironment.getApplication().contentResolver, StickLights.ENABLED, "1,1")
         vm.syncSticks(); vm.openSettingsPage(SettingsPages.LOOK)
     }
-    /** "Match the sticks": without Save nothing stays, with Save the row says so. */
+    /** "Match the sticks": without Done nothing stays, with Done the row says so. */
     private fun sticksOn(tune: StickTune = StickTune()) = library().let { it.copy(settings = it.settings.copy(rootGranted = true, stickLights = true, stickRed = tune.red, stickGreen = tune.green, stickBlue = tune.blue)) }
     private fun lightsHere(vm: AppViewModel) {
         val cr = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
@@ -1448,7 +1490,7 @@ abstract class FirelightShotsTest {
         open(); press(right); settle(200)
         rule.runOnUiThread { vm.dialog = null }; settle(500)
         org.junit.Assert.assertEquals("not saved", StickTune(), tune())
-        // red up once, green down six times, then to Save: Reset, Cancel, Save
+        // red up once, green down six times, then to Done: Reset, Cancel, Done
         open(); press(right); settle(100); press(down); settle(100); repeat(6) { press(left); settle(60) }
         press(down); settle(100); press(down); settle(100); repeat(2) { press(right); settle(100) }
         press(androidx.compose.ui.input.key.Key.Enter); settle(600)
@@ -1457,7 +1499,7 @@ abstract class FirelightShotsTest {
     }) { vm -> lightsHere(vm) }
     /** The end of the page: the sounds, their volume, vibration. */
     @Test fun realSetSound() = real("real_set_sound", library(), then = { _, settle -> repeat(30) { press(down); settle(60) }; settle(600) }) { vm -> vm.openSettingsPage(SettingsPages.LOOK) }
-    /** Its slider is heard while it moves; without Save the old volume comes back. */
+    /** Its slider is heard while it moves; without Done the old volume comes back. */
     @Test fun realSetVolume() = real("real_set_volume", library(), then = { vm, settle ->
         val kit = app.hearth.home.ui.firelight.FireSounds
         fun open() { rule.runOnUiThread { vm.dialog = Dlg.Slider("Sound volume", 0, 100, vm.data.value.settings.uiVolume, "%", step = 5, live = { v -> kit.volume = (v ?: vm.data.value.settings.uiVolume) / 100f }) { v -> vm.set { x -> x.copy(uiVolume = v) } } }; settle(500) }
@@ -1543,7 +1585,7 @@ abstract class FirelightShotsTest {
     }
     @Test fun realSetupExtras() = real("real_setup_extras", setupData(3), qam = false)
 
-    // ---- the whole setup of the edition with the Quick Access Menu: on a handheld, on a low screen and on a phone held upright
+    // ---- the whole setup of the edition with the quick menu: on a handheld, on a low screen and on a phone held upright
 
     /** Back, Skip and Next are whole and on the screen, whatever has the focus. */
     private fun buttonsInView(vm: AppViewModel) {
@@ -1634,16 +1676,16 @@ abstract class FirelightShotsTest {
     // on a list the hole is 2 larger than the row, else 12; also when the view was changed between two tours
     private fun holes(vm: AppViewModel, row: Boolean, key: String) = org.junit.Assert.assertEquals(row, vm.tourRows[key] == true)
     private val asList: (Settings) -> Settings = { it.copy(platformGrid = false, gameStyle = 0, gameGrid = false) }
-    @Test fun realTourHomeList() = real("real_tour_home_list", artLibrary(asList), then = { vm, _ -> holes(vm, true, "tile") }) { vm -> vm.startTour(); vm.tourGo(1) }
-    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realTourHomeList43() = real("real_tour_home_list_43", artLibrary(asList), then = { vm, _ -> holes(vm, true, "tile") }) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test fun realTourHomeList() = real("real_tour_home_list", artLibrary(asList), then = { vm, _ -> holes(vm, true, "platform") }) { vm -> vm.startTour(); vm.tourGo(1) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun realTourHomeList43() = real("real_tour_home_list_43", artLibrary(asList), then = { vm, _ -> holes(vm, true, "platform") }) { vm -> vm.startTour(); vm.tourGo(1) }
     @Test fun realTourGameList() = real("real_tour_game_list", artLibrary(asList), then = { vm, _ -> holes(vm, true, "game") }) { vm -> vm.startTour(); vm.tourGo(3) }
     private fun again(name: String, step: Int, key: String, first: (Settings) -> Settings, second: (Settings) -> Settings, row: Boolean) = real(name, artLibrary(first), then = { vm, settle ->
         holes(vm, !row, key)
         rule.runOnUiThread { vm.endTour(); vm.set(second) }; settle(800)
         rule.runOnUiThread { vm.startTour(); vm.tourGo(step) }; settle(1000); holes(vm, row, key)
     }) { vm -> vm.startTour(); vm.tourGo(step) }
-    @Test fun realTourHomeAgain() = again("real_tour_home_again", 1, "tile", { it }, asList, true)
-    @Test fun realTourHomeAgainTiles() = again("real_tour_home_again_tiles", 1, "tile", asList, { it.copy(platformGrid = true) }, false)
+    @Test fun realTourHomeAgain() = again("real_tour_home_again", 1, "platform", { it }, asList, true)
+    @Test fun realTourHomeAgainTiles() = again("real_tour_home_again_tiles", 1, "platform", asList, { it.copy(platformGrid = true) }, false)
     @Test fun realTourGameAgain() = again("real_tour_game_again", 3, "game", { it.copy(gameStyle = 0, gameGrid = true) }, asList, true)
     @Test fun realTourQam() = real("real_tour_qam", artLibrary()) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneTourQam() = real("real_phone_tour_qam", artLibrary { it.copy(controllerMode = 2) }) { vm -> snes(vm); vm.startQamTour(); vm.qamTourGo(1) }
@@ -1855,16 +1897,19 @@ abstract class FirelightShotsTest {
                 for (w in all) {
                     val what = w.javaClass.simpleName
                     rule.runOnUiThread { vm.dialog = null }; settle(200)
+                    // the buttons of the page behind are its own
+                    val behind = tagged().map { it.id }.toSet()
                     rule.runOnUiThread { vm.dialog = w }; settle(700)
                     if (w is Dlg.InstallEmulator || w is Dlg.TwoFolders) repeat(20) { Thread.sleep(20); settle(30) }
                     if (vm.dialog != w) bad += "$what did not stay open: " + vm.dialog
                     val screen = rule.onRoot().fetchSemanticsNode().size
                     for (n in tagged()) {
                         val tag = n.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
-                        val want = tag.substringAfter(':').toInt() * n.layoutInfo.density.density
+                        val want = tag.split(':')[1].toInt() * n.layoutInfo.density.density
                         val t = "$what: ${texts(n)} is ${n.size.height} of ${want.toInt()} high"
                         seen++
                         if (n.size.height < want - 1.5f) bad += t
+                        if (n.id !in behind && tag.endsWith(":glass")) bad += "$what: ${texts(n)} has the glass look"
                         // one in a list may be scrolled away, the others are all to be seen
                         val inList = generateSequence(n.parent) { it.parent }.any { androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange in it.config }
                         val b = n.boundsInRoot
@@ -1957,7 +2002,7 @@ abstract class FirelightShotsTest {
     /** Android itself reports a camera of 52 by 60 in the top edge, in the middle: the strip is as high as it, and the header follows right below. */
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun realPhoneCutout() = real("real_phone_cutout", artLibrary { it.copy(controllerMode = 2) }, open = snes, then = { _, settle ->
         val view = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.node.RootForTest as androidx.compose.ui.platform.ViewRootForTest).view
-        fun back() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.TestTag, "button:44")).fetchSemanticsNodes().minByOrNull { it.boundsInRoot.top }!!.let { it.boundsInRoot.top to it.layoutInfo.density.density }
+        fun back() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a button of 44") { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }?.startsWith("button:44") == true }).fetchSemanticsNodes().minByOrNull { it.boundsInRoot.top }!!.let { it.boundsInRoot.top to it.layoutInfo.density.density }
         val (before, den) = back()
         rule.runOnUiThread {
             val hole = android.view.DisplayCutout(android.graphics.Insets.of(0, 60, 0, 0), null, android.graphics.Rect(262, 0, 314, 60), null, null)
@@ -1995,8 +2040,8 @@ abstract class FirelightShotsTest {
         // the others, and the menu of a game
         for (w in listOf(Dlg.Confirm("Remove SNES?", "The games stay.") {}, Dlg.GameMenu(vm.gameById("snes-2")!!), Dlg.Pick("Sort games by", listOf("Name", "Last played"), 0) {}, Dlg.Slider("Background blur", 0, 30, 12, "") {})) {
             rule.runOnUiThread { vm.dialog = w }; settle(900)
-            org.junit.Assert.assertTrue(covered(vm)); org.junit.Assert.assertEquals("" + w.javaClass.simpleName, if (w is Dlg.Slider) listOf("Back") else listOf("Select", "Back"), hintsShown("Select", "Back"))
-            tapAbove("Back", settle); org.junit.Assert.assertNull("B Back closes it", vm.dialog)
+            org.junit.Assert.assertTrue(covered(vm)); org.junit.Assert.assertEquals("" + w.javaClass.simpleName, if (w is Dlg.Slider) listOf("Change", "Done", "Cancel") else listOf("Select", "Back"), hintsShown("Select", "Back", "Change", "Done", "Cancel"))
+            tapAbove(if (w is Dlg.Slider) "Cancel" else "Back", settle); org.junit.Assert.assertNull("B closes it", vm.dialog)
         }
         // the Start menu opens from the bar, and a page has a bar of its own
         for (w in listOf(Dlg.Pick("Menu", listOf("One"), -1, menu = true) {}, Dlg.Text("Name", "") {}, Dlg.Licences(), Dlg.Tour)) { rule.runOnUiThread { vm.dialog = w }; org.junit.Assert.assertFalse("" + w.javaClass.simpleName, covered(vm)); rule.runOnUiThread { vm.dialog = null }; settle(300) }
@@ -2331,7 +2376,7 @@ abstract class FirelightShotsTest {
     }
     private val menuNames = setOf("Settings", "View", "Sort by", "Look for new games", "Platform settings", "Add platform", "Switch apps", "Play", "Favorite", "How it plays", "Artwork and name", "Description", "Reset times played", "Hide this game")
     @Test fun menuEndsInARow() {
-        val h = { a: List<Int>, b: Int, c: Int -> app.hearth.home.ui.menuHeight(a, b, c) }
+        val h = { a: List<Int>, b: Int, c: Int -> app.hearth.home.ui.firelight.fireMenuHeight(a, b, c) }
         org.junit.Assert.assertEquals("all fit", 160, h(listOf(50, 50, 50), 2, 160)); org.junit.Assert.assertEquals("just", 154, h(listOf(50, 50, 50), 2, 154))
         org.junit.Assert.assertEquals("between two rows", 88, h(listOf(50, 50, 50), 2, 103)); org.junit.Assert.assertEquals("into the third", 140, h(listOf(50, 50, 50), 2, 140))
         org.junit.Assert.assertEquals("a higher row", 102, h(listOf(50, 70, 50), 2, 125)); org.junit.Assert.assertEquals("not measured yet", 100, h(listOf(50, 0, 50), 2, 100)); org.junit.Assert.assertEquals("very low", 20, h(listOf(50, 50), 2, 20))
@@ -2654,7 +2699,7 @@ abstract class FirelightShotsTest {
         }
         rule.runOnUiThread { vm.say("Restored", 60_000) }; settle(500)
         val pill = rule.onAllNodes(has("Restored"), useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
-        val buttons = tagged().filter { it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag] == "button:56" }.minOf { it.positionInRoot.y }
+        val buttons = tagged().filter { it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag].startsWith("button:56") }.minOf { it.positionInRoot.y }
         org.junit.Assert.assertTrue("the words end above the buttons: $pill, $buttons", pill.bottom / den + 12 <= buttons / den + 0.8f)
         org.junit.Assert.assertEquals("12 above the large buttons", 12f, vm.setupMessage!!.value - (rule.onRoot().fetchSemanticsNode().size.height - buttons) / den, 0.8f)
     })
@@ -2705,6 +2750,72 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun tourSkip43() = skips("real_tour_skip_43", true, { it.startTour() }, { vm, s -> vm.tourGo(s) }) { it.dialog !is Dlg.Tour }
     @Test fun qamTourSkipWithAController() = skips("real_tour_qam_skip", true, { it.startQamTour() }, { vm, s -> vm.qamTourGo(s) }) { it.dialog == null }
     @Test fun tourSkipByTouch() = skips("real_tour_skip_touch", false, { it.startTour() }, { vm, s -> vm.tourGo(s) }) { it.dialog !is Dlg.Tour }
+    /** A tour's dark layer takes every finger: beside the card and on the lit item nothing happens behind it, and the card's own buttons work. No button of a card is glass. */
+    private fun fingers(name: String, pad: Int, menu: Boolean = false) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, then = { vm, settle ->
+        fun start() { rule.runOnUiThread { if (menu) vm.startQamTour() else vm.startTour() }; settle(700) }
+        fun step() = if (menu) vm.qamTourStep else vm.tourStep
+        fun card() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tour-card")).fetchSemanticsNodes().single()
+        fun state() = listOf(vm.current, vm.dialog, step(), vm.qam, vm.qamTab, vm.launching, vm.data.value.settings)
+        start()
+        val last = if (menu) 3 else 4
+        for (st in 0..last) {
+            org.junit.Assert.assertEquals(st, step())
+            val box = card().boundsInRoot; val root = rule.onRoot().fetchSemanticsNode().size; val den = card().layoutInfo.density.density
+            org.junit.Assert.assertTrue("card $st is on the screen: $box", box.left >= 0 && box.top >= 0 && box.right <= root.width && box.bottom <= root.height)
+            org.junit.Assert.assertTrue("card $st: glass", rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("tour-card"))).fetchSemanticsNodes().none { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }?.endsWith(":glass") == true })
+            org.junit.Assert.assertEquals("Next on every card but the last", if (st < last) 1 else 0, shown("Next"))
+            val before = state()
+            val lit = vm.tourTargets.values.map { it.center } + (1..9).flatMap { x -> (1..9).map { y -> Offset(root.width * x / 10f, root.height * y / 10f) } }
+            for (o in lit.filter { it.x in 1f..root.width - 1f && it.y in 1f..root.height - 1f && !box.inflate(4f).contains(it) && it.y < root.height - 60 * den }) { rule.onRoot().performTouchInput { click(o) }; settle(40) }
+            settle(500); org.junit.Assert.assertEquals("card $st: a finger beside it", before, state())
+            if (st < last) { rule.onNode(has("Next")).performTouchInput { click() }; settle(900) }
+        }
+        rule.onNode(has("Back")).performTouchInput { click() }; settle(900); org.junit.Assert.assertEquals("Back by finger", last - 1, step())
+        rule.runOnUiThread { if (menu) vm.endQamTour() else vm.endTour() }; settle(500); start()
+        rule.onNode(has("Next")).performTouchInput { click() }; settle(900)
+    }, open = if (menu) snes else null)
+    @Test fun tourTakesFingers() = fingers("real_tour_fingers", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun tourTakesFingers43() = fingers("real_tour_fingers_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun tourTakesFingersSquare() = fingers("real_tour_fingers_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun tourTakesFingersPhone() = fingers("real_tour_fingers_phone", 2)
+    @Test fun qamTourTakesFingers() = fingers("real_tour_qam_fingers", 1, true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun qamTourTakesFingers43() = fingers("real_tour_qam_fingers_43", 1, true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun qamTourTakesFingersPhone() = fingers("real_tour_qam_fingers_phone", 2, true)
+    /** Card 2 marks the first platform and covers neither it nor the bar; card 3 of the quick menu's tour covers nothing it marks. */
+    private fun cardBeside(name: String, pad: Int, menu: Boolean) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, open = { vm -> if (menu) { snes(vm); vm.startQamTour() } else vm.startTour() }, then = { vm, settle ->
+        rule.runOnUiThread { if (menu) vm.qamTourGo(2) else vm.tourGo(1) }; settle(900)
+        val card = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tour-card")).fetchSemanticsNodes().single().boundsInRoot
+        for (k in if (menu) listOf("qam-content") else listOf("platform", "bar")) { val r = vm.tourTargets[k]; org.junit.Assert.assertTrue("$k at $r under the card $card", r != null && !r.overlaps(card)) }
+    })
+    @Test fun platformCard() = cardBeside("real_tour_platform", 1, false)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun platformCard43() = cardBeside("real_tour_platform_43", 1, false)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun platformCardSquare() = cardBeside("real_tour_platform_square", 1, false)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun platformCardPhone() = cardBeside("real_tour_platform_phone", 2, false)
+    @Test fun quickCard() = cardBeside("real_tour_quick", 1, true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun quickCard43() = cardBeside("real_tour_quick_43", 1, true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun quickCardSquare() = cardBeside("real_tour_quick_square", 1, true)
+    /** After the tour the focus is where it was before, also where the tour went through other pages meanwhile. */
+    private fun focusAfterTour(name: String) = real(name, artLibrary { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        fun check(what: String) {
+            val on = texts(focusedNode()); val at = app.hearth.home.ui.LastFocus.bounds
+            rule.runOnUiThread { vm.startTour() }; settle(700)
+            for (s in 1..4) { rule.runOnUiThread { vm.tourGo(s) }; settle(700) }
+            rule.runOnUiThread { vm.endTour() }; settle(1500)
+            org.junit.Assert.assertEquals(what, on, texts(focusedNode())); org.junit.Assert.assertEquals(what, at, app.hearth.home.ui.LastFocus.bounds)
+        }
+        check("at the start"); press(down); settle(300); check("one further down"); press(right); settle(300); check("and to the right")
+    })
+    @Test fun focusAfterTour() = focusAfterTour("real_tour_after")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun focusAfterTourPhone() = focusAfterTour("real_phone_tour_after")
+    /** The quick menu from below has its own hints at the lower edge while a controller is in use, and none by touch. */
+    private fun sheet(name: String, pad: Int) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, open = { vm -> snes(vm); vm.qamTab = "quick"; vm.qam = true }, then = { _, settle ->
+        settle(600); org.junit.Assert.assertEquals(if (pad == 1) listOf("Tab", "Select", "Back") else emptyList(), hintsShown("Tab", "Select", "Back"))
+        if (pad == 1) { repeat(4) { press(down); settle(200) } }
+    })
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun sheet43() = sheet("real_qam_sheet_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun sheetSquare() = sheet("real_qam_sheet_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun sheetPhonePad() = sheet("real_qam_sheet_phone_pad", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun sheetPhone() = sheet("real_qam_sheet_phone", 2)
     /** Lines of dashes or equals signs are left out, and not one word or other sign changes. */
     @Test fun licencesWithoutRules() {
         val drawn = Regex("""[ \t\r]*(-{5,}|={5,})[ \t\r]*""")

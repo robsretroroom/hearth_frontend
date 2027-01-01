@@ -161,7 +161,10 @@ fun EmptyState(title: String, body: String, content: @Composable () -> Unit = {}
         // the dimmed logo only where the text and the buttons leave room for it
         val roomy = maxHeight > 300.dp
         app.hearth.home.ui.firelight.FireStateScreen(title, body, LocalFire.current, mark = { if (roomy) app.hearth.home.ui.firelight.FireDimMark(app.hearth.home.ui.firelight.FireApp.Hearth, LocalFire.current) }) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+            // the buttons grow with the focus, so they stand a little apart
+            androidx.compose.runtime.CompositionLocalProvider(LocalButtonsGrow provides true) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
+            }
         }
     }
 }

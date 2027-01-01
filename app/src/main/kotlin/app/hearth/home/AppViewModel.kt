@@ -7,6 +7,7 @@ import app.hearth.home.ui.firelight.FireUpdate
 import app.hearth.home.ui.firelight.FireUpdateAnswer
 import app.hearth.home.ui.firelight.FireUpdateNotes
 import app.hearth.home.ui.firelight.fireUpdateNotes
+import app.hearth.home.ui.firelight.fireStillDownloading
 import app.hearth.home.ui.firelight.HearthFolder
 import app.hearth.home.ui.firelight.FireQuickSlide
 import android.app.Application
@@ -200,6 +201,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             dialogState = v
         }
     var toast by mutableStateOf<String?>(null)
+    /** The sign of [toast]: true for done, false for failed, null where it only explains. */
+    var toastOk by mutableStateOf<Boolean?>(null)
+        private set
+    /** How many rows of touch buttons are on the screen: one page can fade into the next one. */
+    var touchBars by mutableStateOf(0)
     private var busyState by mutableStateOf<String?>(null)
     /** What is running now, as one line. When it ends, the line is remembered for the Activity tab of the Quick Access Menu. */
     var busy: String?
@@ -364,6 +370,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** While a page is swapped, the buttons of the header cannot take the focus: Android would put it on the first of them. */
     var headerShut by mutableStateOf(false)
     private var headerJob: kotlinx.coroutines.Job? = null
+    /** The tile of Home that had the focus last, outside a tour; [homeFocus] stands on it, so a tour can give the focus back to it. */
+    var homeTile by mutableStateOf<String?>(null)
+    val homeFocus = androidx.compose.ui.focus.FocusRequester()
+    /** For a moment after a tour: Home is built anew then, and would start on its first tile. */
+    var afterTour = false
     private var focusBeforeDialog: androidx.compose.ui.focus.FocusRequester? = null
     /** Set by the setup on Welcome and Games: Next. Once the confirm button is learned or a Hearth folder is chosen the focus goes there and not back to the card that asked. */
     var focusOnceChosen: androidx.compose.ui.focus.FocusRequester? = null
@@ -527,7 +538,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun backOne(): Boolean {
         jumpToLast = false
-        if (stoppable) { stopFetch(); return true }
         if (reorderMode && !qamUp) { reorderMode = false; return true }
         val dlg = dialog
         if (dlg is Dlg.SetupSystem) { cancelSetup(dlg.systemId); return true }
@@ -555,11 +565,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun canBack() = dialog != null || qamUp || reorderMode || (current is Screen.FirstRun && firstRunStep > 0) || stack.size > 1 || (settingsDetail && current is Screen.Settings) || (current is Screen.Platforms && launcherSystem() != null)
 
-    /** A message that something did not work, or cannot be done. */
+    /** A message that something did not work, or cannot be done. It says what to do, never the raw error: that goes into the log, see [failed]. */
     fun fail(msg: String, ms: Long = 3000) = say(msg, ms, bad = true)
+    /** A message that only explains: nothing was done, and nothing failed. */
+    fun tell(msg: String, ms: Long = 3000) = say(msg, ms, ok = null)
+    /** [fail], with the raw error in the log (Settings, System, Copy launch log): [what] is what was tried. */
+    fun failed(msg: String, what: String, e: Throwable?, ms: Long = 4000) { noteError(what, e); fail(msg, ms) }
+    fun noteError(what: String, e: Throwable?) = pictureLog.add("failed:", what, "Hearth", (e?.let { it.javaClass.simpleName + ": " + (it.message ?: "") } ?: "no answer").replace('\n', ' ')
+        // an address can hold a key
+        .replace(Regex("\\?\\S*"), "?\u2026").take(300))
 
-    fun say(msg: String, ms: Long = 3000, bad: Boolean = false) {
+    fun say(msg: String, ms: Long = 3000, bad: Boolean = false, ok: Boolean? = !bad) {
         toast = msg
+        toastOk = ok
         // silent while another app is on the screen; the message itself is still there when the player comes back
         val away = hostStopped
         if (!away) { if (bad) Sounds.failed() else Sounds.play(FireSound.Notify) }
@@ -579,7 +597,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Hearth is in front again. Back this soon after starting a game, it probably did not work: only then, and not while the game takes over, say what to do. */
     fun cameBack() {
         val since = System.currentTimeMillis() - startedAt
-        if (startedAt > 0 && since < 15_000) say("Didn't it work? Try another launch method in the game menu.", 5000)
+        if (startedAt > 0 && since < 15_000) tell("Didn't it work? Try another launch method in the game menu", 5000)
         startedAt = 0
         // as the home app Hearth runs for days: a downloaded APK also goes on the way back, not while one is being downloaded
         if (busy == null) viewModelScope.launch(Dispatchers.IO) { Updater.cleanUp(ctx) }
@@ -868,7 +886,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val roms = withContext(Dispatchers.IO) { Suite.gamesOf(dir) }
             val none = withContext(Dispatchers.IO) { Suite.storageThere(roms.path) && Catalog.systems.none { Scanner.findFolder(roms.path, it) != null } }
             set { it.copy(suiteFolder = dir.path) }
-            if (none) createHearthFolders(roms.path).onFailure { fail(it.message ?: "Could not create the folders") } else gamesAre(roms.path)
+            if (none) createHearthFolders(roms.path).onFailure { failed("Could not create the folders. Choose another storage", "folders", it) } else gamesAre(roms.path)
             ensureSuite()
             scanAll()
         }
@@ -934,11 +952,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     takeShared(changed)
                     busy = null
                     val there = plans.sumOf { it.there }
+                    val odd = stopped || copied + failed < total || failed > 0
                     say(
                         if (stopped || copied + failed < total) "Stopped. " + counted(copied, "file") + if (how == Merge.MOVE) " moved" else " copied"
                         else if (total == 0) "The Hearth folder is set"
-                        else counted(copied, "file") + (if (how == Merge.MOVE) " moved" else " copied") + (if (there > 0) ", $there were there already" else "") + (if (failed > 0) ", $failed failed and stay where they are" else ""),
-                        6000,
+                        else counted(copied, "file") + (if (how == Merge.MOVE) " moved" else " copied") + (if (failed > 0) ". $failed failed and stay where they are" else if (there > 0) ", $there were there already" else ""),
+                        6000, ok = if (failed > 0) false else if (odd) null else true,
                     )
                     scanAll(silent = true)
                 }
@@ -1384,7 +1403,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) { Root.grant() }
             busy = null
             set { it.copy(rootGranted = ok) }
-            say(if (ok) "Root access granted." else "Root was not granted", bad = !ok)
+            say(if (ok) "Root access granted" else "Root was not granted", bad = !ok)
             onDone(ok)
         }
     }
@@ -1681,7 +1700,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 else bad = 0
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            say("Stopped. Found " + counted(done, "cover"))
+            tell("Stopped. Found " + counted(done, "cover"))
             throw e
         } finally {
             busy = null
@@ -1741,7 +1760,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 done++
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            say("Stopped. Found details for " + counted(done, "game"))
+            tell("Stopped. Found details for " + counted(done, "game"))
             throw e
         } finally {
             busy = null
@@ -1786,7 +1805,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                say("Stopped after " + counted(total, "game"))
+                tell("Stopped after " + counted(total, "game"))
                 throw e
             } finally {
                 busy = null
@@ -1809,7 +1828,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             val why = lastFailure
             if (covers + arts > 0) say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
-            else if (why != null) fail("No source answered: $why") else say("No missing artwork found")
+            else if (why != null) failed(NO_ANSWER, "artwork", java.io.IOException(why)) else tell("No missing artwork found")
         }
     }
 
@@ -1820,10 +1839,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             var n = 0
             for (s in systemId?.let { listOf(it) } ?: data.value.systems.map { it.id }) {
                 val r = detailsPass(s)
-                if (r < 0) { fail("Details need a key for TheGamesDB, IGDB or ScreenScraper. Enter one in Settings, Artwork"); return@launch }
+                if (r < 0) { fail("Details need a key. Enter one in Settings, Artwork"); return@launch }
                 n += r
             }
-            say(if (n == 0) "No missing details found" else "Found details for " + counted(n, "game"))
+            if (n == 0) tell("No missing details found") else say("Found details for " + counted(n, "game"))
         }
     }
 
@@ -1911,7 +1930,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (ok != true) {
                 keyToRetry = key
                 if (ok == false) set { it.copy(steamGridBad = true) }
-                fail(if (ok == false) "SteamGridDB did not accept this key" else "Could not reach SteamGridDB to check the key. Save it again when you are online")
+                fail(if (ok == false) "SteamGridDB did not accept this key" else "SteamGridDB did not answer. Save the key again when you are online")
                 return@launch
             }
             set { it.copy(steamGridBad = false) }
@@ -1993,14 +2012,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (bad >= 4) break
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            say("Stopped. Found " + counted(covers, "cover"))
+            tell("Stopped. Found " + counted(covers, "cover"))
             throw e
         } finally {
             busy = null
             stoppable = false
             keyArtRunning = false
         }
-        if (bad >= 4 && message != null) fail("Stopped, every source failed: " + (lastErr ?: "no answer"))
+        if (bad >= 4 && message != null) failed(NO_ANSWER, "artwork", java.io.IOException(lastErr ?: "no answer"))
         else if (message != null || covers + arts > 0) say("Found " + counted(covers, "cover") + " and " + counted(arts, "background picture"))
         // without an answer (offline, say) the rest is tried again
         if (open) return false
@@ -2100,7 +2119,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) { runCatching { Installer.download(ctx, rel, asset, emu) { download = download?.copy(progress = it) } } }
             busy = null
             download = null
-            res.onSuccess { Updater.install(ctx, it) }.onFailure { dialog = Dlg.Info("Could not install " + emu.name, it.message ?: "Something went wrong", bad = true) }
+            res.onSuccess { Updater.install(ctx, it) }.onFailure {
+                noteError("install of " + emu.name, it)
+                dialog = Dlg.Info("Could not install " + emu.name, "The download did not work. Check the internet connection and try again. The details are in the launch log (Settings, System).", bad = true)
+            }
         }
     }
 
@@ -2186,13 +2208,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun sayAgain(what: Int, art: Boolean, details: Boolean?) {
         val none = "Details need a key. Enter one in Settings, Artwork"
         when {
-            what == 0 -> say(if (art) "Artwork updated" else "No new artwork found")
-            what == 1 -> if (details == null) fail(none) else say(if (details) "Details updated" else "No new details found")
-            details == null -> say((if (art) "Artwork updated. " else "No new artwork found. ") + none, 5000)
+            what == 0 -> if (art) say("Artwork updated") else tell("No new artwork found")
+            what == 1 -> if (details == null) fail(none) else if (details) say("Details updated") else tell("No new details found")
+            details == null -> say((if (art) "Artwork updated. " else "No new artwork. ") + "Details need a key, see Settings, Artwork", 5000, ok = if (art) true else null)
             art && details -> say("Artwork and details updated")
             art -> say("Artwork updated. No new details found")
             details -> say("Details updated. No new artwork found")
-            else -> say("No new artwork or details found")
+            else -> tell("No new artwork or details found")
         }
     }
 
@@ -2257,6 +2279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmWith(letter: String) = set { x -> x.copy(nintendoLayout = Letters.of(x).layout(letter), confirmLetter = if (x.confirmLetter.isBlank()) "" else letter) }
 
     companion object {
+        private const val NO_ANSWER = "No source answered. Check the internet, then try again"
         const val LEARN_CONFIRM_TITLE = "Press the button you use to confirm"
     }
 
@@ -2284,7 +2307,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val where = "Saved " + it.file.name
                     if (it.missing == 0) say(where) else say(where + ". " + notCopied(it.missing), 6000)
                 }
-                    .onFailure { fail("Backup failed: " + (it.message ?: "")) }
+                    .onFailure { failed("The backup could not be saved. Check that there is free space", "backup", it) }
             }
         }
     }
@@ -2298,7 +2321,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val step = firstRunStep
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Backup.restore(store, f, coversDir, Suite.find().map { it.dir }, setup) } }
-            r.onFailure { fail("Restore failed: " + (it.message ?: "")); return@launch }
+            r.onFailure { failed("This backup could not be read. Your library is as it was", "restore", it); return@launch }
             val done = "Restored" + (r.getOrNull() ?: 0).let { if (it == 0) "" else ". " + counted(it, "picture") + " of yours " + (if (it == 1) "is" else "are") + " not beside the backup" }
             if (setup) {
                 // the setup goes on with its next step; its end fetches the artwork
@@ -2335,7 +2358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             r.onSuccess { (d, res) ->
                 store.replace(d)
                 say("Imported " + res.favorites + " favorites, " + res.covers + " covers, " + res.commands + " launch commands")
-            }.onFailure { fail("Import failed: " + (it.message ?: "")) }
+            }.onFailure { failed("Nothing came over. Check that it is the right folder", "import", it) }
         }
     }
 
@@ -2352,8 +2375,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ?.let { runCatching { Json { ignoreUnknownKeys = true }.decodeFromString(UpdateInfo.serializer(), it) }.getOrNull() }
         ?.takeIf { !BuildConfig.FIRELIGHT && Updater.isNewer(it.version, BuildConfig.VERSION_NAME) && (!it.prerelease || testVersions()) }
 
+    /** Whether Android lets Hearth install an app. */
+    internal var mayInstall: () -> Boolean = { ctx.packageManager.canRequestPackageInstalls() }
+    /** Back from Android's page for "Install apps", where the player allowed it: the update that waited for that goes on by itself. Also when Hearth had to start anew meanwhile. */
+    internal fun goOnWithUpdate() {
+        val since = updateNotes.getLong("waits", 0)
+        if (since == 0L) return
+        updateNotes.edit().remove("waits").apply()
+        if (System.currentTimeMillis() - since < 10 * 60_000 && update?.newer == true && mayInstall()) installUpdate()
+    }
+
     /** At the start and whenever Hearth comes back to the front: looks for a new version, at most once a day. No answer does not count. */
     fun checkUpdateIfDue() {
+        goOnWithUpdate()
         val s = data.value.settings
         if (s.autoUpdate && s.firstRunDone && Updater.due(updateNotes.getLong("last", 0), System.currentTimeMillis())) checkUpdate(false)
     }
@@ -2382,7 +2416,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure {
                 if (asked) {
                     updateAnswer = FireUpdateAnswer.Unreachable
-                    if (!Updater.repo(s).contains('/')) fail(it.message ?: "Could not check")
+                    noteError("looking for an update", it)
+                    if (!Updater.repo(s).contains('/')) fail("Write where updates come from as owner/name")
                 }
             }
         }
@@ -2400,7 +2435,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun tellUpdate() {
         val u = update ?: return
         updateNotes.edit().putString("told", u.version).apply()
-        say("Version " + u.version + " is available. See Settings, System", 5000)
+        tell("Hearth " + u.version + " is available. See Settings, System", 5000)
     }
 
     /** The one row under Updates, for the kit to draw. */
@@ -2409,7 +2444,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         download?.takeIf { it.own }?.let { FireDownload(it.progress) },
     )
     fun pressUpdate() {
-        if (download?.own == true) say("The update is downloading") else if (update?.newer == true) dialog = Dlg.Update else checkUpdate()
+        if (download?.own == true) tell(fireStillDownloading(download?.progress)) else if (update?.newer == true) dialog = Dlg.Update else checkUpdate()
     }
 
     /** The installed version. The test build of a version has the same text. */
@@ -2423,7 +2458,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installUpdate() {
         val u = update ?: return
-        if (download != null) { say("Another download is running"); return }
+        // pressed again: never a second download into the same file
+        if (download != null) { tell(if (download?.own == true) fireStillDownloading(download?.progress) else "Another download is running"); return }
+        if (!mayInstall()) {
+            dialog = Dlg.Confirm(
+                "Allow Hearth to install apps",
+                "Android needs your OK once before Hearth can install its update. Turn on \"Allow from this source\" and come back: the update then goes on by itself.",
+                danger = false, yes = "Continue", no = "Not now",
+            ) {
+                updateNotes.edit().putLong("waits", System.currentTimeMillis()).apply()
+                runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            return
+        }
         viewModelScope.launch {
             download = Download("Version " + u.version + " is available", "Downloading from GitHub", own = true)
             busy = "Downloading and verifying"
@@ -2432,7 +2479,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val problem = if (r.isSuccess) backupForUpdate() else null
             busy = null
             download = null
-            val apk = r.getOrElse { fail(it.message ?: "Update failed"); return@launch }
+            val apk = r.getOrElse {
+                failed(if ("Checksum" in it.message.orEmpty()) "The download was damaged and was thrown away. Try again" else "The update could not be loaded. Check the internet, then try again", "update", it)
+                return@launch
+            }
             if (problem == null) Updater.install(ctx, apk)
             else dialog = Dlg.Confirm("Update without a backup?", problem, danger = false, careful = true, yes = "Update anyway", no = "Not now") { Updater.install(ctx, apk) }
         }
@@ -2444,7 +2494,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = try { withContext(Dispatchers.IO) { if (suiteAway()) null else runCatching { Backup.beforeUpdate(store, suiteDir()) } } } finally { weeklyLock.unlock() }
         r ?: return "Hearth makes a backup before every update, but the Hearth folder was not found. If it is on an SD card, check that the card is in."
         r.onSuccess { w -> if (w != null && w.missing > 0) fail("Backup saved. " + notCopied(w.missing)) }
-        return r.exceptionOrNull()?.let { "Hearth makes a backup before every update, but this one failed" + (it.message?.let { m -> ": $m" } ?: ".") }
+        return r.exceptionOrNull()?.let { noteError("backup before the update", it); "Hearth makes a backup before every update, but this one could not be saved. Check that there is free space." }
     }
 
     /** Opens a page in the browser. */
@@ -2489,7 +2539,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             busy = null
             r.onSuccess { list ->
-                if (list.isEmpty()) { fail("No profiles found"); return@onSuccess }
+                if (list.isEmpty()) { tell("There are no new definitions"); return@onSuccess }
                 val summary = list.joinToString("\n") { e ->
                     "• " + e.name + ": " + (e.spec?.let { LaunchEngine.specToCommand(it) } ?: e.kind.name.lowercase())
                 }
@@ -2497,7 +2547,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     store.update { it.copy(onlineProfiles = list.map { e -> e.copy(verified = false) }) }
                     say("Profiles applied")
                 }
-            }.onFailure { fail("Could not download the profiles: " + (it.message ?: "")) }
+            }.onFailure { failed("The definitions could not be loaded. Check the internet, then try again", "definitions", it) }
         }
     }
 
@@ -2604,8 +2654,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun endTour() {
+        // The tour went through other pages, so what had the focus before is not there any more: without this it fell on the first thing of Home, the search.
+        afterTour = true
+        focusAfterDialog(homeFocus)
         dialog = null
         stack = homeStack()
+        viewModelScope.launch {
+            delay(200)
+            if (dialog == null && current is Screen.Platforms) runCatching { homeFocus.requestFocus() }
+            delay(200)
+            afterTour = false
+        }
     }
 
     /** The one-time tip that is due, or null. Only on the home screens, with nothing else open. [artWaited]: the covers had time to arrive. */

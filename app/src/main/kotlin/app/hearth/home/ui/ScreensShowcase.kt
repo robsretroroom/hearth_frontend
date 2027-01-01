@@ -5,7 +5,6 @@ import app.hearth.home.ui.firelight.fireListFade
 import app.hearth.home.ui.firelight.FireLogoSpec
 import app.hearth.home.ui.firelight.FireGameWords
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.BasicText
 import app.hearth.home.ui.firelight.fireTitle
@@ -100,6 +99,7 @@ import app.hearth.home.ui.firelight.FireType
 import app.hearth.home.ui.firelight.FireVeil
 import app.hearth.home.ui.firelight.fireBlur
 import app.hearth.home.ui.firelight.fireGameTitle
+import app.hearth.home.ui.firelight.FireWideSpec
 
 internal fun fileOf(path: String?): File? = path?.let { File(it) }?.takeIf { it.exists() }
 
@@ -215,25 +215,19 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
             @Composable
             fun Title() {
                 if (logo != null) {
-                    // logos come in every shape and often have empty margins: trim the margins, then size by area,
-                    // so a wide wordmark and a tall emblem look about equally big
-                    val ratio = remember(logo) { logoRatio(logo) }.coerceIn(0.4f, 8f)
-                    val k = if (compact) 0.75f else 1f
-                    // compact emblems get 30000 units of area; the wider the logo, the less it gets, because a long wordmark looks bigger than its area says
-                    val area = 30000f * (if (ratio > 1.5f) Math.pow((1.5f / ratio).toDouble(), 0.4).toFloat() else 1f)
-                    val h = (kotlin.math.sqrt(area / ratio) * k).coerceIn(36f * k, 150f * k)
+                    // logos come in every shape and often have empty margins: trim the margins, then size by area
                     // the widest it may be: from 7 units before Play to 7 units after the "..." button
                     val edge = 7f
-                    val w = (h * ratio).coerceAtMost(actionsDp + 2 * edge)
+                    val size = app.hearth.home.ui.firelight.fireLogoSize(remember(logo) { logoRatio(logo) }, (actionsDp + 2 * edge).dp, compact)
                     val ctx = androidx.compose.ui.platform.LocalContext.current
-                    Box(atName.offset(x = (-edge).dp).height((w / ratio).dp).width(w.dp), contentAlignment = Alignment.Center) {
+                    Box(atName.offset(x = (-edge).dp).size(size), contentAlignment = Alignment.Center) {
                         // the same soft halo as behind a written name, in the logo's own shape
                         if (onArt) {
-                            val lh = w / ratio
+                            val lh = size.height.value
                             val tint = p.fire.bg.toArgb()
                             AsyncImage(
                                 remember(logo, tint) { coil.request.ImageRequest.Builder(ctx).data(logo).transformations(TrimTransformation, HaloTransformation(tint)).build() },
-                                null, Modifier.requiredSize((w + 2 * HaloTransformation.PAD * lh).dp, (lh * (1 + 2 * HaloTransformation.PAD)).dp), contentScale = ContentScale.Fit,
+                                null, Modifier.requiredSize((size.width.value + 2 * HaloTransformation.PAD * lh).dp, (lh * (1 + 2 * HaloTransformation.PAD)).dp), contentScale = ContentScale.Fit,
                             )
                         }
                         AsyncImage(
@@ -262,18 +256,21 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
             }
 
             @Composable
+            fun Played(modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FireEmberDot(last != null, p.fire)
+                SubLabel(played, size = FireType.SMALL, maxLines = 1)
+            }
+
+            @Composable
             fun Details(modifier: Modifier) {
                 Column(modifier) {
                     if (meta.isNotEmpty()) {
-                        if (compact) meta.forEach { (k, v) -> Label(k, size = FireType.CAPS, color = LocalPal.current.sub); Label(v, size = FireType.BODY, maxLines = 2) } else MetaColumns(meta)
+                        MetaColumns(meta)
                     }
-                    if (!m?.summary.isNullOrBlank()) Label(m?.summary ?: "", Modifier.padding(top = 10.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.88f), maxLines = if (compact) 6 else 3)
+                    if (!m?.summary.isNullOrBlank()) Label(m?.summary ?: "", Modifier.padding(top = 10.dp), FireType.BODY, LocalPal.current.text.copy(alpha = 0.88f), maxLines = 3)
                     // on a picture this line stands beside the hints, so it ends before them: all four take about 375
-                    val most = if (onArt && !compact) LocalScreenSize.current.width - 28.dp * 2 - 400.dp else 2000.dp
-                    Row(Modifier.padding(top = 10.dp).widthIn(max = most), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FireEmberDot(last != null, p.fire)
-                        SubLabel(played, size = FireType.SMALL, maxLines = 1)
-                    }
+                    val most = if (onArt) LocalScreenSize.current.width - 28.dp * 2 - 400.dp else 2000.dp
+                    Played(Modifier.padding(top = 10.dp).widthIn(max = most))
                 }
             }
 
@@ -284,7 +281,7 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     // the same height as in Showcase: there Play sits above the row of buttons, or above the hints
                     bottom = if (compact && !LocalController.current) 96.dp else 14.dp,
                     logoBox = { w, h ->
-                        FireLogoBox(g.title, p.fire, w, h, titleSize = 46f, logoAspect = if (logo == null) null else 1f, center = true, logo = {
+                        FireLogoBox(g.title, p.fire, w, h, titleSize = FireType.GAME_TITLE.value, logoAspect = if (logo == null) null else 1f, center = true, logo = {
                             // trimmed of its empty margins, as big as the box allows
                             AsyncImage(
                                 coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(logo).transformations(TrimTransformation).build(),
@@ -294,22 +291,31 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
                     },
                     cover = if (cover != null) ({ mod -> CoverArt(cover, g.title, shape, mod, radius = FireSpec.TILE_RADIUS) }) else null,
                 ) {
-                    HButton({ vm.play(g) }, Modifier.weight(1f).focusRequester(fr), icon = FireIcons.play, iconFilled = true, label = "Play", kind = BtnKind.Page, size = 50.dp)
-                    HButton({ vm.toggleFavorite(g) }, icon = Icons.star, iconFilled = fav, iconColor = if (fav) favColor() else null, size = 50.dp)
-                    HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = 50.dp)
+                    HButton({ vm.play(g) }, Modifier.weight(1f).focusRequester(fr), icon = FireIcons.play, iconFilled = true, label = "Play", kind = BtnKind.Page, size = FireWideSpec.BUTTON)
+                    HButton({ vm.toggleFavorite(g) }, icon = Icons.star, iconFilled = fav, iconColor = if (fav) favColor() else null, size = FireWideSpec.BUTTON)
+                    HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = FireWideSpec.BUTTON)
                 }
             } else if (compact) {
-                val page = rememberScrollState()
-                Column(Modifier.fillMaxSize().fireListFade(page).verticalScroll(page).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (hero == null && cover != null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.height(170.dp))
-                    Title()
-                    Actions()
-                    Details(Modifier.fillMaxWidth())
+                // 4:3 and square: as on a wide screen the words stand low. The text about the game gives way, so when it was played is always in view
+                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Bottom) {
+                    val narrow = LocalScreenSize.current.width < 600.dp
+                    if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3" || narrow) 0.5f else 0.7f).align(Alignment.Bottom), radius = 18.dp)
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)) {
+                        Title()
+                        Actions()
+                        if (meta.isNotEmpty()) MetaFacts(meta)
+                        val about = m?.summary
+                        if (!about.isNullOrBlank()) BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                            val lines = (maxHeight / 21.dp).toInt().coerceAtMost(3)
+                            if (lines > 0) Label(about, size = FireType.BODY, color = LocalPal.current.text.copy(alpha = 0.88f), maxLines = lines)
+                        }
+                        Played(Modifier)
+                    }
                 }
             } else {
                 Row(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                     // a 4:3 cover stays lower, so the words beside it keep their room
-                    if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3") 0.62f else 0.8f).align(Alignment.Bottom), radius = 20.dp)
+                    if (hero == null) CoverArt(cover, g.title, sys?.artRatio ?: "2:3", Modifier.fillMaxHeight(if (sys?.artRatio == "4:3") 0.62f else 0.8f).align(Alignment.Bottom), radius = 18.dp)
                     // on a picture the words stand lower, down to the height of the hints, so more of it stays free
                     Column(Modifier.weight(1f).offset(y = if (onArt) 36.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Title()
@@ -443,9 +449,7 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
             bleed = !upright() && g != null && !noArt,
         ) {
             if (games.isEmpty()) {
-                if (special) NoneYet(s.systemId == "__fav") else EmptyState("No games found", "Check the platform's folder, then press Look for new games.") {
-                    CButton(LOOK_FOR_GAMES, { vm.rescan() }, Modifier.focusRequester(fr), page = true)
-                }
+                if (special) NoneYet(s.systemId == "__fav") else NoGames(vm, s.systemId, fr)
             } else if (noArt) {
                 EmptyState("Showcase looks best with artwork", "It shows a large background picture of each game. Those come from SteamGridDB, which needs a free key. For another look, open the menu and choose View.") {
                     CButton("Add SteamGridDB key", { vm.openSettingsPage(SettingsPages.ARTWORK) }, Modifier.focusRequester(fr), page = true)
@@ -459,8 +463,9 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
     }
 }
 
+/** The sign on the cover of the game played last, at the bottom left. It goes while the game's name lies there. */
 @Composable
-private fun LastPlayedChip(modifier: Modifier = Modifier) {
+internal fun LastPlayedChip(modifier: Modifier = Modifier) {
     val p = LocalPal.current
     Box(modifier.clip(RoundedCornerShape(50)).background(p.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
         Label("Last played", size = FireType.CAPS, color = p.onAccent, weight = FontWeight.SemiBold)
@@ -481,7 +486,7 @@ internal fun WidePicture(vm: AppViewModel, g: GameEntry, ratio: String, modifier
                 AsyncImage(coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(cover).allowHardware(false).transformations(BlurTransformation(20)).build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 AsyncImage(cover, g.title, Modifier.fillMaxHeight().aspectRatio(ratioValue(ratio)).align(Alignment.Center), contentScale = ContentScale.Crop)
             }
-            else -> Label(g.title, Modifier.align(Alignment.Center).padding(16.dp), 20.sp, LocalPal.current.sub, maxLines = 3)
+            else -> Label(g.title, Modifier.align(Alignment.Center).padding(16.dp), FireType.COVER_NAME, LocalPal.current.sub, maxLines = 3)
         }
     }
 }
@@ -515,7 +520,7 @@ private fun ShowcaseLandscape(
             Column(Modifier.padding(LocalCameraSides.current).padding(horizontal = 28.dp)) {
                 // the name in words over the whole width, a long one on two lines: the cover right below already carries the logo
                 BasicText(
-                    g.title, Modifier.padding(bottom = 6.dp), style = fireTitle(FireType.SHOWCASE_TITLE, p.fire.text).copy(lineHeight = FireType.SHOWCASE_TITLE, letterSpacing = (-0.03).em),
+                    g.title, Modifier.padding(bottom = 6.dp), style = fireTitle(FireType.SHOWCASE_TITLE, p.fire.text).copy(lineHeight = FireType.SHOWCASE_TITLE),
                     maxLines = if (boxH > 290.dp) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 SubLabel(info, Modifier.padding(bottom = 4.dp), FireType.BODY, 1)
@@ -540,7 +545,7 @@ private fun ShowcaseLandscape(
                     },
                 RoundedCornerShape(0.dp), plain = true, onLongClick = { vm.dialog = Dlg.GameMenu(g) },
             ) {
-                LazyRow(Modifier.fillMaxWidth().height(rowH + 24.dp), state = rowState, contentPadding = PaddingValues(start = 28.dp + cameraStart(), end = 28.dp + cameraEnd(), top = FireSpec.EDGE, bottom = FireSpec.EDGE), horizontalArrangement = Arrangement.spacedBy(20.dp), userScrollEnabled = true) {
+                LazyRow(Modifier.fillMaxWidth().height(rowH + 24.dp), state = rowState, contentPadding = PaddingValues(start = 28.dp + cameraStart(), end = 28.dp + cameraEnd(), top = FireSpec.EDGE, bottom = FireSpec.EDGE), horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), userScrollEnabled = true) {
                     itemsIndexed(games, key = { _, x -> x.id }) { i, x ->
                         val on = i == at
                         val isLast = x.id == lastId && i == 0
@@ -558,7 +563,8 @@ private fun ShowcaseLandscape(
                             // the wide capsule of the game played last
                             Box((if (on) Modifier.tourTarget(vm, "game") else Modifier).height(rowH).aspectRatio(WIDE).then(ring).clip(shape).background(p.solid).then(tap)) {
                                 WidePicture(vm, x, ratio, Modifier.fillMaxSize())
-                                LastPlayedChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
+                                // without any picture the name lies over it
+                                if (fileOf(xm?.wide) != null || fileOf(xm?.hero) != null || vm.coverOf(x) != null) LastPlayedChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
                                 if (xm?.favorite == true) FavStar(Modifier.align(Alignment.TopEnd).padding(8.dp), 18.dp)
                             }
                         } else {
@@ -609,7 +615,7 @@ private fun ShowcasePortrait(
         // On a phone the cover takes the room there is and Play sits at the bottom, near the thumb. The room for the words is a fixed amount,
         // so the cover keeps its size from game to game. A short screen keeps the smaller cover and scrolls.
         val tall = this.maxHeight >= 560.dp
-        val coverH = if (tall) minOf(this.maxHeight - FireLogoSpec.WORDS - 126.dp, boxW * FireLogoSpec.SHOWCASE_COVER / ratioValue(ratio)) else (this.maxHeight * 0.40f).coerceIn(190.dp, 340.dp)
+        val coverH = if (tall) minOf(this.maxHeight - FireLogoSpec.WORDS - 132.dp, boxW * FireLogoSpec.SHOWCASE_COVER / ratioValue(ratio)) else (this.maxHeight * 0.40f).coerceIn(190.dp, 340.dp)
         val coverW = coverH * ratioValue(ratio)
         val page = rememberScrollState()
         Column((if (tall) Modifier.fillMaxSize() else Modifier.fillMaxSize().fireListFade(page).verticalScroll(page)).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -648,7 +654,7 @@ private fun ShowcasePortrait(
                     ) {
                         CoverArt(remember(x.id, d.meta[x.id]?.cover) { vm.coverOf(x) }, x.title, ratio, Modifier.height(coverH), uniform = special, radius = FireSpec.TILE_RADIUS)
                         // the same places as held sideways: the chip at the bottom left, the star at the top right
-                        if (x.id == lastId) LastPlayedChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
+                        if (x.id == lastId && vm.coverOf(x) != null) LastPlayedChip(Modifier.align(Alignment.BottomStart).padding(8.dp))
                         if (d.meta[x.id]?.favorite == true) FavStar(Modifier.align(Alignment.TopEnd).padding(8.dp), 18.dp)
                     }
                 }
@@ -660,9 +666,9 @@ private fun ShowcasePortrait(
             )
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) {
                 Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HButton({ vm.play(g) }, Modifier.weight(1f), icon = FireIcons.play, iconFilled = true, label = "Play", kind = BtnKind.Page, size = 50.dp)
-                    HButton({ vm.toggleFavorite(g) }, icon = Icons.star, iconFilled = fav, iconColor = if (fav) favColor() else null, size = 50.dp)
-                    HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = 50.dp)
+                    HButton({ vm.play(g) }, Modifier.weight(1f), icon = FireIcons.play, iconFilled = true, label = "Play", kind = BtnKind.Page, size = FireWideSpec.BUTTON)
+                    HButton({ vm.toggleFavorite(g) }, icon = Icons.star, iconFilled = fav, iconColor = if (fav) favColor() else null, size = FireWideSpec.BUTTON)
+                    HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = FireWideSpec.BUTTON)
                 }
             }
         }

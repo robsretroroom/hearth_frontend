@@ -338,16 +338,14 @@ private fun Overlays(vm: AppViewModel) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Row(
-                    Modifier.padding(top = LocalTopInset.current + 6.dp).padding(horizontal = 16.dp).widthIn(max = 400.dp).fillMaxWidth()
-                        .fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp),
+                    // as high as the header, so it covers nothing of the page
+                    Modifier.padding(top = LocalTopInset.current + 6.dp).padding(horizontal = 16.dp).widthIn(max = 400.dp).fillMaxWidth().height(FireSpec.HEADER - 12.dp)
+                        .fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     FireEmberDot(true, p.fire)
                     FireDownloading(dl.progress, p.fire, false, Modifier.weight(1f), LocalAnim.current) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Label(dl.name, size = FireType.BODY, weight = FontWeight.SemiBold)
-                            SubLabel(dl.sub, size = FireType.SMALL)
-                        }
+                        Label(dl.name, size = FireType.BODY, weight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -363,20 +361,20 @@ private fun Overlays(vm: AppViewModel) {
                 Modifier.padding(top = LocalTopInset.current + 6.dp).height(44.dp).fireSolid(p.fire, RoundedCornerShape(50)).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                app.hearth.home.ui.firelight.FireWorkEmber(app.hearth.home.ui.firelight.FireWork.Working, p.fire, animate = LocalAnim.current)
                 Label(busy ?: "", size = FireType.BODY)
                 if (vm.stoppable) {
-                    Label("Stop (" + LocalLetters.current.of("B") + ")", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), FireType.BODY, p.accent, FontWeight.SemiBold)
+                    Label("Stop", Modifier.clip(RoundedCornerShape(50)).clickable { vm.stopFetch() }.padding(horizontal = 6.dp, vertical = 8.dp), FireType.BODY, p.accent, FontWeight.SemiBold)
                 }
             }
         }
     }
     AnimatedVisibility(toast != null, enter = appears(), exit = goes()) {
-        // one line on the kit's pill, FireSpec.EDGE above the bar; a message too long for one line keeps all its words
-        val text = toast ?: ""
-        val room = LocalScreenSize.current.width - 56.dp
-        Box(Modifier.fillMaxSize().padding(bottom = vm.setupMessage ?: (FireSpec.BAR + FireSpec.EDGE)), contentAlignment = Alignment.BottomCenter) {
-            if (text.length * 7.6f + 40f < room.value) FireMessage(text, p.fire, ok = null)
-            else Box(Modifier.padding(horizontal = 28.dp).fireSolid(p.fire, RoundedCornerShape(FireSpec.CARD_RADIUS)).padding(horizontal = 20.dp, vertical = 12.dp)) { Label(text, size = FireType.BODY, maxLines = 4) }
+        // while it fades out it keeps its words
+        val last = remember { arrayOf<Any?>("", null) }
+        if (toast != null) { last[0] = toast; last[1] = vm.toastOk }
+        Box(Modifier.fillMaxSize().padding(bottom = vm.setupMessage ?: (barRoom(vm) + FireSpec.EDGE)).padding(horizontal = 16.dp), contentAlignment = Alignment.BottomCenter) {
+            FireMessage(last[0] as String, p.fire, ok = last[1] as Boolean?)
         }
     }
 }

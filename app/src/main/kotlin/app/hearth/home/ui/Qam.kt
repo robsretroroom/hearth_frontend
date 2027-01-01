@@ -7,8 +7,7 @@ import app.hearth.home.ui.firelight.FireQuickGrip
 import app.hearth.home.ui.firelight.FireQuickMotion
 import app.hearth.home.ui.firelight.fireInk
 import app.hearth.home.ui.firelight.markAsIcon
-import androidx.compose.foundation.layout.requiredSize
-import app.hearth.home.ui.firelight.fireBarFade
+import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.RadioNames
 import app.hearth.home.ui.firelight.FireIcons
 import androidx.compose.ui.geometry.Rect
@@ -72,6 +71,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.hearth.home.ui.firelight.fireListFade
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -107,7 +109,6 @@ import app.hearth.home.ThemeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.hearth.home.ui.firelight.FireType
-import androidx.compose.ui.unit.sp
 
 /** Opens the Quick Access Menu, or null while it is switched off. */
 val LocalQamOpen = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -134,7 +135,6 @@ private object QIcons {
     val reboot = listOf("M20 12a8 8 0 1 1-2.3-5.7", "M20 4v5h-5")
     val power = listOf("M12 3v8", "M6.3 6.3a8 8 0 1 0 11.4 0")
     val play = listOf("M8 5l11 7-11 7z")
-    val star = listOf("M12 3l2.7 5.600 6.100.8-4.500 4.300 1.100 6.100L12 16.800 6.600 19.800l1.100-6.100L3.200 9.400l6.100-.8z")
 }
 
 private fun startIntent(ctx: Context, i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
@@ -272,6 +272,11 @@ fun QamPanel(vm: AppViewModel) {
             }
             else -> select
         }
+        val bar = @Composable {
+            // a tap on the B hint closes the menu, or stops changing a slider
+            val tapBack = { app.hearth.home.Sounds.tap(FireSound.Back) { val stop = vm.qamCancel; if (stop != null) stop() else close() } }
+            androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { HintBar(hints) }
+        }
         Box(place.fireQuickPlace(vm.qamSlide, compact)) {
         Column(
             Modifier.fillMaxSize().clip(shape).quickPanel(p.fire, compact)
@@ -291,15 +296,15 @@ fun QamPanel(vm: AppViewModel) {
                 }
                 QamHeader(title, sub, Modifier.padding(horizontal = 18.dp))
                 QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, onItem)
+                // from below the menu covers the bar of the page: its hints stand inside it, at the lower edge
+                if (LocalController.current) bar()
             } else {
                 Row(Modifier.fillMaxSize().padding(end = cameraEnd())) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(Modifier.fillMaxWidth().padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 16.dp), horizontalArrangement = Arrangement.End) { StatusBar() }
                         QamHeader(title, sub, Modifier.padding(start = FireQuickSpec.CONTENT_START, end = 14.dp, top = 8.dp, bottom = 8.dp))
                         QamContent(vm, d, tab, Modifier.weight(1f).tourTarget(vm, "qam-content").focusRequester(listFr).focusGroup(), leave, onItem)
-                        // a tap on the B hint closes the menu, or stops changing a slider
-                        val tapBack = { app.hearth.home.Sounds.tap(FireSound.Back) { val stop = vm.qamCancel; if (stop != null) stop() else close() } }
-                        androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { Box(Modifier.offset(x = 4.dp)) { HintBar(hints) } } // in line with the content
+                        Box(Modifier.offset(x = 4.dp)) { bar() } // in line with the content
                     }
                     Column(
                         Modifier.width(64.dp).fillMaxHeight().padding(top = 16.dp).onFocusChanged { railFocused = it.hasFocus }.focusGroup(),
@@ -356,7 +361,7 @@ private fun RailButton(vm: AppViewModel, id: String, active: Boolean, req: Focus
     Box {
         FocusBox(
             { vm.qamTab = id; fm.moveFocus(if (compact) FocusDirection.Down else FocusDirection.Left) },
-            Modifier.size(44.dp).focusRequester(req), CircleShape,
+            Modifier.size(44.dp).focusRequester(req).semantics { contentDescription = qamTabs.find { it.first == id }?.second ?: id }, CircleShape,
             background = if (active) p.accent.copy(alpha = 0.22f) else p.btn, onFocus = { if (vm.qamTab != id) app.hearth.home.Sounds.play(FireSound.Tab); vm.qamTab = id },
         ) {
             SvgIcon(QIcons.tab[id] ?: Icons.settings, Modifier.align(Alignment.Center), 20.dp, if (LocalItemFocused.current) p.fire.onFocusAccent else if (active) p.accent else p.sub, 2f)
@@ -372,25 +377,12 @@ private fun QamContent(
     onItem: (String, String?) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
-    // a focused row is scrolled in with some air around it, so its ring is never cut off by the edge or the hint bar
-    val spec = remember(margin) {
-        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val end = offset + size
-                return when {
-                    size + 2 * margin > containerSize -> offset
-                    offset < margin -> offset - margin
-                    end > containerSize - margin -> end - (containerSize - margin)
-                    else -> 0f
-                }
-            }
-        }
-    }
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
-        LazyColumn(modifier.fillMaxWidth().fireBarFade(), contentPadding = PaddingValues(
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // it fades where it goes on, at the top too, and the row with the focus keeps clear of that
+    Airy {
+        LazyColumn(modifier.fillMaxWidth().fireListFade(list), list, contentPadding = PaddingValues(
             // beside the round tabs the same room on both sides: 18 from the handle, and 18 to the buttons (8 here, 10 in their bar)
-            start = if (LocalCompact.current) 18.dp else FireQuickSpec.CONTENT_START, end = if (LocalCompact.current) 18.dp else FireQuickSpec.ROOM - 10.dp, top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            start = if (LocalCompact.current) 18.dp else FireQuickSpec.CONTENT_START, end = if (LocalCompact.current) 18.dp else FireQuickSpec.ROOM - 10.dp, top = 12.dp, bottom = FireSpec.LIST_AIR), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 "apps" -> appsTab(vm, close)
                 "activity" -> activityTab(vm, d, onItem)
@@ -406,18 +398,13 @@ private fun QamContent(
 /** A row of the menu, the kit's FireQuickRow: an icon, the title with a second line, a value or a tag, and "›" when it opens something. */
 @Composable
 private fun QRow(
-    title: String, sub: String? = null, value: String? = null, icon: List<String>? = null, chevron: Boolean = false, /** Hearth's own logo in place of an icon. */ logo: Boolean = false,
+    title: String, sub: String? = null, value: String? = null, icon: List<String>? = null, chevron: Boolean = false, 
     tag: String? = null, onFocus: (() -> Unit)? = null, /** Switches the device off: red. */ danger: Boolean = false, onClick: () -> Unit,
 ) {
     val f = LocalPal.current.fire
     FocusBox(onClick, Modifier.fillMaxWidth(), plain = true, onFocus = onFocus) {
         val on = LocalItemFocused.current
-        FireQuickRow(title, f, on, icon = icon, sub = sub, animate = LocalAnim.current, danger = danger, leading = if (!logo) null else ({
-            // as wide as an icon, so the names stay in line; the logo itself is a little bigger, else the gaps between its stones close
-            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                app.hearth.home.ui.firelight.FireMark(app.hearth.home.ui.firelight.FireApp.Hearth, f.markAsIcon(fireInk(on, f.onFocusAccent, f.text, LocalAnim.current)), 22.dp, Modifier.requiredSize(22.dp), label = null)
-            }
-        }), trailing = {
+        FireQuickRow(title, f, on, icon = icon, sub = sub, animate = LocalAnim.current, danger = danger, trailing = {
             val c = if (danger) f.onDanger.copy(alpha = 0.88f) else fireInk(on, f.onFocusSub, f.sub, LocalAnim.current)
             Row(Modifier.widthIn(max = 170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val text = value ?: tag
@@ -891,14 +878,14 @@ private fun MediaCard(m: MediaInfo, onItem: (String, String?) -> Unit) {
             }
         }
         if (m.dur > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label(clock(pos), size = 10.sp, color = LocalPal.current.sub)
+            Label(clock(pos), size = FireType.CAPS, color = LocalPal.current.sub)
             FireBarTrack(pos.toFloat() / m.dur, p.fire, p.text.copy(alpha = 0.16f), Modifier.weight(1f), height = 4.dp)
-            Label(clock(m.dur), size = 10.sp, color = LocalPal.current.sub)
+            Label(clock(m.dur), size = FireType.CAPS, color = LocalPal.current.sub)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             HButton({ Notifs.previous() }, icon = FireIcons.previous, size = 40.dp, onFocus = { onItem("media", null) })
             Box(Modifier.width(18.dp))
-            HButton({ Notifs.playPause() }, icon = if (m.playing) FireIcons.pause else QIcons.play, kind = BtnKind.Page, size = 46.dp, onFocus = { onItem("media", null) })
+            HButton({ Notifs.playPause() }, icon = if (m.playing) FireIcons.pause else QIcons.play, kind = BtnKind.Page, size = 46.dp, spoken = if (m.playing) "Pause" else "Play", onFocus = { onItem("media", null) })
             Box(Modifier.width(18.dp))
             HButton({ Notifs.next() }, icon = FireIcons.next, size = 40.dp, onFocus = { onItem("media", null) })
         }

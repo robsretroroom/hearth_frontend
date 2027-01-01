@@ -108,7 +108,8 @@ fun SwitcherScreen(vm: AppViewModel) {
         when {
             vm.runningState == 1 -> EmptyState("Looking for running apps…", "This takes a moment.")
             vm.runningState == 3 -> EmptyState("Root did not answer", "Check that Hearth is allowed in Magisk, then try again.") {
-                CButton("Try again", { vm.requestRoot { ok -> if (ok) vm.loadRunning() } }, page = true)
+                CButton("Try again", { vm.requestRoot { ok -> if (ok) vm.loadRunning() } }, Modifier.focusRequester(rememberAutoFocus()), page = true)
+                CButton("Back", { vm.back() })
             }
             list.isEmpty() -> EmptyState("No other apps are open", "Apps you start show up here.")
             else -> {

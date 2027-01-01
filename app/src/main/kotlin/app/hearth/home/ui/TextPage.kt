@@ -73,17 +73,18 @@ import app.hearth.home.ui.firelight.fireSearchKey
 internal fun HearthKeys(
     fr: FocusRequester, shift: Boolean, keyDp: Dp, keyGap: Dp, // [fr] is Q, where typing starts
     type: (Char) -> Unit, turnShift: () -> Unit, space: () -> Unit, delete: () -> Unit, clear: () -> Unit,
-    onKeys: ((Boolean) -> Unit)? = null, onKey: ((FocusRequester) -> Unit)? = null,
+    onKeys: ((Boolean) -> Unit)? = null, /** The rows and the height of a key: fewer and lower on a low screen, see the kit's fireSearchLow. */ rows: List<String> = if (shift) FireKeys.SHIFTED else FireKeys.PLAIN, high: Dp = keyDp,
+    onKey: ((FocusRequester) -> Unit)? = null,
 ) {
     val p = LocalPal.current
     val width = keyDp * 10 + keyGap * 9
     Column(Modifier.width(width).then(if (onKeys == null) Modifier else Modifier.onFocusChanged { onKeys(it.hasFocus) })) {
-        (if (shift) FireKeys.SHIFTED else FireKeys.PLAIN).forEachIndexed { r, row ->
+        rows.forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(keyGap), modifier = Modifier.padding(bottom = keyGap)) {
                 row.forEachIndexed { c, ch ->
                     val own = remember { FocusRequester() }
                     FocusBox({ type(ch) }, (if (r == 1 && c == 0) Modifier.focusRequester(fr) else Modifier).focusRequester(own), onFocus = { onKey?.invoke(own) }, plain = true) {
-                        FireKey(ch.toString(), p.fire, LocalItemFocused.current, size = keyDp, animate = LocalAnim.current)
+                        FireKey(ch.toString(), p.fire, LocalItemFocused.current, size = high, width = keyDp, animate = LocalAnim.current)
                     }
                 }
             }
@@ -94,7 +95,7 @@ internal fun HearthKeys(
             fun Wide(label: String, part: Float, lit: Boolean = false, onClick: () -> Unit) {
                 val own = remember { FocusRequester() }
                 FocusBox(onClick, Modifier.focusRequester(own), onFocus = { onKey?.invoke(own) }, plain = true) {
-                    FireKey(label, p.fire, LocalItemFocused.current, size = keyDp, width = wide * (part / 7f), lit = lit, animate = LocalAnim.current)
+                    FireKey(label, p.fire, LocalItemFocused.current, size = high, width = wide * (part / 7f), lit = lit, animate = LocalAnim.current)
                 }
             }
             Wide("Shift", 1.4f, shift) { turnShift() }

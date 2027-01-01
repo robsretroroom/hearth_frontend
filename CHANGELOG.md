@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0-rc30
+**Firelight:** calmer windows, clearer messages and tours that cover nothing they explain. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- Messages say what to do, in one or two short lines.
+- The tours cover nothing they explain.
+- An update goes on by itself once you allow it.
+- While an update loads, a press on its row says how far it is. It never loads twice.
+- A backup is made before every update, also with "Weekly backup" off. Where none can be made, Hearth asks first.
+- The window for a value starts on its bar: left and right change it, A is Done, and B or Cancel bring the old value back.
+- "Close" and "Cancel" are quiet. Windows with a list of choices have no "Close" any more: choosing, B or a tap beside them closes them.
+- "Add apps" and "Replace artwork" say how many are chosen; Start is Done.
+- B always goes back. To stop a search for artwork, tap "Stop" at the top or use the quick menu, Activity.
+- The star and "Last played" stand on every cover. The game page on 4:3 looks as on 16:9.
+- The quick menu (that is its name everywhere now) has its hints inside when it opens from below.
+- The search shows three results below the keys on square screens, and has room on very low ones.
+- Setup: a backup that was found comes first, and the last step shows what is missing. New in Extras: notification access (QAM edition).
+- Texts that are only read can be reached with the controller, and TalkBack names every button.
+
+For developers: this version uses the kit at https://github.com/robsretroroom/firelight_kit/tree/e81ab4d
+
 ## 0.3.0-rc29
 **Firelight:** shorter menus in one fixed order, and a menu for every platform on Home. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

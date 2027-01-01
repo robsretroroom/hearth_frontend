@@ -365,6 +365,7 @@ class PicturesTest {
         fun windows() = generateSequence { main.nextStartedActivity }.toList().filter { it.type == "application/vnd.android.package-archive" }
         fun files() = Backup.inDir(dirs[0]).size
         val here = "a".repeat(64)
+        vm.mayInstall = { true }; vm.set { it.copy(weeklyBackup = false) }
         Updater.testDownload = { File(context.cacheDir, "update.apk").apply { writeText(here) } }
         fun update() { vm.update = UpdateInfo("9.9", "x", "y", "", prerelease = false, newer = true); vm.installUpdate(); wait("the update") { vm.download == null && vm.busy == null } }
         try {
@@ -385,7 +386,43 @@ class PicturesTest {
             update(); assertTrue((vm.dialog as Dlg.Confirm).message.contains("SD card")); assertTrue(windows().isEmpty()); assertFalse("nothing is written elsewhere", Backup.oldDir().exists())
             // a download that fails makes no backup and asks nothing
             vm.dialog = null; Updater.testDownload = { throw IOException("offline") }
-            update(); assertNull(vm.dialog); assertEquals("offline", vm.toast); assertTrue(windows().isEmpty())
+            update(); assertNull(vm.dialog); assertTrue("what to do, not the raw error: " + vm.toast, "Check the internet" in vm.toast!! && "offline" !in vm.toast!!); assertEquals(false, vm.toastOk); assertTrue(windows().isEmpty())
+            assertTrue("that is in the log", "offline" in vm.diagnostics())
+        } finally { Updater.testDownload = null }
+    }
+
+    /** While the update loads, its row only says how far it is: no window, and no second download. */
+    @Test fun anUpdateLoadsOnce() {
+        val vm = hearth(library(GameMeta(plays = 1))); vm.mayInstall = { true }
+        val started = java.util.concurrent.atomic.AtomicInteger(); val go = java.util.concurrent.CountDownLatch(1)
+        Updater.testDownload = { started.incrementAndGet(); go.await(20, java.util.concurrent.TimeUnit.SECONDS); File(context.cacheDir, "update.apk").apply { writeText("x") } }
+        try {
+            vm.update = UpdateInfo("9.9", "x", "y", "", prerelease = false, newer = true)
+            vm.pressUpdate(); assertEquals(Dlg.Update, vm.dialog); vm.dialog = null
+            vm.installUpdate(); wait("the download") { started.get() == 1 }
+            vm.download = vm.download!!.copy(progress = 0.52f)
+            repeat(3) { vm.pressUpdate(); assertNull(vm.dialog); assertEquals("Still downloading, 52%", vm.toast); assertNull("it only explains", vm.toastOk) }
+            vm.installUpdate(); pass(300); assertEquals("no second one", 1, started.get()); assertNull(vm.dialog)
+            go.countDown(); wait("the end") { vm.download == null && vm.busy == null }; assertEquals(1, started.get())
+        } finally { go.countDown(); Updater.testDownload = null }
+    }
+
+    /** Android asks once whether Hearth may install apps. Back from there with a yes, the update goes on by itself, also in a Hearth that had to start anew; with a no it doesn't. */
+    @Test fun anUpdateGoesOnOnceAllowed() {
+        val vm = hearth(library(GameMeta(plays = 1)))
+        val main = org.robolectric.Shadows.shadowOf(context); var allowed = false; var loads = 0
+        vm.mayInstall = { allowed }
+        fun sent() = generateSequence { main.nextStartedActivity }.toList()
+        Updater.testDownload = { loads++; File(context.cacheDir, "update.apk").apply { writeText("x") } }
+        try {
+            vm.update = UpdateInfo("9.9", "x", "y", "", prerelease = false, newer = true); sent()
+            fun ask() { vm.installUpdate(); val w = vm.dialog as Dlg.Confirm; assertEquals("Continue" to "Not now", w.yes to w.no); vm.dialog = null; w.action(); assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, sent().single().action) }
+            vm.checkUpdateIfDue(); pass(200); assertEquals("nothing waits", 0, loads)
+            ask(); vm.checkUpdateIfDue(); pass(300); assertEquals("not allowed", 0, loads)
+            allowed = true; vm.checkUpdateIfDue(); pass(300); assertEquals("it does not wait for ever", 0, loads)
+            allowed = false; ask(); allowed = true; vm.checkUpdateIfDue(); wait("the update") { loads == 1 && vm.download == null && vm.busy == null }
+            assertEquals("Android's window", 1, sent().count { it.type == "application/vnd.android.package-archive" })
+            vm.checkUpdateIfDue(); pass(300); assertEquals("only once", 1, loads)
         } finally { Updater.testDownload = null }
     }
 

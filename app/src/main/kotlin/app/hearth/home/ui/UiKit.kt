@@ -99,6 +99,16 @@ import app.hearth.home.ui.firelight.hearth.fireItem
 import app.hearth.home.ui.firelight.FireBottomBar
 import app.hearth.home.ui.firelight.fireInOrder
 import app.hearth.home.ui.firelight.fireNarrow
+import app.hearth.home.ui.firelight.fireLongName
+import app.hearth.home.ui.firelight.FireScrollEnds
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import app.hearth.home.ui.firelight.fireTitle
 
 class Pal(
@@ -279,6 +289,15 @@ internal fun Layer(key: Any?, content: @Composable () -> Unit) = CompositionLoca
 /** The last place of an item. Not a state: nothing is drawn from it. */
 private class Place { var at: androidx.compose.ui.layout.LayoutCoordinates? = null; fun rect() = at?.takeIf { it.isAttached }?.boundsInRoot() }
 
+/** The first and the last focus stop of a list, and what scrolls it: [lazy] or [plain]. */
+internal class ListEnd(val first: Boolean, val last: Boolean, val lazy: androidx.compose.foundation.lazy.LazyListState? = null, val plain: androidx.compose.foundation.ScrollState? = null)
+internal val LocalListEnd = staticCompositionLocalOf<ListEnd?> { null }
+
+/** Around a row of a list: when the first one gets the focus the list goes to its very top, with the last one to its very bottom, so what stands beyond is seen too. */
+@Composable
+internal fun Ends(first: Boolean, last: Boolean, lazy: androidx.compose.foundation.lazy.LazyListState? = null, plain: androidx.compose.foundation.ScrollState? = null, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalListEnd provides if (first || last) ListEnd(first, last, lazy, plain) else null, content = content)
+
 /** The corner radius of [shape], for the kit's drawing. Circles and pills give more than any item needs, which draws the same. */
 @Composable
 private fun cornerOf(shape: Shape): Dp {
@@ -339,6 +358,10 @@ fun FocusBox(
     val layer = LocalLayer.current
     val press = androidx.compose.runtime.rememberUpdatedState { if (!readOnly) app.hearth.home.Sounds.tap(FireSound.Select) { onClick() } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LastFocus.forget(own) } }
+    LocalListEnd.current?.let { e ->
+        e.lazy?.let { FireScrollEnds(focused, e.first, e.last, it, LocalAnim.current) }
+        e.plain?.let { FireScrollEnds(focused, e.first, e.last, it, LocalAnim.current) }
+    }
     Box(
         modifier
             .then(if (plain) Modifier else Modifier.fireItem(lit, kind, cornerOf(shape), surface, LocalAnim.current, rest, keep))
@@ -362,16 +385,25 @@ fun FocusBox(
  * [quiet]: A does nothing on it, so its press has no sound of its own.
  */
 @Composable
-internal fun Modifier.kitItem(focused: (Boolean) -> Unit, quiet: Boolean = false, onClick: () -> Unit): Modifier {
+internal fun Modifier.kitItem(focused: (Boolean) -> Unit, quiet: Boolean = false, /** False where a tap does something else: a bar that a finger drags. */ finger: Boolean = true, onClick: () -> Unit): Modifier {
     val own = remember { androidx.compose.ui.focus.FocusRequester() }
     val place = remember { Place() }
     val layer = LocalLayer.current
     val press = androidx.compose.runtime.rememberUpdatedState { app.hearth.home.Sounds.tap(if (quiet) null else FireSound.Select) { onClick() } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LastFocus.forget(own) } }
-    return this.onGloballyPositioned { place.at = it }.focusRequester(own).onFocusChanged {
+    val touch = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+    val base = this.onGloballyPositioned { place.at = it }.focusRequester(own).onFocusChanged {
         focused(it.isFocused)
         if (it.isFocused) { LastFocus.current = own; LastFocus.bounds = place.rect(); LastFocus.readOnly = false; LastFocus.remember(own, layer) { press.value() }; LongPress.current = null; app.hearth.home.Sounds.focus(null) }
-    }.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { press.value() }
+    }
+    if (finger) return base.clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { press.value() }
+    // as clickable does it: by touch nothing takes the focus, and a button counts when it is let go after it was pressed here
+    val down = remember { booleanArrayOf(false) }
+    return base.focusProperties { canFocus = !touch }.onKeyEvent { e ->
+        if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onKeyEvent false
+        if (e.type == KeyEventType.KeyDown) down[0] = true else if (down[0]) { down[0] = false; press.value() }
+        true
+    }.focusable()
 }
 
 /** Page is the main action of a page (Play, Next), Primary that of a dialog: both in the accent. Focused, all but Red turn cream. */
@@ -404,8 +436,12 @@ fun HButton(
     onFocus: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    /** What TalkBack reads for a button without a word. By itself it knows the usual icons. */
+    spoken: String? = spokenIcon(icon, glyph),
 ) {
     val p = LocalPal.current
+    val grow = LocalButtonsGrow.current
+    val look = when (kind) { BtnKind.Normal -> if (LocalOnSolid.current) "quiet" else "glass"; BtnKind.Red -> "red"; else -> "accent" }
     val fill = when (kind) {
         BtnKind.Page, BtnKind.Primary, BtnKind.Danger -> p.accent
         BtnKind.Red -> p.fire.danger
@@ -414,7 +450,8 @@ fun HButton(
     val iconOnly = label == null && !stacked
     val sizeMod = if (iconOnly) Modifier.size(size) else Modifier.heightIn(min = size)
     FocusBox(
-        if (enabled) onClick else ({}), modifier.testTag(buttonTag(size)).then(sizeMod).then(if (enabled) Modifier else Modifier.alpha(0.4f)), RoundedCornerShape(50), background = fill, onFocus = onFocus, onLongClick = onLongClick,
+        if (enabled) onClick else ({}), modifier.testTag(buttonTag(size, look)).then(if (iconOnly && spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier).then(sizeMod).then(if (enabled) Modifier else Modifier.alpha(0.4f)),
+        RoundedCornerShape(50), background = fill, onFocus = onFocus, onLongClick = onLongClick, kind = if (grow) FireFocusKind.Grow else FireFocusKind.Dense,
     ) {
         val fg = when (kind) {
             BtnKind.Page, BtnKind.Primary, BtnKind.Danger -> fireInk(LocalItemFocused.current, p.fire.onFocus, p.onAccent, LocalAnim.current)
@@ -432,15 +469,36 @@ fun HButton(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (icon != null) SvgIcon(icon, color = iconColor ?: fg, filled = iconFilled)
-                if (glyph != null) Label(glyph, size = 20.sp, color = fg)
+                if (glyph != null) Label(glyph, size = FireType.LIST_NAME_FOCUSED, color = fg)
                 if (label != null) Label(label, size = FireType.BODY, color = fg, weight = FontWeight.SemiBold)
             }
         }
     }
 }
 
-/** Says to the tests that this is a button, and how high it has to be: no window may squash one. */
-internal fun buttonTag(height: Dp) = "button:" + height.value.toInt()
+/** Says to the tests that this is a button, how high it has to be (no window may squash one), and its [look] (on a window none may be glass). */
+internal fun buttonTag(height: Dp, look: String = "") = "button:" + height.value.toInt() + if (look.isEmpty()) "" else ":$look"
+
+/** The buttons of an empty or an error page grow with the focus, as everywhere in Firelight. */
+internal val LocalButtonsGrow = staticCompositionLocalOf { false }
+
+/** What TalkBack reads for a button that only has an icon. */
+internal fun spokenIcon(icon: List<String>?, glyph: String? = null): String? = when {
+    glyph != null -> "Options"
+    icon == null -> null
+    icon === Icons.back -> "Back"
+    icon === Icons.search -> "Search"
+    icon === Icons.star -> "Favorite"
+    icon === Icons.close -> "Remove"
+    icon === Icons.more -> "Options"
+    icon === Icons.plus -> "Add"
+    icon === FireIcons.quickMenu || icon === FireIcons.quickMenuUpright -> "Quick menu"
+    icon === FireIcons.previous -> "Previous"
+    icon === FireIcons.next -> "Next"
+    icon === FireIcons.pause -> "Pause"
+    icon === FireIcons.play -> "Play"
+    else -> null
+}
 
 /** Buttons that lead back or do nothing: they sound like B, also when A presses them. */
 private val backWords = setOf("Cancel", "Close", "Back", "Not now", "Later")
@@ -455,8 +513,8 @@ fun CButton(
 val LocalAbout = staticCompositionLocalOf<((String, String?) -> Unit)?> { null }
 
 /**
- * A row of a settings page, a dialog or a menu. [value] is what it is set to; "✓", "Selected" and "☑" light an ember in front of
- * the name instead, "☐" shows a coal.
+ * A row of a settings page, a dialog or a menu. [value] is what it is set to: always at the right, in the quiet colour. [ember]: a lit ember in front of the name
+ * for the current choice, a coal for the others.
  */
 @Composable
 fun SettingRow(
@@ -466,6 +524,7 @@ fun SettingRow(
     lit: Boolean = false,
     /** On or off: a lit ember or a coal right before [value]. */
     dot: Boolean? = if (lit) true else null,
+    ember: Boolean? = null,
     /** Nothing to change here now: see [FocusBox]. */
     readOnly: Boolean = false,
     /** What the panel beside the page says, when that is more than [sub]. */
@@ -473,28 +532,31 @@ fun SettingRow(
     onClick: () -> Unit,
 ) {
     val about = LocalAbout.current
-    val ember = when (value) { "✓", "Selected", "☑" -> true; "☐" -> false; else -> null }
-    val shown = if (ember == null) value?.takeIf { it.isNotBlank() } else null
+    val shown = value?.takeIf { it.isNotBlank() }
     FocusBox(onClick, modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub); onFocus?.invoke() }, readOnly = readOnly, contentAlignment = Alignment.CenterStart) {
         val f = LocalPal.current.fire
         val on = LocalItemFocused.current
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // a longer value gets its own line under the title when the row itself is narrow, so the title keeps its room
-            val stack = shown != null && shown.length > 9 && maxWidth < ScaleSpec.STACK_ROW_BELOW.dp
+            val most = minOf(260.dp, maxWidth * 0.5f)
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (ember != null) FireEmberDot(ember, f)
                 if (icon != null) SvgIcon(icon, size = 20.dp, color = fireInk(on, f.onFocusAccent, f.text, LocalAnim.current))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Label(title, size = FireType.ROW, weight = FontWeight.SemiBold, maxLines = if (fireNarrow()) 2 else 1) // a long name takes a second line on a narrow screen
+                    RowName(title, on)
                     if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
-                    if (stack) Label(shown!!, size = FireType.BODY, color = fireInk(on, f.onFocusAccent, f.accent, LocalAnim.current), maxLines = 2)
                 }
                 if (dot != null) FireEmberDot(dot, f)
-                if (shown != null && !stack) Label(shown, Modifier.widthIn(max = 260.dp), FireType.BODY, LocalPal.current.sub, FontWeight.Medium)
+                if (shown != null) Label(shown, Modifier.widthIn(max = most), FireType.BODY, LocalPal.current.sub, FontWeight.Medium)
             }
         }
     }
 }
+
+/** The name of a row. A long one takes a second line on a narrow screen; on a wide one it is cut, and scrolls by while the row has the focus. */
+@Composable
+private fun RowName(title: String, focused: Boolean) = Label(
+    title, if (fireNarrow()) Modifier else Modifier.fireLongName(focused, LocalAnim.current), FireType.ROW, weight = FontWeight.SemiBold, maxLines = if (fireNarrow()) 2 else 1,
+)
 
 @Composable
 fun ToggleRow(title: String, sub: String? = null, checked: Boolean, /** See [SettingRow]. */ more: String? = null, onChange: (Boolean) -> Unit) {
@@ -502,7 +564,7 @@ fun ToggleRow(title: String, sub: String? = null, checked: Boolean, /** See [Set
     FocusBox({ onChange(!checked); app.hearth.home.Sounds.switched() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), onFocus = { about?.invoke(title, more ?: sub) }, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label(title, size = FireType.ROW, weight = FontWeight.SemiBold, maxLines = if (fireNarrow()) 2 else 1) // a long name takes a second line on a narrow screen
+                RowName(title, LocalItemFocused.current)
                 if (!sub.isNullOrBlank()) SubLabel(sub, size = FireType.SMALL, maxLines = if (about != null) 1 else 2) // the panel beside the page shows all of it
             }
             FireSwitch(checked, LocalPal.current.fire, onFocusFill = LocalItemFocused.current)
@@ -511,8 +573,8 @@ fun ToggleRow(title: String, sub: String? = null, checked: Boolean, /** See [Set
 }
 
 @Composable
-fun SectionTitle(text: String) {
-    BasicText(text.uppercase(), Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), style = fireCaps(LocalPal.current.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun SectionTitle(text: String, start: Dp = 16.dp) {
+    BasicText(text.uppercase(), Modifier.padding(start = start, top = 14.dp, bottom = 4.dp), style = fireCaps(LocalPal.current.sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** Cycles through options, so one row replaces a whole group of radio buttons. */
@@ -693,7 +755,8 @@ internal fun HintItem(k: String, v: String, inert: Set<String> = emptySet(), con
     // centred, so the badge and its word share one centre line. The space to the next hint is outside the tour's ring
     // one key: its word can be tapped too. Two keys ("L1/R1") are tapped one by one
     val one = '/' !in k
-    Row(LocalTourMark.current("hint-$k").fingerOnly(if (one) hintAction(k, k in inert, confirm) else null), verticalAlignment = Alignment.CenterVertically) {
+    val letters = k.split("/").joinToString(" or ") { LocalLetters.current.of(it) }
+    Row(LocalTourMark.current("hint-$k").semantics { contentDescription = if (v.isEmpty()) letters else letters + ", " + v.removePrefix("~") }.fingerOnly(if (one) hintAction(k, k in inert, confirm) else null), verticalAlignment = Alignment.CenterVertically) {
         k.split("/").forEachIndexed { n, part ->
             if (n > 0) Spacer(Modifier.width(4.dp))
             Box(LocalTourMark.current("key-$part")) {
@@ -788,9 +851,9 @@ fun Frame(
 @Composable
 fun sidePad(): androidx.compose.ui.unit.Dp = if (LocalCompact.current) 16.dp else 28.dp
 
-/** The one colour of a favorite star everywhere: warm yellow on dark themes, a deeper amber on the light one. */
+/** The one colour of a favorite star everywhere: the kit's. */
 @Composable
-fun favColor(): Color = if (LocalPal.current.dark) Color(0xFFF2D14B) else Color(0xFFD99A00)
+fun favColor(): Color = LocalPal.current.fire.star
 
 /** The star that marks a favorite on covers and in lists: the same shape as the star on the favorite button. */
 @Composable

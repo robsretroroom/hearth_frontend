@@ -1,5 +1,6 @@
 package app.hearth.home.ui
 
+import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireSound
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -86,10 +87,6 @@ import app.hearth.home.ui.firelight.hearth.LocalItemFocused
 object Icons {
     val settings = listOf("M4 7h9M17 7h3M4 17h3M11 17h9", "M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")
     val search = listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4")
-    val calendar = listOf("M6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-10A2.5 2.5 0 0 1 6.5 5z", "M4 10h16M9 3v4M15 3v4")
-    val tag = listOf("M4 12V5h7l9 9-7 7z", "M8.5 8.5h.01")
-    val developer = listOf("M8 8l-4 4 4 4M16 8l4 4-4 4")
-    val publisher = listOf("M4 20V9l8-5 8 5v11z", "M10 20v-6h4v6")
     val platform = listOf("M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 15H9l-.6.8A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4z", "M8 11.5v3M6.5 13h3", "M16 12.5h.01M18 13.5h.01")
     val plus = listOf("M12 5v14M5 12h14")
     /** A console with a plus: Add platform. */
@@ -103,7 +100,6 @@ object Icons {
     val back = listOf("M15 5l-7 7 7 7")
     /** Two stacked rounded squares: the Apps button. Different from the grid view icon. */
     val appsStack = listOf("M9 8.5A1.5 1.5 0 0 1 10.5 7h7A1.5 1.5 0 0 1 19 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 9 15.5z", "M15 17v.5A1.5 1.5 0 0 1 13.5 19h-7A1.5 1.5 0 0 1 5 17.5v-7A1.5 1.5 0 0 1 6.5 9H7")
-    val battery = listOf("M8.5 4h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M10 4V2.5h4V4")
 }
 
 @Composable
@@ -278,6 +274,10 @@ private fun openSort(vm: AppViewModel) { vm.dialog = Dlg.Pick(SORT_BY, sortNames
 /** From the bottom of the screen to the top of the buttons in the narrow bottom bar: 16 below them, 56 high. */
 internal val MENU_BUTTON_TOP = 72.dp
 
+/** How high the bar at the bottom of this page is: the hints, the row of touch buttons, or none. What stands above it keeps [FireSpec.EDGE] of room. */
+@Composable
+internal fun barRoom(vm: AppViewModel): Dp = if (LocalShowsHints.current) FireSpec.BAR else if (vm.touchBars > 0) app.hearth.home.ui.firelight.FireTouchSpec.HEIGHT else 0.dp
+
 class BarAction(val label: String, val icon: List<String>, val onClick: () -> Unit)
 
 /**
@@ -298,6 +298,7 @@ fun MainBar(
         val items = listOfNotNull(if (showApps) apps else null, BarAction("Search", Icons.search) { vm.open(Screen.Search) }, BarAction("Menu", Icons.more) { openMenu(vm, view, extras, games) })
         var at by remember { mutableStateOf<Int?>(null) }
         val mods = items.mapIndexed { i, b -> Modifier.tourTarget(vm, b.label.lowercase()).kitItem({ on -> if (on) at = i else if (at == i) at = null }, onClick = b.onClick) }
+        androidx.compose.runtime.DisposableEffect(vm) { vm.touchBars++; onDispose { vm.touchBars-- } }
         FireTouchBar(items.map { FireTouchItem(it.label, it.icon) }, p.fire, Modifier.tourTarget(vm, "bar"), at, anim) { mods[it] }
         return
     }
@@ -319,6 +320,28 @@ fun MetaColumns(items: List<Pair<String, String>>, size: androidx.compose.ui.uni
             Column {
                 Label(k, size = FireType.CAPS, color = LocalPal.current.sub)
                 Label(v, size = size, weight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** [MetaColumns] on a narrow screen: beside each other where they fit, else two by two. */
+@Composable
+fun MetaFacts(items: List<Pair<String, String>>) {
+    val sub = LocalPal.current.sub
+    androidx.compose.ui.layout.Layout({ items.forEach { (k, v) -> Column { Label(k, size = FireType.CAPS, color = sub); Label(v, size = FireType.BODY, weight = FontWeight.SemiBold) } } }) { parts, c ->
+        val gap = 20.dp.roundToPx()
+        val line = 8.dp.roundToPx()
+        val one = parts.sumOf { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) } + gap * (parts.size - 1) <= c.maxWidth
+        val each = if (one) c.maxWidth else (c.maxWidth - gap) / 2
+        val all = parts.map { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = each.coerceAtLeast(0))) }
+        val rows = if (one) listOf(all) else all.chunked(2)
+        layout(c.maxWidth, rows.sumOf { r -> r.maxOf { it.height } } + line * (rows.size - 1)) {
+            var y = 0
+            rows.forEach { r ->
+                var x = 0
+                r.forEach { it.place(x, y); x += if (one) it.width + gap else each + gap }
+                y += r.maxOf { it.height } + line
             }
         }
     }
