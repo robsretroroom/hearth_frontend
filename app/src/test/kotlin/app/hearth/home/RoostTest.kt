@@ -322,11 +322,8 @@ class RoostTest {
             check("not even the app", start(Refuses(9) { IllegalStateException(raw) }, from = roost), NoStart.NOT_OPENED, raw)
             check("not the home app", start(Refuses(0) { IllegalStateException(raw) }, method = "shortcut", from = roost), NoStart.NOT_HOME, "Hearth is not the home app")
         }
-        shadowOf(context).checkActivities(true)
-        check("the command's app", start(context, s = sys.copy(customLaunch = LaunchSpec(packageName = "com.never.there"))), NoStart.COMMAND_APP, "")
-        shadowOf(context).checkActivities(false)
-        shadowOf(context.packageManager).removePackage("app.hearth.cauldron")
-        check("gone", start(context), NoStart.NOT_INSTALLED, "The emulator is not installed.")
+        check("the command's app", start(Refuses(9) { android.content.ActivityNotFoundException(raw) }, s = sys.copy(customLaunch = LaunchSpec(packageName = "com.never.there"))), NoStart.COMMAND_APP, "")
+        check("not there", start(context, Catalog.all(d).first { it.id == "retroarch" }), NoStart.NOT_INSTALLED, "The emulator is not installed.")
         for (w in NoStart.entries) { assertTrue(w.words, w.words.endsWith(".") && w.words.length <= 110) }
         // a shortcut that can't be read: the same
         assertFalse(":" in PinShortcutActivity.UNREAD); GameStart.note(Store.of(context), "Chrono", "Could not read the shortcut: $raw"); assertEquals("Could not read the shortcut: $raw", Store.of(context).state.value.log.last().message)

@@ -510,7 +510,7 @@ private fun HomeRow(count: Int, hasBig: Boolean, modifier: Modifier, state: andr
         val whole = ((room / (HOME_TILE_LEAST + gap)).toInt()).coerceAtLeast(1)
         val peek = 0.3f
         val tileW = if (columns <= whole) minOf((room - sidePad() - gap * (columns - 1)) / columns.coerceAtLeast(1), 210.dp)
-        else ((room - gap * whole) / (whole + peek)).coerceAtLeast(HOME_TILE_LEAST) // on a square screen fewer columns, so that no name is cut
+        else ((room - gap * whole) / (whole + peek)).coerceAtLeast(if (LocalCompact.current) HOME_TILE_LEAST else 0.dp) // on a square screen fewer columns, so that no name is cut
         val dens = LocalDensity.current
         // a focused tile stops clear of the camera, with the edge of the next column still in view
         val before = with(dens) { start.toPx() }

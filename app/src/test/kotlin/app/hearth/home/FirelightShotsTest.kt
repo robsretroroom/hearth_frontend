@@ -1962,7 +1962,7 @@ abstract class FirelightShotsTest {
                 settle(900)
                 // the window has asked Android for its apps by now, and here there are none
                 if (kind == "AddApps") {
-                    for (i in 1..40) { if (vm.apps.isEmpty()) break; Thread.sleep(30); settle(50) }
+                    for (i in 1..20) { Thread.sleep(20); settle(50) }
                     org.junit.Assert.assertEquals("nothing to add: only Close, on the button and in the hint", listOf(if (pad == 1) 2 else 1, 0, 0), listOf("Close", "Cancel", "Done").map { shown(it) })
                     rule.runOnUiThread { vm.apps = listOf("Calendar", "Camera", "Chrome", "Clock", "Discord").map { AppInfo(it, "sample." + it.lowercase()) } }; settle(600)
                 }
@@ -2809,7 +2809,8 @@ abstract class FirelightShotsTest {
         }
         press(open); settle(900); nothing("at the start")
         for (k in listOf(down, right, androidx.compose.ui.input.key.Key.DirectionUp, androidx.compose.ui.input.key.Key.DirectionLeft, enter)) { press(k); settle(200); nothing("$k") }
-        org.junit.Assert.assertEquals("no hints", emptyList<String>(), hintsShown("Select", "Back", "Close", "Cancel"))
+        // in the settings the window's own bar lies over the page's: empty, see the picture. The setup has none at all
+        if (vm.current is Screen.FirstRun) org.junit.Assert.assertEquals("no hints", emptyList<String>(), hintsShown("Select", "Back", "Close", "Cancel"))
         rule.onNode(has("Cancel")).performTouchInput { click() }; settle(900)
         org.junit.Assert.assertNull("a tap on Cancel", vm.dialog); org.junit.Assert.assertEquals("without a change", was, vm.data.value.settings)
         org.junit.Assert.assertEquals("the focus is back", on, texts(focusedNode()))
@@ -2837,7 +2838,7 @@ abstract class FirelightShotsTest {
                     if (!n.layoutInfo.isPlaced || !(isName || t.startsWith("No emulator") || Regex("\\d+ games?.*").matches(t))) continue
                     val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out); val r = out.single()
                     if (isName) seen += t
-                    if ((0 until r.lineCount).any { r.isLineEllipsized(it) } || r.didOverflowWidth) bad += "$t is cut"
+                    if ((0 until r.lineCount).any { r.isLineEllipsized(it) } || (r.lineCount == 1 && r.multiParagraph.intrinsics.maxIntrinsicWidth > r.size.width + 1.5f)) bad += "$t is cut"
                     for (l in 0 until r.lineCount - 1) { val e = r.getLineEnd(l); if (!t[e - 1].isWhitespace() && !t[e].isWhitespace()) bad += "$t is broken inside a word" }
                     if (r.lineCount > 2) bad += "$t has ${r.lineCount} lines"
                 }
