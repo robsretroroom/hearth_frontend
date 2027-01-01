@@ -1936,10 +1936,6 @@ abstract class FirelightShotsTest {
         if (kind == "NoAnswer") Net.testAnswer = { throw java.io.IOException("Unable to resolve host api.github.com") }
         try {
             real(name, library { it.copy(controllerMode = pad) }, then = { vm, settle ->
-                when (kind) {
-                    "AddApps" -> vm.apps = listOf("Calendar", "Camera", "Chrome", "Clock", "Discord").map { AppInfo(it, "sample." + it.lowercase()) }
-                    else -> {}
-                }
                 val words = when (kind) { "Allow" -> { vm.mayInstall = { false }; vm.update = newer; rule.runOnUiThread { vm.installUpdate() }; "Continue" }; else -> "" }
                 if (kind != "Allow") rule.runOnUiThread {
                     vm.dialog = when (kind) {
@@ -1952,9 +1948,17 @@ abstract class FirelightShotsTest {
                     }
                 }
                 settle(900)
+                // the window has asked Android for its apps by now, and here there are none
+                if (kind == "AddApps") {
+                    for (i in 1..40) { if (vm.apps.isEmpty()) break; Thread.sleep(30); settle(50) }
+                    org.junit.Assert.assertEquals("nothing to add: only Close", listOf(1, 0, 0), listOf("Close", "Cancel", "Done").map { shown(it) })
+                    rule.runOnUiThread { vm.apps = listOf("Calendar", "Camera", "Chrome", "Clock", "Discord").map { AppInfo(it, "sample." + it.lowercase()) } }; settle(600)
+                }
                 if (kind == "NoAnswer") { for (i in 1..60) { if (shown("Try again") > 0) break; Thread.sleep(30); settle(50) }; org.junit.Assert.assertEquals("the raw error waits behind Details", 0, shown("Unable to resolve host api.github.com")); org.junit.Assert.assertEquals(1, shown("Details")) }
                 if (pad == 1) when (kind) {
-                    "AddApps", "Replace" -> { press(enter); settle(300); org.junit.Assert.assertEquals(1, shown("1 selected")) }
+                    "AddApps" -> { press(enter); settle(300); org.junit.Assert.assertEquals(1, shown("1 selected")) }
+                    // the first row is "Select all"
+                    "Replace" -> { press(down); settle(200); press(enter); settle(300); org.junit.Assert.assertEquals(1, shown("1 selected")) }
                     "Details" -> org.junit.Assert.assertTrue("" + texts(focusedNode()), texts(focusedNode()).any { it == "Install" || it == "Google Play" })
                     "NoBackup" -> org.junit.Assert.assertEquals(listOf("Not now"), texts(focusedNode()))
                     "Allow" -> org.junit.Assert.assertEquals(1, shown(words))

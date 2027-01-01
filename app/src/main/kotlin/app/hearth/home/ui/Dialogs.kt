@@ -272,7 +272,7 @@ internal fun windowHints(vm: AppViewModel): List<Pair<String, String>>? =
         is Dlg.AddSystem -> if (freeSystems(vm).isEmpty()) listOf("A" to "Close") else listOf("A" to "Select", "B" to "Back")
         is Dlg.Slider -> fireSliderHints(SliderBar.focused).map { it.key to it.label }
         // several can be chosen: Start does the same as Done
-        is Dlg.AddApps, is Dlg.ReplacePlatforms -> listOf("A" to "Select", "B" to "Cancel", "Start" to "Done")
+        is Dlg.AddApps, is Dlg.ReplacePlatforms -> if (d is Dlg.AddApps && freeApps(vm).isEmpty()) listOf("A" to "Close") else listOf("A" to "Select", "B" to "Cancel", "Start" to "Done")
         else -> listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back")
     }
 
@@ -1138,13 +1138,18 @@ private fun ColumnScope.AndroidSetupDialog(vm: AppViewModel, id: String) {
     }
 }
 
+/** The installed apps that are not in the platform Android yet. */
+private fun freeApps(vm: AppViewModel, have: Set<String> = vm.data.value.games["android"].orEmpty().mapNotNull { it.extra }.toSet()) = vm.apps.filter { it.pkg !in have }
+
 @Composable
 private fun ColumnScope.AddAppsDialog(vm: AppViewModel) {
     val d by vm.data.collectAsState()
     val fr = rememberAutoFocus()
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshApps() }
     val have = d.games["android"].orEmpty().mapNotNull { it.extra }.toSet()
-    val free = vm.apps.filter { it.pkg !in have }
+    val free = freeApps(vm, have)
+    // the list is read anew when the window opens: what had the focus can be gone then
+    LaunchedEffect(free.isEmpty()) { delay(60); runCatching { fr.requestFocus() } }
     val chosen = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     DTitle("Add apps")
     if (free.isEmpty()) SubLabel("Every installed app is already added.")
@@ -1155,7 +1160,8 @@ private fun ColumnScope.AddAppsDialog(vm: AppViewModel) {
         }
     }
     Spacer(Modifier.height(10.dp))
-    ChosenButtons(vm, chosen.size) { val add = free.filter { it.pkg in chosen }; vm.dialog = null; vm.addAndroidApps(add) }
+    if (free.isEmpty()) DButtons { CButton("Close", { vm.dialog = null }, Modifier.focusRequester(fr)) }
+    else ChosenButtons(vm, free.count { it.pkg in chosen }) { val add = free.filter { it.pkg in chosen }; vm.dialog = null; vm.addAndroidApps(add) }
 }
 
 /**
