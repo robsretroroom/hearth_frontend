@@ -2,7 +2,7 @@
 
 Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc30** (a pre-release), versionCode 57, kit 43 (`e81ab4d`): Paul's answer to `docs/GUIDE-CHECK.md`, which stays until the guide chat has checked it. Newest full version: 0.2.2.
+**Newest test version: 0.3.0-rc30** (`e9496ff`, a pre-release), versionCode 57, kit 43 (`e81ab4d`): Paul's answer to `docs/GUIDE-CHECK.md`, which stays until the guide chat has checked it. Newest full version: 0.2.2.
 
 ## List for the next version
 Nothing is agreed yet. Noticed with rc30, for Paul to decide:
@@ -13,7 +13,8 @@ Nothing is agreed yet. Noticed with rc30, for Paul to decide:
 
 ## What only Paul can try (not reported back yet)
 - **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
-  controller; the quick menu from below on 4:3; the list of notifications after allowing it in the setup; TalkBack; the sound of a bar dragged with a finger.
+  controller; the quick menu from below on 4:3; the list of notifications after allowing it in the setup; TalkBack; the sound of a bar dragged with a finger;
+  the confirm window with a real controller (A, B, Start); a game that does not start, from Hearth and from Roost; a game's page with one of his own high logos.
 - **rc29:** the new menus on a real handheld, above all with root and with the quick menu; "Notification access" and the tab coming and going; holding a tile on Home;
   Start in a tour with a real controller; B in windows over a list that was moved on; the confirm button in the setup.
 - **rc28:** a tap on the hint "A" on a real handheld, right after moving with the D-pad: on a page, in a window and in the quick menu; "Look for new games" for
