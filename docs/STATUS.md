@@ -19,6 +19,10 @@ Only words change: what the rows do, their order, icons, the focus and his own p
    words still find the rows there.
 7. Tests: no word cut and no line below a row broken, in 16:9, 4:3, square, on a phone upright and sideways, for the small menu too. New pictures of both windows in every shape.
 
+   Hearth's settings have no search, so that part falls away here.
+   Open, asked on 1 January: the line "Your own name. Leave it empty for the old one" is about 272 wide, the small menu beside a game has 234, so it would break (suggested:
+   "Your own name. Empty for the old one"); the guide wants the game's name below "How it plays" too (suggested: both windows).
+
 Noticed with rc30:
 - For the guide chat: the kit's `FireTile` has no size for its name. Hearth draws a tile with a smaller name itself (`HearthTileSmallName`), the same look.
 
