@@ -755,7 +755,7 @@ internal fun HintItem(k: String, v: String, inert: Set<String> = emptySet(), con
     // centred, so the badge and its word share one centre line. The space to the next hint is outside the tour's ring
     // one key: its word can be tapped too. Two keys ("L1/R1") are tapped one by one
     val one = '/' !in k
-    val letters = k.split("/").joinToString(" or ") { LocalLetters.current.of(it) }
+    val letters = k.split("/").map { LocalLetters.current.of(it) }.joinToString(" or ")
     Row(LocalTourMark.current("hint-$k").semantics { contentDescription = if (v.isEmpty()) letters else letters + ", " + v.removePrefix("~") }.fingerOnly(if (one) hintAction(k, k in inert, confirm) else null), verticalAlignment = Alignment.CenterVertically) {
         k.split("/").forEachIndexed { n, part ->
             if (n > 0) Spacer(Modifier.width(4.dp))
