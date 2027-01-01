@@ -21,6 +21,11 @@ Only words change: what the rows do, their order, icons, the focus and his own p
    ("artwork, name and emulator"). Hearth's settings have no search, so nothing to do there.
 7. Tests: no word cut and no line below a row broken, in 16:9, 4:3, square, on a phone upright and sideways, for the small menu too. New pictures of both windows in every shape.
 
+   Where: `Dialogs.kt` (the menu's row, `GamePart`, the tab in the artwork window), `AppViewModel.kt` (`askAgain`), `ScreensMain.kt` (the platform's page), `ScreensSettings.kt`
+   ("Get artwork for new games", twice), `Tour.kt` ("A game", twice), tests in `FirelightShotsTest.kt`: change their words, never loosen them.
+   To watch: `MenuRows` and the `Dlg.Pick` of `askAgain` have only a title so far, the line with the name is new. The focus comes back by a row's name (`dlg.at`), so a name is the
+   same everywhere. By calculation all lines fit; the tightest is "The right name finds better artwork" (206 of about 214 beside a "›"). Only the pictures prove it.
+
 **Kit 44** is planned, not built: wait for Paul's message and leave the submodule as it is. On the guide chat's list for it is a smaller size for a name in `FireTile`; until then
 Hearth draws that tile itself (`HearthTileSmallName`). Also in it:
 - **The Start menu and the menu on X** become the same blurred glass, 82 % solid; fully solid on AMOLED and over a game. Hearth draws its X menu itself (`Dialogs.kt`), so that one is
@@ -50,6 +55,7 @@ Hearth draws that tile itself (`HearthTileSmallName`). Also in it:
   leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
 
 ## Decisions that stand neither in the guide nor in the code
+- **Backups, restoring and updates** stay as they are in rc30: the guide chat has checked them, nothing is changed there any more.
 - **Checking the screens (1 January):** all of them to the end first. If something is cut off, overlaps or newly scrolls, stop once and show Paul everything together, with a proposal for each.
 - **Setup, Extras, on very low screens** (640 x 320) scrolls with its five cards: Paul leaves it so.
 - **The window that waits for the confirm button** has no focus, because A and B are both the answer: Start or a tap on "Cancel" leaves it.
