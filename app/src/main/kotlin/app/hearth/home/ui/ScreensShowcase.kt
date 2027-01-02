@@ -509,7 +509,6 @@ fun ShowcaseScreen(vm: AppViewModel, s: Screen.Games) {
         Frame(
             title, hints,
             headerCenter = { PlatformTabs(vm, d.systems, s.systemId) },
-            tabs = true,
             status = !upright(),
             hasTrailing = false,
             onSearch = { vm.open(Screen.Search) },

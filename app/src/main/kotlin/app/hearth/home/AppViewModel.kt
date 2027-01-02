@@ -53,6 +53,8 @@ sealed class Screen {
 }
 
 sealed class Dlg {
+    /** The menu on X: of a game, a platform or an app. */
+    val onX: Boolean get() = this is GameMenu || this is PlatformMenu || this is AppMenu
     /** A window that other windows open from. When one of those closes, this one is back, on the same row (see [AppViewModel.dialog]). */
     interface Base { /** The row that was pressed last. */ var at: String? }
     /** X, or holding, on a game. [place]: the item it opened beside. */
@@ -181,6 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         get() = dialogState
         set(v) {
             val now = dialogState
+            if (v != null && v.onX && now == null) { menuLit = padNow || !byTouch; tourTargets.remove("hint-X"); tourTargets.remove("key-X") }
             // from one window to the next, there and back: the row with the focus goes away before the new one has it
             if (now != null && v !== now && (v != null || under.isNotEmpty())) parkBetweenWindows()
             if (v != null && now is Dlg.Base && (now !is Dlg.GameMenu || v is Dlg.GamePart)) under = under + now
@@ -219,6 +222,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busyState = v
             if (v == null && old != null) noteFinished(old)
         }
+    /** How many jobs run that work on a copy of everything, or move files: what is changed meanwhile could be lost. */
+    private val held = java.util.concurrent.atomic.AtomicInteger()
+    /** Runs [start], an import or the choice of a Hearth folder: until everything it began is over, the buttons of the controller do nothing on a page, whatever else goes on beside it. */
+    fun holding(start: () -> Unit) {
+        val all = viewModelScope.coroutineContext[kotlinx.coroutines.Job] ?: return start()
+        val before = all.children.toSet()
+        start()
+        (all.children.toSet() - before).forEach { held.incrementAndGet(); it.invokeOnCompletion { held.decrementAndGet() } }
+    }
+    /** Whether X, Y, L1, R1 and Start work on a page now: also while games, artwork or details are looked for and while something is downloaded, but not while anything else runs, see [holding]. */
+    fun padsFree(): Boolean = held.get() == 0 && (busy?.let { b -> BESIDE.any { b.startsWith(it) } } ?: true)
+    /** True while a button of the controller does its work on a page. */
+    var padNow = false
+    /** The window that is on the screen: [dialog] as it was drawn last. */
+    var dialogSeen: Dlg? = null
+    /** Whether "X Options" stays lit under the menu on X: not when a finger held on the item itself. */
+    var menuLit = true
+        private set
     /** An app that is being downloaded: Hearth's own update or an emulator. [progress] is 0 to 1, or null while its size is not known. */
     data class Download(val name: String, val sub: String, val progress: Float? = null, /** Hearth's own update: the row in Settings, System shows it. */ val own: Boolean = false)
     /** Set together with [busy], and shown in its place. */
@@ -2298,6 +2319,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val NO_ANSWER = "No source answered. Check the internet, then try again"
         /** What is going on while the folders are read; ": SNES" after it where that fits. */
         const val LOOKING = "Looking for new games"
+        /** The lines of [busy] beside which the buttons of a page work: each of these changes one game after the other and never everything at once. */
+        private val BESIDE = listOf(LOOKING, "Artwork ", "Covers ", "Backgrounds ", "Details ", "Replacing ", "Getting ", "Downloading ")
         const val LEARN_CONFIRM_TITLE = "Press the button you use to confirm"
     }
 

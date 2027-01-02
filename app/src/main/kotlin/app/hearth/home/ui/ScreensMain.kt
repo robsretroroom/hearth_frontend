@@ -204,7 +204,7 @@ private fun PlatformName(name: String) {
 
 /** Around a list that fades at the bar: its last row can stand clear of the fade too. */
 @Composable
-internal fun overBar() = PaddingValues(start = sidePad(), end = sidePad(), top = FireSpec.EDGE, bottom = FireSpec.LIST_AIR)
+internal fun overBar() = PaddingValues(start = sidePad(), end = sidePad(), top = FireSpec.EDGE, bottom = FireSpec.LIST_AIR + pillRoom())
 
 @Composable
 private fun PlatformsNormal(vm: AppViewModel) {
@@ -675,7 +675,6 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         hints,
         trailing = {},
         onSearch = { vm.open(Screen.Search) },
-        tabs = !s.hidden && (special || sys != null),
         headerCenter = {
             if (!s.hidden && (special || sys != null)) PlatformTabs(vm, d.systems, s.systemId)
             else Label(title, size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
@@ -720,7 +719,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
                 val panel = RoundedCornerShape(FireSpec.TILE_RADIUS)
                 Airy { LazyColumn(
                     Modifier.weight(1f).fillMaxHeight().fireGlass(p.fire, panel).clip(panel).fireListFade(listState), state = listState,
-                    contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp + pillRoom()), verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(games, key = { _, g -> g.id }) { i, g ->
                         val m = d.meta[g.id]
@@ -951,6 +950,7 @@ private fun GameCards(
                 HButton({ vm.toggleFavorite(g) }, icon = Icons.star, iconFilled = fav, iconColor = if (fav) favColor() else null, size = FireWideSpec.BUTTON)
                 HButton({ vm.dialog = Dlg.GameMenu(g) }, icon = Icons.more, size = FireWideSpec.BUTTON)
             }
+            if (!tall) Spacer(Modifier.height(pillRoom()))
         }
       }
     } else {
@@ -1086,7 +1086,7 @@ fun AppsScreen(vm: AppViewModel) {
                 }
             } }
         } else {
-            Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp + pillRoom()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(vm.apps, key = { _, a -> a.pkg }) { i, a ->
                     FocusBox({ vm.openApp(a.pkg) }, (if (i == 0) Modifier.focusRequester(fr) else Modifier).fillMaxWidth(), onFocus = { onIt(a) }, onLongClick = { vm.dialog = Dlg.AppMenu(a) }) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1183,6 +1183,7 @@ fun SearchScreen(vm: AppViewModel) {
         results.isEmpty() -> FireSearchEmpty("Nothing found", "No game has \"" + vm.query.trim() + "\" in its name.")
         else -> null
     }
+    val searchEnd = pillRoom()
     Column(Modifier.fillMaxSize()) {
         CameraStrip()
         FireSearchScreen(
@@ -1196,7 +1197,7 @@ fun SearchScreen(vm: AppViewModel) {
             field = if (!touchSearch) null else ({ m -> SearchTextField(vm, m.focusRequester(field)) }),
             bar = { HintBar(hints) },
         ) {
-            Airy { LazyColumn(Modifier.fillMaxSize().fireListFade(list), list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Airy { LazyColumn(Modifier.fillMaxSize().fireListFade(list), list, contentPadding = PaddingValues(bottom = searchEnd), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(results, key = { _, g -> g.id }) { i, g ->
                     val sys = d.systems.find { it.id == g.systemId }
                     FocusBox(
@@ -1262,7 +1263,7 @@ fun SystemEditScreen(vm: AppViewModel, id: String) {
             if (id != "android") CButton("Look for new games", { vm.rescanSystem(id) }, page = true)
         },
     ) {
-        Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + pillRoom()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item { SectionTitle("Setup") }
             if (id == "android") item {
                 Ends(true, false, list) { SettingRow("Add apps", "Choose installed apps to show as games here", games.size.toString(), Modifier.focusRequester(fr)) { vm.dialog = Dlg.AddApps } }
@@ -1346,7 +1347,7 @@ fun LaunchEditScreen(vm: AppViewModel, id: String) {
     fun save(spec: LaunchSpec) = vm.updateSystem(id) { it.copy(customLaunch = spec) }
 
     Frame("Launch command · " + sys.name, listOfNotNull(if (LastFocus.readOnly) null else "A" to "Edit", "B" to "Back")) {
-        Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Airy { val list = rememberLazyListState(); LazyColumn(Modifier.fillMaxSize().firePanel().fireListFade(list), list, contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + pillRoom()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item {
                 Ends(true, false, list) { Segmented(listOf("Form", "Command line"), mode, { mode = it }, Modifier.padding(vertical = 6.dp), focus = fr) }
             }
@@ -1534,7 +1535,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                             vm.dialog = Dlg.Pick(
                                 "Bring something over", listOf("ES-DE", "Pegasus", "Folder of images"), -1,
                                 subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"), solid = true,
-                            ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
+                            ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.holding { vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } } }
                         })
                         if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Allowed" else "Lists and closes running apps", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })
                         // Android asks for two things here, and the window explains both

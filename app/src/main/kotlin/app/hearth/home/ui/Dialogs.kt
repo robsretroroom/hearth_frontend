@@ -158,8 +158,8 @@ fun DialogHost(vm: AppViewModel) {
     val menu = dlg is Dlg.Pick && dlg.menu
     // what opened the menu: the Menu button on a phone used by touch, "Start Menu" in the hints everywhere else
     val byButton = LocalCompact.current && !LocalController.current
-    // the menu of a game or an app opens beside it; without a known place, or on a narrow screen, it sits in the middle like a dialog
-    val small = dlg is Dlg.GameMenu || dlg is Dlg.PlatformMenu || dlg is Dlg.AppMenu
+    // the menu on X: of a game, a platform or an app. It opens beside it; without a known place, or on a narrow screen, in the middle
+    val small = dlg.onX
     val popup = small || (dlg is Dlg.GamePart && !LocalCompact.current)
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val item = remember(dlg) {
@@ -183,12 +183,12 @@ fun DialogHost(vm: AppViewModel) {
       val close = Modifier
             .focusProperties { canFocus = false }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (dlg is Dlg.SetupSystem) vm.cancelSetup(dlg.systemId) else if (dlg is Dlg.TwoFolders) vm.laterSuite() else if (dlg is Dlg.Tip) vm.closeTip(dlg) else vm.dialog = null }
-      if (menu) {
+      if (menu || small) {
           var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-          val opener = vm.tourTargets[if (byButton) "menu" else "hint-Start"]?.translate(-at)
-          val key = if (byButton) opener else vm.tourTargets["key-Start"]?.translate(-at)
-          // the word beside the Start key gets a little air at its end
-          val air = if (byButton) 0f else with(dens) { 10.dp.toPx() }
+          val opener = (if (small) "hint-X".takeIf { vm.menuLit } else if (byButton) "menu" else "hint-Start")?.let { vm.tourTargets[it] }?.translate(-at)
+          val key = if (opener == null || (byButton && !small)) opener else vm.tourTargets[if (small) "key-X" else "key-Start"]?.translate(-at)
+          // the word beside the key gets a little air at its end
+          val air = if (byButton && !small) 0f else with(dens) { 10.dp.toPx() }
           FireMenuScrim(p.fire, opener?.let { it.copy(right = it.right + air) }, key, Modifier.matchParentSize().onGloballyPositioned { at = it.positionInRoot() }.then(close))
       } else Box(Modifier.matchParentSize().background(if (popup) p.fire.scrim.copy(alpha = p.fire.scrim.alpha * 0.55f) else p.fire.scrim).then(close))
       Box(Modifier.fillMaxSize().padding(bottom = if (hints != null) FireSpec.BAR else 0.dp)) {
@@ -197,10 +197,10 @@ fun DialogHost(vm: AppViewModel) {
       androidx.compose.runtime.CompositionLocalProvider(LocalOnSolid provides true) {
         if (menu) {
             // right above what opened it, in line with the right edge of the content; a long one grows up to the header
-            val below = if (byButton) MENU_BUTTON_TOP else (FireSpec.BAR + FireSpec.HINT_KEY) / 2
+            val below = menuLine() - FireSpec.EDGE
             FireMenuPanel(
                 dlg.title, p.fire,
-                Modifier.align(Alignment.BottomEnd).padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).then(inside), animate = LocalAnim.current,
+                Modifier.align(Alignment.BottomEnd).testTag("menu-start").padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).then(inside), animate = LocalAnim.current,
             ) { PickDialog(vm, dlg) }
             return@CompositionLocalProvider
         }
@@ -213,11 +213,14 @@ fun DialogHost(vm: AppViewModel) {
         val w = 320.dp
         // the kit says where it stands: beside the item, else in the middle
         val top = LocalTopInset.current
+        // its lower edge, and that of the two windows behind it, is on the Start menu's line. A window's own hints take the bar away from this box
+        val line = menuLine()
+        val under = if (hints != null) FireSpec.BAR else 0.dp
         val place: Modifier = if (!popup) Modifier else Modifier.align(Alignment.TopStart).layout { m, c ->
             val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
             val gap = FireSpec.EDGE.toPx()
             val head = (top + FireSpec.HEADER).toPx()
-            val low = c.maxHeight - gap
+            val low = c.maxHeight + (under - line).toPx()
             // below the header; only a menu that is too high for that reaches over it, so it doesn't have to scroll
             val from = if (pl.height <= low - head) head else top.toPx() + gap
             val at = firePopupPlace(item?.translate(-origin), androidx.compose.ui.geometry.Size(pl.width.toFloat(), pl.height.toFloat()), androidx.compose.ui.geometry.Rect(gap, from, c.maxWidth - gap, low), gap)
@@ -225,7 +228,7 @@ fun DialogHost(vm: AppViewModel) {
         }
         if (small) {
             FirePopupMenu(
-                p.fire, place.heightIn(max = screen.height - top - (if (LocalShowsHints.current) FireSpec.BAR else 0.dp) - FireSpec.EDGE * 2).then(inside), animate = LocalAnim.current,
+                p.fire, place.heightIn(max = screen.height - top - line - FireSpec.EDGE).testTag("menu-x").then(inside), animate = LocalAnim.current,
             ) {
                 when (dlg) {
                     is Dlg.GameMenu -> GameMenu(vm, dlg)
@@ -236,10 +239,12 @@ fun DialogHost(vm: AppViewModel) {
             }
             return@CompositionLocalProvider
         }
+        // on a square screen they stand in the middle, on the same line; on a phone held upright in the middle of the screen
+        val onLine = dlg is Dlg.GamePart && !popup && !upright()
         Column(
-            (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.TwoFolders || (dlg is Dlg.Info && dlg.body.length > LONG_TEXT)) FireDialogSpec.WIDE else FireDialogSpec.MAX_WIDTH).fillMaxWidth())
-                .heightIn(max = if (popup) screen.height - FireSpec.BAR - FireSpec.EDGE * 2 else screen.height - 16.dp - LocalTopInset.current * 2 - if (hints != null) FireSpec.BAR else 0.dp)
-                .then(if (isGlass(dlg)) Modifier.fireFloat(p.fire, shape, animate = LocalAnim.current) else Modifier.clip(shape).fireSolid(p.fire, shape)).then(inside).padding(if (popup) 10.dp else 22.dp),
+            (if (popup) place.width(w) else (if (onLine) Modifier.align(Alignment.BottomCenter).offset(y = under - line) else Modifier).padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.TwoFolders || (dlg is Dlg.Info && dlg.body.length > LONG_TEXT)) FireDialogSpec.WIDE else FireDialogSpec.MAX_WIDTH).fillMaxWidth())
+                .heightIn(max = if (popup || onLine) screen.height - top - line - FireSpec.EDGE else screen.height - 16.dp - LocalTopInset.current * 2 - if (hints != null) FireSpec.BAR else 0.dp)
+                .then(if (isGlass(dlg)) Modifier.fireFloat(p.fire, shape, animate = LocalAnim.current) else Modifier.clip(shape).fireSolid(p.fire, shape)).then(if (dlg is Dlg.GamePart) Modifier.testTag("part") else Modifier).then(inside).padding(if (popup) 10.dp else 22.dp),
         ) {
             when (dlg) {
                 is Dlg.GameMenu, is Dlg.PlatformMenu, is Dlg.AppMenu -> {}
@@ -288,7 +293,7 @@ internal fun isGlass(d: Dlg): Boolean = when (d) {
 }
 
 /**
- * The hints of the window that is open now. Null for the artwork of a game, which covers the bar, and where the bar stays as it is: without a window, for a menu that opens from the bar, for what is a page or a
+ * The hints of the window that is open now. Null for the artwork of a game, which covers the bar, and where the bar stays as it is: without a window, for the Start menu and the menu on X, for what is a page or a
  * tour with a bar of its own, in the setup (it has no bar), and where no hints show at all.
  */
 @Composable
@@ -318,7 +323,8 @@ private const val LONG_TEXT = 240
 
 /** Whether the window that is open now takes the bar over, see [windowHints]. */
 internal fun ownBar(vm: AppViewModel): Boolean = vm.current !is app.hearth.home.Screen.FirstRun && when (val d = vm.dialog) {
-    null, is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Text, is Dlg.Licences, is Dlg.AddPcGame -> false
+    // the menu on X leaves the page's bar as it is, as the Start menu does
+    null, is Dlg.GameMenu, is Dlg.PlatformMenu, is Dlg.AppMenu, is Dlg.Tour, is Dlg.QamTour, is Dlg.Tip, is Dlg.Text, is Dlg.Licences, is Dlg.AddPcGame -> false
     is Dlg.Pick -> !d.menu
     else -> true
 }
@@ -331,7 +337,7 @@ private fun WindowBar(vm: AppViewModel, hints: List<Pair<String, String>>, modif
     Box(
         // what lies under it does nothing now
         modifier.fillMaxWidth().height(FireSpec.BAR).pointerInput(Unit) { detectTapGestures { } }.padding(LocalCameraSides.current).padding(end = beside),
-    ) { HintBar(hints, confirm = if (hints.singleOrNull()?.first == "A") ({ vm.back(); Unit }) else null) }
+    ) { HintBar(hints, page = false, confirm = if (hints.singleOrNull()?.first == "A") ({ vm.back(); Unit }) else null) }
 }
 
 private fun addPcGame(vm: AppViewModel) = Dlg.Text("Add a PC game", "", note = "Its title and its Steam app id: Title,12345") { v ->
@@ -377,7 +383,7 @@ private fun MenuTitle(text: String, /** A quiet line below it. */ of: String? = 
     if (of != null) SubLabel(of, size = FireType.SMALL, maxLines = 1)
 }
 
-/** What goes on behind the sign in the header: all of it, how far it is, and "Stop" where it can be stopped. It closes by itself when the work is over. */
+/** What goes on behind the small sign: all of it, how far it is, and "Stop" where it can be stopped. It closes by itself when the work is over. */
 @Composable
 private fun ColumnScope.WorkDialog(vm: AppViewModel) {
     val fr = rememberAutoFocus()
@@ -1018,7 +1024,7 @@ private fun ColumnScope.TwoFoldersDialog(vm: AppViewModel) {
     Spacer(Modifier.height(12.dp))
     DButtons {
         CButton("Not now", { vm.laterSuite() })
-        HButton({ keep?.let { k -> vm.keepSuite(File(k), places.filter { it.dir.path != k }.map { it.dir }, how) } }, label = "Continue", size = 44.dp, kind = BtnKind.Primary, enabled = keep != null)
+        HButton({ keep?.let { k -> vm.holding { vm.keepSuite(File(k), places.filter { it.dir.path != k }.map { it.dir }, how) } } }, label = "Continue", size = 44.dp, kind = BtnKind.Primary, enabled = keep != null)
     }
 }
 

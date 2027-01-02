@@ -58,7 +58,10 @@ fun rememberAutoFocus(key: Any? = Unit): FocusRequester {
 fun PadEffect(vm: AppViewModel, onPad: (Pad) -> Unit) {
     val handler by rememberUpdatedState(onPad)
     LaunchedEffect(Unit) {
-        InputBus.events.collect { if (vm.dialog == null && vm.busy == null && vm.launching == null && !vm.qamUp) app.hearth.home.Sounds.tap(null) { handler(it) } }
+        InputBus.events.collect { 
+            // the press that has just closed a menu isn't one for the page below it
+            if (vm.dialog == null && vm.dialogSeen == null && vm.padsFree() && vm.launching == null && !vm.qamUp) app.hearth.home.Sounds.tap(null) { vm.padNow = true; try { handler(it) } finally { vm.padNow = false } }
+        }
     }
 }
 
@@ -157,6 +160,8 @@ fun Modifier.firePanel(): Modifier {
 
 @Composable
 fun EmptyState(title: String, body: String, content: @Composable () -> Unit = {}) {
+    // everything stands in the middle: nothing is in the corner of the pill
+    pillRoom()
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         // the dimmed logo only where the text and the buttons leave room for it
         val roomy = maxHeight > 300.dp

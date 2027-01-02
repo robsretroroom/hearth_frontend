@@ -276,7 +276,7 @@ fun QamPanel(vm: AppViewModel) {
         val bar = @Composable {
             // a tap on the B hint closes the menu, or stops changing a slider
             val tapBack = { app.hearth.home.Sounds.tap(FireSound.Back) { val stop = vm.qamCancel; if (stop != null) stop() else close() } }
-            androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { HintBar(hints) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalBackTap provides tapBack, LocalBack provides (if (LocalBack.current != null) tapBack else null)) { HintBar(hints, page = false) }
         }
         Box(place.fireQuickPlace(vm.qamSlide, compact)) {
         Column(

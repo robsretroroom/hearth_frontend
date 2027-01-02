@@ -646,6 +646,12 @@ class SuiteTest {
         wait("the new blur") { heard > 0 }; assertEquals(27, blur())
         // right after the update nothing of it is kept yet: the real setting is told all the same
         context.getSharedPreferences("shared-look", 0).edit().remove("blur").commit(); assertEquals(27, blur())
+        // "See-through menus" the same way
+        fun through() = provider.query(ThemeShare.uri(context), null, null, null, null)!!.use { c -> c.moveToFirst(); assertEquals(1, c.getInt(c.getColumnIndexOrThrow("format"))); c.getInt(c.getColumnIndexOrThrow("seeThrough")) }
+        assertEquals("off at first", 0, through()); heard = 0
+        vm.set { it.copy(seeThrough = true) }; wait("on is told") { heard > 0 }; assertEquals(1, through())
+        context.getSharedPreferences("shared-look", 0).edit().remove("seeThrough").commit(); assertEquals("from Hearth's own data", 1, through())
+        heard = 0; vm.set { it.copy(seeThrough = false) }; wait("off is told") { heard > 0 }; assertEquals(0, through())
     }
 
     /** Cauldron takes the covers' shapes over from Hearth, and hears of a change. */

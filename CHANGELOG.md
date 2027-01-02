@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0-rc33
+**Firelight:** the menu on X behaves like the Start menu, and the small sign for work that goes on has one fixed place. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
+
+- X opens its menu and closes it again, as Start does.
+- The sign for running work has one fixed place.
+- Buttons work while artwork is looked for.
+- While the menu on X is open the bar at the bottom stays, dimmed, and "X Options" stays lit. The menu ends on the same line as the Start menu, right above the bar. "How it plays" and "Artwork and details" stand on that line too.
+- The sign for running work is an ember and the percent: right after the time on a phone held upright, else at the left of the bar at the bottom. On a narrow screen used only by touch it stands at the bottom left, where nothing lies under it. Nothing moves when it comes or goes.
+- X, Y, L1, R1 and Start work on a page while games, artwork or details are looked for and while something is downloaded. During an import, and while files are moved or copied, they wait as before.
+- The round back button keeps its place while a window is open, so nothing in the header moves.
+- The Start menu stands still from the first moment on.
+- Cauldron, Skewer, Wildfire and Woodpile can take over "See-through menus" from Hearth, with their own test version 0.3.0-rc33.
+
+For developers: this version uses kit gamma, https://github.com/robsretroroom/firelight_kit/tree/a0cf8f7
+
 ## 0.3.0-rc32
 **Firelight:** solid menus with glass as a choice, one small sign for work that goes on, and a page after a crash. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.
 

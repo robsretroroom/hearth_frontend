@@ -157,7 +157,7 @@ private fun SettingsHome(vm: AppViewModel, page: Int) {
             GridCells.Fixed(columns), Modifier.fillMaxSize().fireBarFade(),
             // coming back from a page further down, its card has to be on screen to take the focus
             state = rememberLazyGridState(if (page >= columns * 2) page else 0),
-            contentPadding = PaddingValues(horizontal = sidePad(), vertical = FireSpec.EDGE),
+            contentPadding = PaddingValues(start = sidePad(), end = sidePad(), top = FireSpec.EDGE, bottom = FireSpec.EDGE + pillRoom()),
             horizontalArrangement = Arrangement.spacedBy(FireSpec.GAP), verticalArrangement = Arrangement.spacedBy(FireSpec.GAP),
         ) {
             itemsIndexed(settingsCards) { i, c ->
@@ -316,7 +316,7 @@ private fun Page(content: androidx.compose.foundation.lazy.LazyListScope.() -> U
     CompositionLocalProvider(LocalPageList provides list) { LazyColumn(
         // where the list goes on it fades out softly, as in the kit's own lists
         Modifier.fillMaxSize().fireListFade(list), list,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content,
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp + pillRoom()), verticalArrangement = Arrangement.spacedBy(2.dp), content = content,
     ) }
     }
 }
@@ -506,9 +506,9 @@ private fun BackupPage(vm: AppViewModel) {
         }
         item { SectionTitle("From other frontends") }
         item { Note("Look for new games first, so Hearth knows your games.") }
-        item { SettingRow("ES-DE", "Pick the ES-DE folder. Favorites and covers come over") { vm.pickFolder?.invoke { vm.importFrom("esde", it) } } }
-        item { SettingRow("Pegasus", "Pick the folder with metadata.pegasus.txt. Launch commands come over") { vm.pickFolder?.invoke { vm.importFrom("pegasus", it) } } }
-        item { Last { SettingRow("Folder of images", "Pictures named like the games become covers") { vm.pickFolder?.invoke { vm.importFrom("media", it) } } } }
+        item { SettingRow("ES-DE", "Pick the ES-DE folder. Favorites and covers come over") { vm.pickFolder?.invoke { vm.holding { vm.importFrom("esde", it) } } } }
+        item { SettingRow("Pegasus", "Pick the folder with metadata.pegasus.txt. Launch commands come over") { vm.pickFolder?.invoke { vm.holding { vm.importFrom("pegasus", it) } } } }
+        item { Last { SettingRow("Folder of images", "Pictures named like the games become covers") { vm.pickFolder?.invoke { vm.holding { vm.importFrom("media", it) } } } } }
     }
 }
 

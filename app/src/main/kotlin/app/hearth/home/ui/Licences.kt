@@ -1,6 +1,7 @@
 package app.hearth.home.ui
 
 import android.content.Context
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,7 +102,7 @@ internal fun LicencesPage(vm: AppViewModel, dlg: Dlg.Licences, inside: Modifier)
         CompositionLocalProvider(LocalBackTap provides back) {
             Column(inside.fillMaxSize()) {
                 CameraStrip()
-                val body = Modifier.weight(1f).padding(LocalCameraSides.current)
+                val body = Modifier.weight(1f).padding(LocalCameraSides.current).padding(bottom = if (signPill()) PILL_ROOM else 0.dp)
                 val status: @Composable () -> Unit = { if (!upright()) StatusBar() }
                 if (open != null) {
                     val fr = rememberAutoFocus()
@@ -129,6 +130,7 @@ internal fun LicencesPage(vm: AppViewModel, dlg: Dlg.Licences, inside: Modifier)
                 }
                 Box(Modifier.padding(LocalCameraSides.current)) { HintBar(hints) }
             }
+            SignPill(0.dp, Modifier.align(Alignment.BottomStart))
         }
     }
 }

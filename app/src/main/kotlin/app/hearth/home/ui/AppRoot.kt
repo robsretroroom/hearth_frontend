@@ -145,6 +145,16 @@ fun AppRoot(vm: AppViewModel) {
         kotlinx.coroutines.delay(25000)
         vm.nextTip(true)?.let { vm.ask(it) }
     }
+    // Start closes the Start menu again, and X the menu on X. The press that opened it doesn't count: the menu has to be on the screen already
+    val open = vm.dialog
+    androidx.compose.runtime.SideEffect { vm.dialogSeen = open }
+    LaunchedEffect(vm) {
+        app.hearth.home.InputBus.events.collect { pad ->
+            val d = vm.dialog
+            if (d != null && d === vm.dialogSeen && ((pad == app.hearth.home.Pad.START && (d as? app.hearth.home.Dlg.Pick)?.menu == true) || (pad == app.hearth.home.Pad.X && d.onX)))
+                Sounds.tap(app.hearth.home.ui.firelight.FireSound.Back) { vm.dialog = null }
+        }
+    }
     val qamOpen: (() -> Unit)? = if ((BuildConfig.QAM || LocalFakeQam.current) && d.settings.qam) ({ vm.toggleQam() }) else null
     androidx.compose.runtime.SideEffect { vm.quickMenu = qamOpen != null }
     HearthTheme(d, vm.androidStill) {
@@ -161,22 +171,27 @@ fun AppRoot(vm: AppViewModel) {
                 LocalTourMark provides androidx.compose.runtime.remember(vm) { { key: String -> Modifier.tourTarget(vm, key) } },
                 app.hearth.home.ui.firelight.LocalFireSeeThrough provides d.settings.seeThrough,
             ) {
-                val canBack = (vm.stack.size > 1 || (vm.settingsDetail && vm.current is Screen.Settings) || (vm.reorderMode && vm.current is Screen.Platforms)) && vm.dialog == null
+                val canBack = (vm.stack.size > 1 || (vm.settingsDetail && vm.current is Screen.Settings) || (vm.reorderMode && vm.current is Screen.Platforms))
                 CompositionLocalProvider(
                     app.hearth.home.ui.firelight.LocalFireWork provides rememberWorkSign(vm),
-                    LocalBack provides (if (canBack) ({ vm.back(); Unit }) else null),
+                    // it keeps its place while a window is open, and does nothing then
+                    LocalBack provides (if (canBack) ({ if (vm.dialog == null) vm.back(); Unit }) else null),
                     LocalBackTap provides (if (vm.canBack()) ({ vm.back(); Unit }) else null),
                 ) {
+                val pills = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                // a page of its own over this one (the licences, typing a text) has the sign itself
+                val whole = vm.dialog.let { it is app.hearth.home.Dlg.Licences || it is app.hearth.home.Dlg.Text || it is app.hearth.home.Dlg.AddPcGame }
                 val screen: @Composable () -> Unit = {
                 Box(Modifier.fillMaxSize()) {
                     Backdrop(d)
                     BackHandler(enabled = vm.canBack()) { vm.back() }
                     val showsHints = LocalShowsHints.current
                     val covered = remember(vm, showsHints) { { showsHints && ownBar(vm) } }
-                    CompositionLocalProvider(LocalBarCovered provides covered) {
+                    CompositionLocalProvider(LocalBarCovered provides covered, LocalPills provides pills, app.hearth.home.ui.firelight.LocalFireWork provides if (whole) null else app.hearth.home.ui.firelight.LocalFireWork.current) {
                     Crossfade(vm.current, animationSpec = tween(if (LocalAnim.current) 180 else 0), label = "screen") { s ->
                         Layer(s) { ScreenSwitch(vm, s) }
                     }
+                    if (pills.intValue > 0) SignPill(barRoom(vm), Modifier.align(Alignment.BottomStart))
                     Layer(Unit) { QamPanel(vm) }
                     }
                     // where the focus waits while one window is swapped for another
@@ -187,7 +202,7 @@ fun AppRoot(vm: AppViewModel) {
                     // one still of the page for everything that opens over it, one window after another
                     if (vm.dialog != null) app.hearth.home.ui.firelight.FireStillKeep(LocalPal.current.fire)
                     Layer(vm.dialog) { DialogHost(vm) }
-                    Overlays(vm)
+                    Overlays(vm, pills.intValue > 0)
                     if (vm.setupSplash) SetupSplash(vm)
                     AnimatedVisibility(vm.splash, enter = appears(), exit = goes(250)) { Splash() }
                 }
@@ -322,8 +337,9 @@ private fun Splash() {
     }
 }
 
+
 @Composable
-private fun Overlays(vm: AppViewModel) {
+private fun Overlays(vm: AppViewModel, /** The sign stands in its pill at the bottom left: a message goes above it. */ pill: Boolean) {
     val p = LocalPal.current
     val launching = vm.launching
     val busy = vm.busy
@@ -346,7 +362,7 @@ private fun Overlays(vm: AppViewModel) {
     val download = vm.download
     val lastDownload = remember { arrayOfNulls<AppViewModel.Download>(1) }
     if (download != null) lastDownload[0] = download
-    // only in the setup: everywhere else the small sign in the header says it, see [rememberWorkSign]
+    // only in the setup: everywhere else the small sign says it, see [rememberWorkSign]
     val setup = vm.current is Screen.FirstRun
     AnimatedVisibility(setup && download != null && launching == null, enter = appears(), exit = goes()) {
         lastDownload[0]?.let { dl ->
@@ -387,7 +403,7 @@ private fun Overlays(vm: AppViewModel) {
         // while it fades out it keeps its words
         val last = remember { arrayOf<Any?>("", null) }
         if (toast != null) { last[0] = toast; last[1] = vm.toastOk }
-        Box(Modifier.fillMaxSize().padding(bottom = vm.setupMessage ?: (barRoom(vm) + FireSpec.EDGE)).padding(horizontal = 16.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().padding(bottom = vm.setupMessage ?: (barRoom(vm) + FireSpec.EDGE + if (pill && app.hearth.home.ui.firelight.LocalFireWork.current != null) PILL_ROOM else 0.dp)).padding(horizontal = 16.dp), contentAlignment = Alignment.BottomCenter) {
             FireMessage(last[0] as String, p.fire, ok = last[1] as Boolean?)
         }
     }

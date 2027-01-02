@@ -149,48 +149,11 @@ private fun timeAndBattery(): Pair<String, Int?> {
 
 /** Held upright: the time and the battery beside the camera, first on every screen. The background goes on behind it. */
 @Composable
-fun CameraStrip(/** Work that goes on, when the header below has no room for its sign: then an ember stands left of the battery. */ work: app.hearth.home.ui.firelight.FireWorkNow? = null) {
+fun CameraStrip() {
     if (!upright()) return
     val (time, level) = timeAndBattery()
-    val fire = LocalPal.current.fire
-    val high = LocalTopInset.current
-    val camera = LocalCamera.current
-    if (work == null) { FireCameraStrip(time, level, fire, side = 28.dp, camera = camera, height = high); return }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        FireCameraStrip(time, level, fire, side = 28.dp, camera = camera, height = high)
-        // where the kit's strip has the time and the battery: both move aside for a camera in a corner
-        val gap = app.hearth.home.ui.firelight.FIRE_CAMERA_GAP
-        val start = if (camera != null && camera.left < maxWidth / 4) camera.right + gap else 28.dp
-        val end = if (camera != null && camera.right > maxWidth * 3 / 4) maxWidth - camera.left + gap else 28.dp
-        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-        val style = fireText(FireType.SMALL, fire.text, FontWeight.SemiBold)
-        val dens = LocalDensity.current
-        fun wide(t: String) = with(dens) { measurer.measure(t, style, softWrap = false, maxLines = 1).size.width.toDp() }
-        // 44 high where there is room, and never as low as a button or the tabs in the header, which begin 5 below the strip
-        val area = minOf(44.dp, high + 5.dp)
-        val top = ((high - area) / 2).coerceAtLeast(0.dp)
-        val battery = if (level == null) 0.dp else wide("$level%") + 10.dp
-        Box(Modifier.align(Alignment.TopStart).requiredStrip(top, area).width(start + wide(time) + 12.dp).workTap(work, spoken = false))
-        Box(Modifier.align(Alignment.TopEnd).requiredStrip(top, area).width(end + battery + 8.dp + 12.dp).testTag("work-sign").workTap(work)) {
-            Box(Modifier.height((high - top * 2).coerceAtMost(area)).padding(start = 12.dp), contentAlignment = Alignment.Center) { FireWorkEmber(app.hearth.home.ui.firelight.FireWork.Working, fire, animate = work.animate) }
-        }
-    }
+    FireCameraStrip(time, level, LocalPal.current.fire, side = 28.dp, camera = LocalCamera.current, height = LocalTopInset.current, work = app.hearth.home.ui.firelight.LocalFireWork.current)
 }
-
-/** An area for the finger that is higher than the strip it belongs to. It takes no room. */
-private fun Modifier.requiredStrip(top: Dp, high: Dp): Modifier = this.layout { m, c ->
-    val p = m.measure(c.copy(minHeight = high.roundToPx(), maxHeight = high.roundToPx()))
-    layout(p.width, 0) { p.place(0, top.roundToPx()) }
-}
-
-/** A tap opens the window of the work. Read out it says all the words ("Artwork 48 of 112"). No focus stop, as the kit's sign. */
-internal fun Modifier.workTap(work: app.hearth.home.ui.firelight.FireWorkNow, /** False for a second area of the same sign. */ spoken: Boolean = true): Modifier =
-    this.fireTap(null, work.onTap).clearAndSetSemantics {
-        if (spoken) {
-            contentDescription = work.words
-            work.onTap?.let { tap -> role = androidx.compose.ui.semantics.Role.Button; onClick { tap(); true } }
-        }
-    }
 
 @Composable
 fun StatusBar() {
@@ -210,8 +173,6 @@ private fun batteryLevel(ctx: Context): Int {
 
 /** The widest the platform bar gets on a wide screen: Favorites, Recent and three platforms. */
 private val TABS_WIDTH = 384.dp
-/** The back button in a header and the gap after it. */
-internal val BACK_ROOM = 56.dp
 private val TABS_FADE = 34.dp
 
 /** Platform tabs. L1 and R1 switch the platform, and a finger can tap a tab. */
@@ -247,11 +208,6 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val by = if (start < 0) start else if (end > 0) minOf(end, start) else 0f
         if (by != 0f) { if (anim) state.animateScrollBy(by) else state.scrollBy(by) }
     }
-    // while a window is open the back button is gone and the bar is wider, which can push its end along. Afterwards it stands where it stood
-    val away by androidx.compose.runtime.rememberUpdatedState(LocalBack.current == null)
-    val stood = remember(state) { arrayOf(at to vm.tabsPlace) }
-    LaunchedEffect(state, at) { snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { if (!away) stood[0] = at to it } }
-    LaunchedEffect(away) { val (of, place) = stood[0]; if (!away && of == at) state.scrollToItem(place.first, place.second) }
     val fadeStart by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsStart")
     val fadeEnd by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsEnd")
     // the D-pad goes from one platform to the next, also to one that is only half in view, and leaves the bar at its ends
@@ -270,8 +226,6 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val need = tabsNeed(tabs)
     val always = upright()
     val clock = LocalHeaderClock.current
-    // while a window is open the back button is gone, and its room doesn't count
-    val lent = if (LocalBack.current == null) BACK_ROOM else 0.dp
     Layout({
         HintKey("L1", false, dim = true)
         // the kit's tab row as a list of its own, so any number of platforms scrolls; the active tab is quiet unless it has focus
@@ -302,7 +256,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val loose = c.copy(minWidth = 0, minHeight = 0)
         val l = l1.measure(loose); val r = r1.measure(loose); val gap = 2.dp.roundToPx()
         val keys = l.width + r.width + gap * 2
-        val beside = showKeys && (always || !c.hasBoundedWidth || c.maxWidth - clock.grows() - lent.roundToPx() >= need + keys)
+        val beside = showKeys && (always || !c.hasBoundedWidth || c.maxWidth - clock.grows() >= need + keys)
         val b = bar.measure(if (beside && c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - keys).coerceAtLeast(0)) else loose)
         val high = if (beside) maxOf(l.height, b.height, r.height) else b.height
         layout(if (beside) b.width + keys else b.width, high) {
@@ -397,7 +351,10 @@ internal val sortNames = listOf("A to Z", "Last played", "Most played")
 private fun openSort(vm: AppViewModel) { vm.dialog = Dlg.Pick(SORT_BY, sortNames, vm.data.value.settings.sort.coerceIn(0, 2)) { i -> vm.set { it.copy(sort = i) } } }
 
 /** From the bottom of the screen to the top of the buttons in the narrow bottom bar: 16 below them, 56 high. */
-internal val MENU_BUTTON_TOP = 72.dp
+private val MENU_BUTTON_TOP = 72.dp
+/** From the bottom of the screen to the lower edge of the Start menu, of the menu on X and of the two windows behind it: one line, right above the hints or the touch buttons, also on a page without those. */
+@Composable
+internal fun menuLine(): Dp = if (LocalShowsHints.current) app.hearth.home.ui.firelight.FireMenuSpec.LOW else MENU_BUTTON_TOP + FireSpec.EDGE
 
 /** How high the bar at the bottom of this page is: the hints, the row of touch buttons, or none. What stands above it keeps [FireSpec.EDGE] of room. */
 @Composable

@@ -15,12 +15,15 @@ work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 3
 - **The back button keeps its place** in the header while a window is open, dimmed like the rest, and a tap does nothing then. Out: `BACK_ROOM`, `lent`, and the tabs' way back after a window (`away`, `stood`).
 - **The Start menu** stands still from the first picture on, tested with real `SettingRow`s in every shape. The same for the menu on X.
 - **`seeThrough`,** 0 or 1, in `SharedLook`, `ThemeShare` and `ThemeProvider`; a saved look without it is read anew from Hearth's own data. Nothing about backups changes.
-- **Waits for Paul's answer:**
-  1. Start doesn't close the Start menu in Hearth today; only B and a tap do. Suggested: Start closes it, as X closes its menu.
-  2. While work runs, X, Y, L1, R1 and Start do nothing on a page (`PadEffect`), though the bar shows them; by touch they work. Suggested: they work then too.
-  3. "How it plays" and "Artwork and details" stand beside the game too. With kit gamma they move to the lower edge. Suggested: on the same line as the menu they come from.
+- **The pill, more exactly** (the round's additions of 2 January, 14:00): on every narrow screen without strip and bar, 4:3 too. A page that scrolls always has its room at the end (`pillRoom`); a page that can't scroll and has something in
+  that corner has no sign: a game's page, Showcase, Home with its tiles in a row, "Running apps". The licences and the search have Hearth's own bar with the sign.
+- **Paul's answers (2 January):** Start closes the Start menu, as X closes its menu. X, Y, L1, R1 and Start work on a page while games, artwork or details are looked for and during downloads, but not during an import and while files are looked
+  at, moved or copied (`padsFree`, `holding`): an import works on a copy of everything and writes it back whole. "How it plays" and "Artwork and details" stand on the menu's line, on a phone upright they stay in the middle. On a phone by touch
+  the menu on X keeps its line on pages without the row of buttons too.
+- **Paul said "start" on 2 January.** Stop before the release if backups, restoring, importing, saves, or deleting and moving files changed.
 
 ## Open faults
+- During an import a change made by finger can still get lost: `importFrom` works on a copy of everything and writes it back whole (`store.replace`). Paul knows; the import stays as it is in rc33.
 - The test pictures `real_touch_phone_side`, `flare_showcase_light`, `real_set_update`, `real_art_square_cover` and `real_pictures_in_use_scrolled` can wobble by a few pixels; once the cover was missing in `real_work_43_home`. Only watch it, never loosen the check.
 
 ## What only Paul can try

@@ -85,7 +85,6 @@ import app.hearth.home.ui.firelight.FireHintRow
 import app.hearth.home.ui.firelight.FireMode
 import app.hearth.home.ui.firelight.FirePal
 import app.hearth.home.ui.firelight.FireSpec
-import app.hearth.home.ui.firelight.fireWorkRoom
 import app.hearth.home.ui.firelight.FireSwitch
 import app.hearth.home.ui.firelight.FireType
 import app.hearth.home.ui.firelight.LocalFireSerif
@@ -767,6 +766,7 @@ val LocalBarCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
 fun HintBar(
     hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), order: ((String) -> Int)? = null, modifier: Modifier = Modifier,
     confirm: (() -> Unit)? = null,
+    /** False for the bar of a window and of the quick menu: the sign for running work stands in the page's bar only. */ page: Boolean = true,
     left: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     if (!LocalShowsHints.current) return  // a phone held upright is used by touch: the hint keys would only take space
@@ -777,7 +777,9 @@ fun HintBar(
     }
     FireBottomBar(
         LocalPal.current.fire, all, modifier.graphicsLayer { alpha = if (covered()) 0f else 1f }, side = sidePad(),
-        item = { HintItem(it.key, it.label, inert, confirm) }, left = left,
+        item = { HintItem(it.key, it.label, inert, confirm) },
+        // held upright the strip has the sign; its room is kept also while nothing runs, so no hint moves when it comes. Under a window's hints it goes together with Hearth's own button
+        work = if (!page || upright() || covered()) null else app.hearth.home.ui.firelight.LocalFireWork.current, workRoom = page && !upright(), left = left,
     )
 }
 
@@ -832,8 +834,6 @@ fun Frame(
     onArt: Boolean = false,
     /** A button at the very end of the header, right of the clock. */
     last: (@Composable () -> Unit)? = null,
-    /** The header holds the platform tabs: the sign for running work never takes room from them. */
-    tabs: Boolean = false,
     /** For the back arrow, when a screen has to hand it the focus. */
     backModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -843,30 +843,20 @@ fun Frame(
     val p = LocalPal.current
     val compact = LocalCompact.current
     val side = if (compact) 16.dp else 28.dp
-    val running = app.hearth.home.ui.firelight.LocalFireWork.current
-    // beside tabs there is the sign only where it fits with its number and the tabs keep all their room; else an ember stands where nothing makes way for it
-    val free = remember(LocalScreenSize.current, LocalQamOpen.current != null) { TabsRoom() }
-    val need = signRoom()
     val clock = rememberHeaderClock()
-    val spot = running?.takeIf { tabs && free.left < need }
     Column(Modifier.fillMaxSize()) {
-        CameraStrip(spot)
+        CameraStrip()
         val shut = LocalHeaderShut.current
-        val work = if (spot != null) null else running
-        val room = remember { app.hearth.home.ui.firelight.FireWorkRoom() }
-        Row(Modifier.fillMaxWidth().focusProperties { if (shut()) canFocus = false }.padding(sides).height(FireSpec.HEADER).padding(horizontal = side).fireWorkRoom(room, work != null), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().focusProperties { if (shut()) canFocus = false }.padding(sides).height(FireSpec.HEADER).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) {
                 HButton(back, backModifier, icon = Icons.back, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
             }
             if (headerCenter != null) Box(Modifier.weight(1f)) {
-                if (tabs) Box(free.measure(signed = work != null, lent = if (back == null) BACK_ROOM else 0.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalHeaderClock provides clock) { headerCenter() } }
-                else androidx.compose.runtime.CompositionLocalProvider(LocalHeaderRoom provides room) { headerCenter() }
+                androidx.compose.runtime.CompositionLocalProvider(LocalHeaderClock provides clock) { headerCenter() }
             }
             else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
             if (!compact) { trailing() }
-            // what goes on behind the screen; the sign decides itself how much of it has room
-            if (work != null) { Spacer(Modifier.width(8.dp)); app.hearth.home.ui.firelight.FireWorkSign(work, room, Modifier.testTag("work-sign")) }
             val searches = onSearch != null && (!compact || LocalController.current)
             if (searches) {
                 if (compact) Spacer(Modifier.width(8.dp)) else if (status) Spacer(Modifier.width(12.dp))
@@ -880,18 +870,8 @@ fun Frame(
             }
             // held upright the time and the battery are in the strip beside the camera
             if (status && !upright()) {
-                Box {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.width(16.dp))
-                        if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp).then(clock.measured)) { StatusBar() } } else Box(clock.measured) { StatusBar() }
-                    }
-                    // in the gap between the last round button and the time, which is 24 wide (16 before a label). The area for the finger begins where the button ends
-                    if (spot != null) Box(Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically, unbounded = true)) {
-                        Box(Modifier.fillMaxWidth().height(44.dp).testTag("work-sign").workTap(spot), contentAlignment = Alignment.CenterStart) {
-                            app.hearth.home.ui.firelight.FireWorkEmber(app.hearth.home.ui.firelight.FireWork.Working, p.fire, Modifier.padding(start = if (onArt) 4.dp else 8.dp), animate = spot.animate)
-                        }
-                    }
-                }
+                Spacer(Modifier.width(16.dp))
+                if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp).then(clock.measured)) { StatusBar() } } else Box(clock.measured) { StatusBar() }
             }
             if (last != null) { Spacer(Modifier.width(12.dp)); last() }
         }
@@ -908,8 +888,7 @@ fun Frame(
 }
 
 /**
- * A page's name with a quiet word beside it. The name is written smaller where it doesn't fit whole ([FireType.SCREEN_TITLE_LONG]), and the word goes where there is no room for both:
- * first for the sign of running work. What counts for the name is the room it has without that sign, so it stays as it is when the sign comes and goes.
+ * A page's name with a quiet word beside it. The name is written smaller where it doesn't fit whole ([FireType.SCREEN_TITLE_LONG]), and the word goes where there is no room for both.
  */
 @Composable
 internal fun PageTitle(title: String, word: String?) {
@@ -917,8 +896,6 @@ internal fun PageTitle(title: String, word: String?) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val styles = listOf(FireType.SCREEN_TITLE, FireType.SCREEN_TITLE_LONG).map { fireTitle(it, Color.Unspecified, FontWeight.SemiBold) }
     val (large, little) = remember(title, density, styles) { styles.map { measurer.measure(title, it, softWrap = false, maxLines = 1).size.width } }
-    val room = LocalHeaderRoom.current
-    val work = app.hearth.home.ui.firelight.LocalFireWork.current != null
     var small by remember(title, density) { mutableStateOf(large > titleRoom) }
     androidx.compose.ui.layout.Layout(
         {
@@ -927,13 +904,7 @@ internal fun PageTitle(title: String, word: String?) {
         },
         measurePolicy = object : androidx.compose.ui.layout.MeasurePolicy {
             override fun androidx.compose.ui.layout.MeasureScope.measure(measurables: List<androidx.compose.ui.layout.Measurable>, constraints: androidx.compose.ui.unit.Constraints): androidx.compose.ui.layout.MeasureResult {
-                // what the sign takes now: with the words, with the percentage, or the ember alone, which is there only once the smaller name was counted
-                val sign = if (!work || room == null) 0 else when (room.size) {
-                    app.hearth.home.ui.firelight.FireWorkSize.Words -> room.words + 8.dp.roundToPx()
-                    app.hearth.home.ui.firelight.FireWorkSize.Percent -> room.percent + 8.dp.roundToPx()
-                    else -> -1
-                }
-                if (sign >= 0 && constraints.hasBoundedWidth) { titleRoom = constraints.maxWidth + sign; small = large > titleRoom }
+                if (constraints.hasBoundedWidth) { titleRoom = constraints.maxWidth; small = large > titleRoom }
                 val loose = constraints.copy(minWidth = 0, minHeight = 0)
                 val name = measurables[0].measure(loose)
                 val gap = 14.dp.roundToPx()
@@ -946,31 +917,8 @@ internal fun PageTitle(title: String, word: String?) {
     )
 }
 
-/** How much room the platform tabs leave in the header beside them, in pixels. Nothing until it is known. */
-private class TabsRoom {
-    var left by mutableStateOf(-1)
-    /** Around the tabs. [signed]: the sign stands beside them and has its part already. Then only tabs that fill all the rest say something: they got wider, and the sign has to go. */
-    fun measure(signed: Boolean, /** Room that is only there while a window is open. */ lent: androidx.compose.ui.unit.Dp) = Modifier.layout { m, c ->
-        val p = m.measure(c)
-        if (c.hasBoundedWidth) { if (!signed) left = c.maxWidth - lent.roundToPx() - p.width else if (p.width >= c.maxWidth) left = 0 }
-        layout(p.width, p.height) { p.place(0, 0) }
-    }
-}
-
-/** What the kit's sign takes in a header with its number, and the gap before it. */
-@Composable
-private fun signRoom(): Int {
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val style = fireText(FireType.BODY, Color.Unspecified, FontWeight.Medium)
-    val dens = androidx.compose.ui.platform.LocalDensity.current
-    return remember(style, dens) { with(dens) { (8.dp + 4.dp + 8.dp + 8.dp + 5.dp).roundToPx() } + measurer.measure("100%", style, softWrap = false, maxLines = 1).size.width }
-}
-
 /** The room a page's name had last, so the next page starts with the right size. */
 private var titleRoom = Int.MAX_VALUE
-/** How much of the sign for running work has room in this header. */
-private val LocalHeaderRoom = staticCompositionLocalOf<app.hearth.home.ui.firelight.FireWorkRoom?> { null }
-
 /** Side margin of a screen: tighter on a narrow phone. */
 @Composable
 fun sidePad(): androidx.compose.ui.unit.Dp = if (LocalCompact.current) 16.dp else 28.dp

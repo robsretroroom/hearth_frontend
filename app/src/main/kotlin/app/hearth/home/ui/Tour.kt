@@ -188,10 +188,11 @@ private fun TourLibrary(systems: List<TourSystem>, demo: Boolean, sel: Int, show
 
 /** What the Start menu opens above: the Menu button, or "Start Menu" and its key. */
 private val MENU_MARKS = setOf("menu", "hint-Start", "key-Start")
+private val X_MARKS = setOf("hint-X", "key-X")
 
-/** Marks an element that the tour can ring, and "Start Menu" for the menu that opens above it. It only reports its place while one of them is open. */
+/** Marks an element that the tour can ring, and "Start Menu" or "X Options" for the menu that opens above it. It only reports its place while one of them is open. */
 fun Modifier.tourTarget(vm: AppViewModel, key: String, /** A row of a list, whose neighbours stand close. */ row: Boolean = false): Modifier =
-    if (vm.dialog !is Dlg.Tour && vm.dialog !is Dlg.QamTour && !((vm.dialog as? Dlg.Pick)?.menu == true && key in MENU_MARKS)) this
+    if (vm.dialog !is Dlg.Tour && vm.dialog !is Dlg.QamTour && !((vm.dialog as? Dlg.Pick)?.menu == true && key in MENU_MARKS) && !(vm.dialog?.onX == true && key in X_MARKS)) this
     else this.onGloballyPositioned { vm.tourTargets[key] = it.boundsInRoot(); if (row) vm.tourRows[key] = true else vm.tourRows.remove(key) }
 
 /**
