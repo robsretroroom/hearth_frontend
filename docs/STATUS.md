@@ -5,9 +5,9 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version: 0.3.0-rc32
-**Built on `firelight-kit`, not released (2 January).** The guide chat has read the code and found it right. Paul asked for one more change, the ember beside the platform tabs. When every test has passed, the pictures are saved
-in `docs/firelight-pictures`; then **wait**: the guide chat looks at them, and Paul says "release" ("See-through menus" goes into the backup, so it never goes out by itself). The round is `rounds/rc32.md` on the kit's `main`, with
-kit beta (`d27003c`).
+**Built on `firelight-kit`, not released (2 January).** The tested commit is `f20b93e`: all 955 tests passed, the full run took under 12 minutes. The new and changed pictures are saved in `docs/firelight-pictures`. **Now wait:** the
+guide chat looks at them, and Paul says "release" ("See-through menus" goes into the backup, so it never goes out by itself). Then push `firelight-kit` to `release-0.3.0`; only `docs/` has changed since the tests. The round is
+`rounds/rc32.md` on the kit's `main`, with kit beta (`d27003c`).
 - **Beside the platform tabs (Paul, 2 January):** where the tabs would get less room because of the sign, only the ember stands there, without a number and without room of its own: on 4:3 and square in the gap between the last round
   button and the time, on a phone upright in the strip left of the battery. Nothing in the header moves when work begins or ends. A tap on the ember, the time or the battery opens its window. Hearth measures the room, so this also counts for 16:9
   while the quick menu's button is there, if the number doesn't fit beside the tabs.
@@ -41,7 +41,7 @@ New for Hearth in the round, besides what every app gets:
 
 ## Open faults
 - While a window is open the back button leaves the header behind it, and what is beside it moves over (already in rc31). Suggested to Paul: it keeps its place, without doing anything.
-- The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
+- The test pictures `real_touch_phone_side`, `flare_showcase_light`, `real_set_update`, `real_art_square_cover` and `real_pictures_in_use_scrolled` can wobble by a few pixels; once the cover was missing in `real_work_43_home`. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
 - **rc31:** the blurred glass of the Start menu and the menu on X, on Light first, and how quickly it is there (in rc32 it is behind a switch); the chime after "Check for updates", after a download and
