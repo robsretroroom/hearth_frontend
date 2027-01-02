@@ -3642,6 +3642,51 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun besidePhonePad32() = beside("phone_pad", 1, late = false, ember = true)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun besideSide32() = beside("side", 2, late = false, ember = false)
 
+    /** L1 and R1 beside the platform tabs: there or not for the whole screen, whichever platform is open, whatever the battery says and while work goes on. [signs]: whether they have room. */
+    private fun keysBeside(name: String, signs: Boolean, twelve: Boolean = false, long: Boolean = false, change: (Settings) -> Settings = { it }) = real("real_keys_${name}_last", artLibrary { change(quick(it)).copy(controllerMode = 1) }.let { d ->
+        if (!long) d else d.copy(systems = d.systems.map { if (it.id == "n64" || it.id == "switch") it.copy(id = "my-" + it.id, name = "WWWWWWWWWW" + it.id) else it }, games = d.games.mapKeys { (k, _) -> if (k == "n64" || k == "switch") "my-$k" else k }.mapValues { (k, v) -> if (k.startsWith("my-")) v.map { it.copy(systemId = k) } else v })
+    }, then = { vm, settle ->
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        fun battery(n: Int) { @Suppress("DEPRECATION") context.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra("level", n).putExtra("scale", 100)) }
+        if (twelve) android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "12")
+        rule.runOnUiThread { snes(vm) }; settle(1200)
+        fun words() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.width > 0 && it.boundsInRoot.top < 110 }
+        fun there(t: String) = words().count { t in texts(it) }
+        val last = vm.cycleIds().last()
+        val long1 = if (long) listOf("my-n64") else emptyList()
+        for (id in listOf(vm.cycleIds().first(), "snes") + long1 + last) for (level in listOf(5, 100)) {
+            battery(level); rule.runOnUiThread { vm.switchPlatform(id) }; settle(31_000); repeat(4) { Thread.sleep(50); settle(200) }
+            val what = "$name, $id, $level%"
+            org.junit.Assert.assertEquals(what, 1, there("$level%"))
+            org.junit.Assert.assertEquals("$what: L1", if (signs) 1 else 0, there("L1")); org.junit.Assert.assertEquals("$what: R1", if (signs) 1 else 0, there("R1"))
+            val label = when (id) { "__fav" -> "Favorites"; "snes" -> "SNES"; else -> if (long) "WWWWWWWWWW" else "Switch" }
+            // where two have the same name, the open one is the one in view
+            val n = words().filter { label in texts(it) }.maxByOrNull { it.boundsInRoot.width }!!
+            org.junit.Assert.assertEquals("$what: the beginning can be read", n.positionInRoot.x, n.boundsInRoot.left, 1f)
+            if (!label.startsWith("WWW")) org.junit.Assert.assertEquals("$what: whole", n.size.width.toFloat(), n.boundsInRoot.width, 1f)
+            val before = words().map { texts(it) to it.boundsInRoot }
+            rule.runOnUiThread { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }; settle(700)
+            org.junit.Assert.assertEquals("$what: work moves nothing", before, words().map { texts(it) to it.boundsInRoot })
+            rule.runOnUiThread { vm.busy = null; vm.stoppable = false }; settle(500)
+            val short = when (id) { "__fav" -> "first"; "snes" -> "middle"; "my-n64" -> "long"; else -> "last" }
+            if (level == 100 && id != last) rule.onRoot().captureRoboImage("build/screens/real_keys_${name}_$short.png")
+        }
+        // the buttons work as before, with and without their signs
+        val order = vm.cycleIds(); rule.runOnUiThread { vm.switchPlatform("snes") }; settle(900)
+        rule.runOnUiThread { InputBus.events.tryEmit(Pad.R1) }; settle(900); org.junit.Assert.assertEquals("R1", order[order.indexOf("snes") + 1], (vm.current as Screen.Games).systemId)
+        rule.runOnUiThread { InputBus.events.tryEmit(Pad.L1) }; settle(900); org.junit.Assert.assertEquals("L1", "snes", (vm.current as Screen.Games).systemId)
+        rule.runOnUiThread { vm.switchPlatform(last) }; settle(900)
+    })
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun keysSquare32() = keysBeside("square", false)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun keysSquareTwelve32() = keysBeside("square_12h", false, twelve = true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun keysSquarePlain32() = keysBeside("square_no_menu", false) { it.copy(qam = false) }
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun keysSquarePlainTwelve32() = keysBeside("square_no_menu_12h", false, twelve = true) { it.copy(qam = false) }
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun keysSquareLong32() = keysBeside("square_long", false, twelve = true, long = true)
+    @Test fun keysWide32() = keysBeside("wide", true, twelve = true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun keys4332() = keysBeside("43", true, twelve = true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun keysPhone32() = keysBeside("phone", true, twelve = true)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun keysSide32() = keysBeside("side", true, twelve = true)
+
     @Test fun workWords32() {
         fun w(b: String?, d: AppViewModel.Download? = null) = app.hearth.home.ui.work(b, d)?.let { it.words + " | " + it.longest + " | " + it.title + " | " + it.detail }
         org.junit.Assert.assertNull(w(null))

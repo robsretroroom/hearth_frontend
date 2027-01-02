@@ -1,6 +1,7 @@
 package app.hearth.home.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -240,7 +241,8 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val item = info.visibleItemsInfo.find { it.index == at } ?: return@LaunchedEffect
         val start = item.offset - (if (at > 0) fadePx else 0f) - info.viewportStartOffset
         val end = item.offset + item.size + (if (at < tabs.lastIndex) fadePx else 0f) - info.viewportEndOffset
-        val by = if (start < 0) start else if (end > 0) end else 0f
+        // a name that is too long for the bar: its beginning is in view, and only its end fades
+        val by = if (start < 0) start else if (end > 0) minOf(end, start) else 0f
         if (by != 0f) { if (anim) state.animateScrollBy(by) else state.scrollBy(by) }
     }
     val fadeStart by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsStart")
@@ -252,16 +254,20 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val clear = remember(fadePx) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                if (offset < fadePx) offset - fadePx else if (offset + size > containerSize - fadePx) offset + size - (containerSize - fadePx) else 0f
+                if (offset < fadePx) offset - fadePx else if (offset + size > containerSize - fadePx) minOf(offset + size - (containerSize - fadePx), offset - fadePx) else 0f
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val showKeys = LocalShowsHints.current
-        if (showKeys) { HintKey("L1", false, dim = true); Spacer(Modifier.width(2.dp)) }
+    // L1 and R1 stand beside the bar where every platform has room between them, whichever is open. That never changes while the page is used: it goes by the
+    // longest name, and by the room that is left with the widest time and a full battery. On a phone held upright the time isn't in the header, and they always stay
+    val showKeys = LocalShowsHints.current
+    val need = tabsNeed(tabs)
+    val clock = LocalHeaderClock.current
+    Layout({
+        HintKey("L1", false, dim = true)
         // the kit's tab row as a list of its own, so any number of platforms scrolls; the active tab is quiet unless it has focus
         // held sideways it never grows past five entries; what does not fit fades out at the end it continues
         CompositionLocalProvider(LocalBringIntoViewSpec provides clear) { LazyRow(
-            Modifier.weight(1f, fill = false).then(if (compact) Modifier else Modifier.widthIn(max = TABS_WIDTH)).height(46.dp).fireGlass(p.fire, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+            (if (compact) Modifier else Modifier.widthIn(max = TABS_WIDTH)).height(46.dp).fireGlass(p.fire, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
                 .fireSideFade({ fadeStart }, { fadeEnd }, TABS_FADE), state = state,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -281,9 +287,71 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
                 }
             }
         } }
-        if (showKeys) { Spacer(Modifier.width(2.dp)); HintKey("R1", false, dim = true) }
+        HintKey("R1", false, dim = true)
+    }) { (l1, bar, r1), c ->
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val l = l1.measure(loose); val r = r1.measure(loose); val gap = 2.dp.roundToPx()
+        val keys = l.width + r.width + gap * 2
+        val beside = showKeys && (compact || !c.hasBoundedWidth || c.maxWidth - clock.grows() >= need + keys)
+        val b = bar.measure(if (beside && c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - keys).coerceAtLeast(0)) else loose)
+        val high = if (beside) maxOf(l.height, b.height, r.height) else b.height
+        layout(if (beside) b.width + keys else b.width, high) {
+            fun mid(h: Int) = (high - h) / 2
+            if (beside) { l.place(0, mid(l.height)); b.place(l.width + gap, mid(b.height)); r.place(l.width + gap * 2 + b.width, mid(r.height)) } else b.place(0, 0)
+        }
     }
 }
+
+/** What the bar needs so that each of [tabs] can stand in it whole and clear of its faded ends, in pixels. */
+@Composable
+private fun tabsNeed(tabs: List<Pair<String, String>>): Int {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = fireText(FireType.BODY, Color.Unspecified, FontWeight.SemiBold)
+    val dens = LocalDensity.current
+    return remember(tabs, style, dens) {
+        with(dens) {
+            tabs.indices.maxOfOrNull { i ->
+                val line = i > 0 && !tabs[i].first.startsWith("__") && tabs[i - 1].first.startsWith("__")
+                val fades = (if (i > 0) TABS_FADE else 5.dp) + (if (i < tabs.lastIndex) TABS_FADE else 5.dp)
+                measurer.measure(tabs[i].second, style, softWrap = false, maxLines = 1).size.width + (28.dp + (if (line) 13.dp else 0.dp) + fades).roundToPx()
+            } ?: 0
+        }
+    }
+}
+
+/** The time and the battery in a header: how wide they are now, and how wide they can get. In pixels. Measured in the same pass before the platform tabs, which fill what is left. */
+class HeaderClock(private val widest: Int) {
+    private var now = -1
+    fun grows() = if (now < 0) 0 else (widest - now).coerceAtLeast(0)
+    val measured = Modifier.layout { m, c -> val p = m.measure(c); now = p.width; layout(p.width, p.height) { p.place(0, 0) } }
+}
+val LocalHeaderClock = androidx.compose.runtime.compositionLocalOf { HeaderClock(0) }
+
+/** [HeaderClock] with the widest time of the chosen format (12 or 24 hours) and a battery of 100%, as [FireStatus] draws them. */
+@Composable
+internal fun rememberHeaderClock(): HeaderClock {
+    val ctx = LocalContext.current
+    val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(0)
+    val bold = fireText(FireType.BODY, Color.Unspecified, FontWeight.SemiBold)
+    val plain = fireText(FireType.BODY, Color.Unspecified)
+    val dens = LocalDensity.current
+    return remember(is24, bold, plain, dens) {
+        // every page has a header of its own: what was measured once is kept
+        val key = listOf(is24, java.util.Locale.getDefault(), bold, dens.density, dens.fontScale)
+        val wide = if (widestClock?.first == key) widestClock!!.second else {
+            fun of(t: String, s: androidx.compose.ui.text.TextStyle) = measurer.measure(t, s, softWrap = false, maxLines = 1).size.width
+            val digits = (0..9).map { of("$it$it$it$it", bold) }
+            val minute = (0..5).maxBy { digits[it] } * 10 + (0..9).maxBy { digits[it] }
+            val format = android.text.format.DateFormat.getTimeFormat(ctx)
+            val day = java.util.Calendar.getInstance().apply { set(2026, 0, 15, 0, minute, 0) }
+            val time = (0..23).maxOf { h -> day.set(java.util.Calendar.HOUR_OF_DAY, h); of(format.format(day.time), bold) }
+            (time + of("100%", plain) + with(dens) { 8.dp.roundToPx() + 12.dp.roundToPx() }).also { widestClock = key to it }
+        }
+        HeaderClock(wide)
+    }
+}
+private var widestClock: Pair<List<Any>, Int>? = null
 
 /**
  * The menu behind the Start button, in the same order in every Firelight app: Settings, View and Sort by with the current one, Look for new games, Platform

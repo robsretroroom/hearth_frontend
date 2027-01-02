@@ -847,6 +847,7 @@ fun Frame(
     // beside tabs there is the sign only where it fits with its number and the tabs keep all their room; else an ember stands where nothing makes way for it
     val free = remember(LocalScreenSize.current, LocalQamOpen.current != null) { TabsRoom() }
     val need = signRoom()
+    val clock = rememberHeaderClock()
     val spot = running?.takeIf { tabs && free.left < need }
     Column(Modifier.fillMaxSize()) {
         CameraStrip(spot)
@@ -859,7 +860,7 @@ fun Frame(
                 Spacer(Modifier.width(12.dp))
             }
             if (headerCenter != null) Box(Modifier.weight(1f)) {
-                if (tabs) Box(free.measure(signed = work != null)) { headerCenter() }
+                if (tabs) Box(free.measure(signed = work != null)) { androidx.compose.runtime.CompositionLocalProvider(LocalHeaderClock provides clock) { headerCenter() } }
                 else androidx.compose.runtime.CompositionLocalProvider(LocalHeaderRoom provides room) { headerCenter() }
             }
             else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
@@ -882,7 +883,7 @@ fun Frame(
                 Box {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.width(16.dp))
-                        if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp)) { StatusBar() } } else StatusBar()
+                        if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp).then(clock.measured)) { StatusBar() } } else Box(clock.measured) { StatusBar() }
                     }
                     // in the gap between the last round button and the time, which is 24 wide (16 before a label). The area for the finger begins where the button ends
                     if (spot != null) Box(Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically, unbounded = true)) {

@@ -14,6 +14,7 @@
 - On the tile "Continue" and in the header of a settings page, a name that doesn't fit whole is written smaller.
 - "Set up …" for a new platform and "Match the sticks" say "B Cancel", because B takes back what was done there.
 - A menu that doesn't fit whole no longer moves right after it opened.
+- On a square screen the open platform is no longer cut: L1 and R1 stand beside the platforms only where there is room, and work as before. A name that is too long fades only at its end.
 
 For developers: this version uses kit beta, https://github.com/robsretroroom/firelight_kit/tree/d27003c
 

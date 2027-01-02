@@ -45,7 +45,7 @@ Each app has its own chat; the guide chat owns the kit and the guide. Chats can'
 - **Android's SDK:** Paul accepts Google's licence for it. Every chat for this app may download the SDK into its own workspace, outside the repo, without
   asking again. If Google's servers can't be reached from there, don't look for a way around it: GitHub builds.
 - `python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures` names what changed. Look at every changed picture.
-- At GitHub read the log of the job `pictures`: `TESTSUITE`, ` e: `, `FIRECHANGE`. The pictures stand in it as `FIREPIC`.
+- At GitHub read the log of the job `pictures`: `TESTSUITE`, ` e: `, `FIRECHANGE`. The changed and new pictures stand in it as `FIREPIC`. The tool comes from the kit's `main`, `tools/`: never change it here.
 - If only the download of the test library was refused, run the job again.
 
 ## A test version, step by step

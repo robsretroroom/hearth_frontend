@@ -177,23 +177,25 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.13-sdk34
 
-      # The same pictures in the log, one line each, for checking from where the artifact zip cannot be opened.
-      - name: Firelight pictures in the log
+      # How many tests ran and which failed, for checking from where the artifact zip cannot be opened.
+      - name: Test results in the log
         if: always()
         continue-on-error: true
         run: |
-          for f in app/build/screens/*.png; do echo "FIREPIC $(basename "$f") $(base64 -w0 "$f")"; done
           grep -h "<testsuite " app/build/test-results/*/*.xml 2>/dev/null | grep -o 'name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' | sed 's/^/TESTSUITE /' || true
           # why a picture failed: the whole failure, and what caused it
           grep -h -A25 "<failure" app/build/test-results/*/*.xml 2>/dev/null | cut -c1-400 | head -120 || true
           grep -h -A14 "Suppressed: \|Caused by: " app/build/test-results/*/*.xml 2>/dev/null | cut -c1-300 | head -160 || true
 
       # Every picture compared with its saved reference in docs/firelight-pictures: what changed, what is new, what is gone.
+      # --show: the changed and new pictures themselves stand in the log too, one line each. Pillow makes it quick; without it the result is the same.
       # A changed picture that was not meant to change means something else moved along. See firelight_kit/FIRELIGHT.md.
       - name: Compare the Firelight pictures
         if: always()
         continue-on-error: true
-        run: python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures
+        run: |
+          python3 -m pip install --break-system-packages --only-binary :all: pillow || true
+          python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures --show
 
       - uses: actions/upload-artifact@v6
         if: always()
