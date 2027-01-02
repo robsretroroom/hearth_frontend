@@ -159,10 +159,23 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.13-sdk34
 
+      # "[only CrashTest]" or "[only besideSquare32]" in the message of the commit runs just these, after a run that failed. The full run comes once, at the end.
+      - name: Which tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ONLY=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.message | head -1 | grep -oP '\[only \K[A-Za-z0-9 ]+(?=\])' || true)
+          TESTS=""; for t in $ONLY; do TESTS="$TESTS --tests *$t*"; done
+          echo "TESTS=${TESTS:---tests app.hearth.home.*}" >> "$GITHUB_ENV"
+          [ -z "$ONLY" ] || echo "PART=--part" >> "$GITHUB_ENV"
+          echo "running: ${ONLY:-everything}"
+
       # Pictures of the Firelight look (FirelightShotsTest), on the run's page, to check by eye. A failed test fails the job; what follows still runs.
       # When only the download of the test library was refused, run the job again.
       - name: Draw the Firelight pictures
-        run: gradle -Pfirelight=true testStandardDebugUnitTest --tests "app.hearth.home.*" --stacktrace
+        run: set -f; gradle -Pfirelight=true testStandardDebugUnitTest $TESTS --stacktrace
 
       # Kept only when it is complete: after a refused download there is nothing to keep.
       - name: Is the test library there
@@ -195,7 +208,7 @@ jobs:
         continue-on-error: true
         run: |
           python3 -m pip install --break-system-packages --only-binary :all: pillow || true
-          python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures --show
+          python3 tools/firelight-pictures.py compare app/build/screens docs/firelight-pictures --show $PART
 
       - uses: actions/upload-artifact@v6
         if: always()
