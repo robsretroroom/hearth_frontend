@@ -216,6 +216,8 @@ fun GamePageScreen(vm: AppViewModel, id: String) {
             "", listOf("A" to "Play", "X" to "Options", "Y" to (if (m?.favorite == true) "~Favorite" else "Favorite"), "B" to "Back"),
             headerCenter = { if (onArt && sys != null) FireArtLabel(p.fire) { SubLabel(sys.name, size = FireType.BODY, maxLines = 1) } else SubLabel(sys?.name ?: "", size = FireType.BODY, maxLines = 1) },
             status = !upright(), hasTrailing = false, onArt = onArt,
+            // on a picture its last line stands where the sign would be
+            sign = false,
         ) {
             val fav = m?.favorite == true
             val played = playedLine(vm, g, m)

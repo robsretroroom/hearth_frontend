@@ -7,7 +7,7 @@
 - The sign for running work has one fixed place.
 - Buttons work while artwork is looked for.
 - While the menu on X is open the bar at the bottom stays, dimmed, and "X Options" stays lit. The menu ends on the same line as the Start menu, right above the bar. "How it plays" and "Artwork and details" stand on that line too.
-- The sign for running work is an ember and the percent: right after the time on a phone held upright, else at the left of the bar at the bottom. On a narrow screen used only by touch it stands at the bottom left, where nothing lies under it. Nothing moves when it comes or goes. On a square screen "Apps" is only its icon, so no hint has to go.
+- The sign for running work is an ember and the percent: right after the time on a phone held upright, else at the left of the bar at the bottom. On a narrow screen used only by touch it stands at the bottom left, where nothing lies under it. Nothing moves when it comes or goes. On a square screen "Apps" is only its icon, so no hint has to go. A game's page shows the sign only on a phone held upright.
 - X, Y, L1, R1 and Start work on a page while games, artwork or details are looked for and while something is downloaded. During an import, and while files are moved or copied, they wait as before.
 - The round back button keeps its place while a window is open, so nothing in the header moves.
 - The Start menu stands still from the first moment on.

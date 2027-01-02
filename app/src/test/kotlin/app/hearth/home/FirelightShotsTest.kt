@@ -3606,6 +3606,24 @@ abstract class FirelightShotsTest {
         rule.runOnUiThread { vm.busy = "Artwork 48 of 112"; vm.launching = "EarthBound" }; settle(600); org.junit.Assert.assertEquals(0, workSigns("Artwork 48 of 112").size); rule.runOnUiThread { vm.launching = null }
         rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.", yes = "Remove") {} }; settle(800)
     })
+    /** A game's page with a background picture: while work runs it is the same page to the pixel, with no sign. Only a phone held upright has it, in the strip. */
+    private fun workGame(shape: String, pad: Int) = real("real_work_${shape}_game", artLibrary { show(quick(it)).copy(controllerMode = pad) }.withLogo().let { d -> d.copy(meta = d.meta + ("snes-2" to d.meta["snes-2"]!!.copy(hero = picture("workgame", 640, 360, 0xFF40688C)))) },
+        open = { vm -> snes(vm); vm.open(Screen.Game("snes-2")) }, then = { vm, settle ->
+        val root = rule.onRoot().fetchSemanticsNode().size; val upright = root.height > root.width; val words = "Artwork 48 of 112"; val unit = unit
+        settle(700); repeat(6) { Thread.sleep(50); settle(200) }; val buttons = tagged().map { it.boundsInRoot }; val page = bitmap("build/work_game_$shape.png")
+        // the case itself: on a wide screen the last line stands at the height of the hints
+        if (shape == "wide" || shape == "side") org.junit.Assert.assertTrue("the last line is beside the hints", tag("game-played")!!.bottom > root.height - 57 * unit)
+        rule.runOnUiThread { vm.busy = words; vm.stoppable = true }; settle(900)
+        val signs = workSigns(words).map { it.boundsInRoot }; org.junit.Assert.assertEquals("$shape: signs", if (upright) 1 else 0, signs.size); org.junit.Assert.assertEquals("$shape: nothing moves", buttons, tagged().map { it.boundsInRoot })
+        if (upright) org.junit.Assert.assertTrue("in the strip: $signs", signs.single().bottom <= 36 * unit)
+        differs("$shape: a game's page", page, bitmap("build/work_game_${shape}_on.png"), if (upright) signs.single().inflate(8 * unit) else Rect.Zero)
+    })
+    @Test fun workGameWide33() = workGame("wide", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun workGame4333() = workGame("43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun workGameSquare33() = workGame("square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun workGamePhone33() = workGame("phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun workGameSide33() = workGame("side", 2)
+
     /** Nothing but what lies in [at] is different in two pictures. */
     private fun differs(what: String, a: android.graphics.Bitmap, b: android.graphics.Bitmap, at: Rect) {
         val x = IntArray(a.width * a.height).also { a.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }; val y = IntArray(x.size).also { b.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }

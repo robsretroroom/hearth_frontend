@@ -766,7 +766,7 @@ val LocalBarCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
 fun HintBar(
     hints: List<Pair<String, String>>, inert: Set<String> = emptySet(), order: ((String) -> Int)? = null, modifier: Modifier = Modifier,
     confirm: (() -> Unit)? = null,
-    /** False for the bar of a window and of the quick menu: the sign for running work stands in the page's bar only. */ page: Boolean = true,
+    /** False for the bar of a window, of the quick menu and of a game's page: no sign for running work, and no room for it. */ page: Boolean = true,
     left: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     if (!LocalShowsHints.current) return  // a phone held upright is used by touch: the hint keys would only take space
@@ -836,6 +836,8 @@ fun Frame(
     last: (@Composable () -> Unit)? = null,
     /** For the back arrow, when a screen has to hand it the focus. */
     backModifier: Modifier = Modifier,
+    /** False where the page itself reaches down beside the hints: its bar has no sign for running work and no room for it. The strip of a phone held upright always has it. */
+    sign: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val sides = LocalCameraSides.current
@@ -883,7 +885,7 @@ fun Frame(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (bleed) Modifier else Modifier.padding(sides))) { content() }
-        Box(Modifier.fillMaxWidth().padding(sides)) { if (bar != null) bar() else HintBar(hints, inert) }
+        Box(Modifier.fillMaxWidth().padding(sides)) { if (bar != null) bar() else HintBar(hints, inert, page = sign) }
     }
 }
 

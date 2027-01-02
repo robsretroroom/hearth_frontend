@@ -22,6 +22,7 @@ work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 3
   the menu on X keeps its line on pages without the row of buttons too.
 - **"Apps" in the bar of a square screen (Paul, 2 January)** is only its icon, on every page and also without work: its word would cost a hint while the sign is there. Other shapes and the row of touch buttons keep the word. The ember
   alone takes the same room as the percent (kit gamma from `3246816` on).
+- **A game's page (Paul, 2 January)** has the sign only on a phone held upright, in the strip. Elsewhere it has none and its bar keeps no room for it (`Frame(sign = false)`): its last line stands beside the hints. Cauldron does the same.
 - **Paul said "start" on 2 January.** Stop before the release if backups, restoring, importing, saves, or deleting and moving files changed.
 
 ## Open faults
