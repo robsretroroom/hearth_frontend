@@ -34,6 +34,7 @@ object Installer {
         "winlator" to EmuSource(repo = "brunodev85/winlator"),
         "gamenative" to EmuSource(repo = "utkarshdalal/GameNative"),
         "peanuts" to EmuSource(repo = "igawa6/peanuts-native"),
+        "skewer" to EmuSource(repo = "robsretroroom/skewer_native", assetPrefix = "Skewer"),
         // Cauldron's repository (it used to be called Flint). Older Flint-*.apk files may still be among its releases, so the asset name is checked
         "cauldron" to EmuSource(repo = "robsretroroom/cauldron_emulator", assetPrefix = "Cauldron"),
         "flint" to EmuSource(repo = "robsretroroom/cauldron_emulator", assetPrefix = "Flint"),
@@ -47,11 +48,15 @@ object Installer {
         "redream" to EmuSource(play = "io.recompiled.redream"),
     )
 
+    /** The family's own apps: GitHub lists the test versions of one day in any order, so the highest version is taken, not the first in the list. */
+    private val own = setOf("robsretroroom/cauldron_emulator", "robsretroroom/skewer_native")
+
     /** The APK assets of the newest release that has any. Throws [IOException] when there is none or the repository is not an allowed one. */
     fun release(repo: String, assetPrefix: String? = null): EmuRelease {
         if (sources.values.none { it.repo == repo }) throw IOException("Not an allowed repository")
-        val arr = Scrapers.parse(Net.get("https://api.github.com/repos/$repo/releases?per_page=8")).jsonArray
+        val arr = Scrapers.parse(Net.get("https://api.github.com/repos/$repo/releases?per_page=" + if (repo in own) 30 else 8)).jsonArray
         val prefix = "https://github.com/$repo/releases/download/"
+        val found = ArrayList<EmuRelease>()
         for (r in arr) {
             val o = r.jsonObject
             if (o["draft"]?.jsonPrimitive?.booleanOrNull == true) continue
@@ -66,16 +71,18 @@ object Installer {
             if (assets.isEmpty()) continue
             val tag = o["tag_name"]?.jsonPrimitive?.contentOrNull ?: "?"
             val page = o["html_url"]?.jsonPrimitive?.contentOrNull ?: "https://github.com/$repo/releases"
-            return EmuRelease(repo, tag, page, assets)
+            found += EmuRelease(repo, tag, page, assets)
+            if (repo !in own) break
         }
-        throw IOException("No APK found in the latest releases of $repo")
+        (if (repo in own) Updater.highest(found) { it.tag } else null)?.let { return it }
+        return found.firstOrNull() ?: throw IOException("No APK found in the latest releases of $repo")
     }
 
     /** Downloads one asset to the cache folder and checks that it is the emulator it should be. Returns the file. */
-    fun download(ctx: Context, rel: EmuRelease, asset: ReleaseAsset, emu: EmulatorDef): File {
+    fun download(ctx: Context, rel: EmuRelease, asset: ReleaseAsset, emu: EmulatorDef, progress: (Float?) -> Unit = {}): File {
         if (!asset.url.startsWith("https://github.com/${rel.repo}/releases/download/")) throw IOException("Not a release file of ${rel.repo}")
         val dest = File(ctx.cacheDir, "emulator.apk")
-        Net.download(asset.url, dest)
+        Net.download(asset.url, dest, progress = progress)
         val pkg = ctx.packageManager.getPackageArchiveInfo(dest.path, 0)?.packageName
         if (pkg == null) { dest.delete(); throw IOException("The download is not a valid app") }
         if (emu.packages.isNotEmpty() && emu.packages.none { pkg.startsWith(it) }) {

@@ -1,5 +1,6 @@
 package app.hearth.home
 
+import app.hearth.home.ui.firelight.HearthFolder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -13,15 +14,16 @@ import java.io.File
 
 /**
  * Favorites and hidden games shared with Cauldron, format v1 (agreed by both apps).
- * Hearth writes Documents/Hearth/hearth-shared.json and reads cauldron-shared.json; it never touches the other file.
+ * Hearth writes hearth-shared.json and reads cauldron-shared.json, both in the Hearth folder under Shared (see [Suite]); it never touches the other file.
+ * For a few versions it also writes and reads the old place, Documents/Hearth, so a Cauldron that is not updated yet keeps working.
  * Key of a game: the path after the last folder called "Roms" (ignoring case), or the full path when there is none.
  * Times are in milliseconds. For each game the favorite and the hidden setting are merged separately, and the newer time wins.
  * Nothing is ever removed from the file: an unfavorited game stays with "fav": false and a new time. Entries Hearth cannot match
  * to a game (and fields it does not know) are kept, so the other app's data is never lost.
  */
 object SharedGames {
-    private const val OWN = "hearth-shared.json"
-    private const val OTHER = "cauldron-shared.json"
+    private const val OWN = HearthFolder.HEARTH_SHARED
+    private const val OTHER = HearthFolder.CAULDRON_SHARED
     private val json = Json { ignoreUnknownKeys = true }
 
     /** One game's record in the file. [extra] holds every field this version does not know. */
@@ -69,10 +71,9 @@ object SharedGames {
      * Reads the other app's file, applies what is newer to [data], and rewrites Hearth's own file. Returns the changed favorite and hidden
      * settings (game id to new meta) for the caller to store; empty when nothing changed. Safe to call often: it only writes when something differs.
      */
-    fun sync(dir: File, data: AppData, now: Long = System.currentTimeMillis()): Map<String, GameMeta> {
-        val own = readGames(File(dir, OWN))
-        val other = readGames(File(dir, OTHER))
-        val merged = union(own, other)
+    fun sync(dirs: List<File>, data: AppData, now: Long = System.currentTimeMillis(), /** Only read, once: the same files of another Hearth folder. */ alsoRead: List<File> = emptyList()): Map<String, GameMeta> {
+        var merged: MutableMap<String, Rec> = LinkedHashMap()
+        for (d in dirs + alsoRead) for (n in listOf(OWN, OTHER)) readGames(File(d, n))?.let { merged = union(merged, it) }
 
         // Hearth's games that Cauldron can play: real files on platforms Cauldron supports
         val cauldronSystems = Catalog.emulators.find { it.id == "cauldron" }?.systems.orEmpty().toSet()
@@ -123,6 +124,7 @@ object SharedGames {
                 })
             }
         }
+        for (dir in dirs) {
         val before = (File(dir, OWN).takeIf { it.isFile }?.let { runCatching { json.parseToJsonElement(it.readText()).jsonObject["games"] }.getOrNull() }) as? JsonObject
         if (before != games) runCatching {
             dir.mkdirs()
@@ -131,9 +133,8 @@ object SharedGames {
                 put("romRoot", data.settings.romRoot)
                 put("games", games)
             }
-            val tmp = File(dir, "$OWN.tmp")
-            tmp.writeText(root.toString())
-            if (!tmp.renameTo(File(dir, OWN))) { File(dir, OWN).writeText(root.toString()); tmp.delete() }
+            Suite.writeSafely(File(dir, OWN), root.toString())
+        }
         }
         return changed
     }

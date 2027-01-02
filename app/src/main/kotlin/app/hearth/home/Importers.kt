@@ -39,7 +39,7 @@ object Importers {
                     val g = data.games.values.flatten().firstOrNull { File(it.path).nameWithoutExtension.equals(img.nameWithoutExtension, true) } ?: continue
                     val dest = File(coversDir, g.id + "." + img.extension.lowercase())
                     runCatching { img.copyTo(dest, overwrite = true) }.onSuccess {
-                        meta = meta + (g.id to (meta[g.id] ?: GameMeta()).copy(cover = dest.path))
+                        meta = meta + (g.id to (meta[g.id] ?: GameMeta()).let { it.copy(cover = dest.path, own = it.own - "cover") })
                         covers++
                     }
                 }
@@ -59,7 +59,7 @@ object Importers {
             } ?: continue
             val dest = File(coversDir, g.id + "." + img.extension.lowercase())
             runCatching { img.copyTo(dest, overwrite = true) }.onSuccess {
-                meta = meta + (g.id to (meta[g.id] ?: GameMeta()).copy(cover = dest.path))
+                meta = meta + (g.id to (meta[g.id] ?: GameMeta()).let { it.copy(cover = dest.path, own = it.own - "cover") })
                 covers++
             }
         }

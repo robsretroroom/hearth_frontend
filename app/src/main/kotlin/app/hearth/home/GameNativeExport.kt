@@ -15,9 +15,9 @@ object GameNativeExport {
         "pcgame" to "CUSTOM_GAME",
     )
 
-    fun scan(root: File): List<GameEntry> {
+    fun scan(root: File, unread: MutableCollection<File>? = null): List<GameEntry> {
         val out = ArrayList<GameEntry>()
-        for (f in root.walkTopDown().maxDepth(3).filter { it.isFile && !it.name.startsWith(".") }) {
+        for (f in Scanner.files(root, 3, unread).filter { !it.name.startsWith(".") }) {
             val src = sources[f.extension.lowercase()] ?: continue
             val id = parseId(runCatching { f.useLines { it.take(40).joinToString("\n") } }.getOrDefault(""))
             out.add(GameEntry(Scanner.gameId(f.path), "pc", f.nameWithoutExtension, f.path, 1, "$src|$id"))
