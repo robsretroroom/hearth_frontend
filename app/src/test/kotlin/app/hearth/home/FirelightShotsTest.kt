@@ -3671,6 +3671,10 @@ abstract class FirelightShotsTest {
             rule.runOnUiThread { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }; settle(700)
             org.junit.Assert.assertEquals("$what: work moves nothing", before, words().map { texts(it) to it.boundsInRoot }.filter { it.first != listOf("42%") }) // the sign's own number
             rule.runOnUiThread { vm.busy = null; vm.stoppable = false }; settle(500)
+            // an open window takes the back button out of the header for that time: the signs stay as they are, and afterwards everything is where it was
+            rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "Your files are not touched.", yes = "Remove") {} }; settle(500)
+            org.junit.Assert.assertEquals("$what: with a window", if (signs) 1 else 0, there("L1")); rule.runOnUiThread { vm.back() }; settle(500)
+            org.junit.Assert.assertEquals("$what: after a window", before, words().map { texts(it) to it.boundsInRoot })
             val short = when (id) { "__fav" -> "first"; "snes" -> "middle"; "my-n64" -> "long"; else -> "last" }
             if (level == 100 && id != last) rule.onRoot().captureRoboImage("build/screens/real_keys_${name}_$short.png")
         }

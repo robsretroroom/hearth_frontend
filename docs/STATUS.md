@@ -40,6 +40,7 @@ New for Hearth in the round, besides what every app gets:
 - **A and Start** are forgotten too when Hearth goes to the back, where they act when they are let go.
 
 ## Open faults
+- While a window is open the back button leaves the header behind it, and what is beside it moves over (already in rc31). Suggested to Paul: it keeps its place, without doing anything.
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)

@@ -860,7 +860,7 @@ fun Frame(
                 Spacer(Modifier.width(12.dp))
             }
             if (headerCenter != null) Box(Modifier.weight(1f)) {
-                if (tabs) Box(free.measure(signed = work != null)) { androidx.compose.runtime.CompositionLocalProvider(LocalHeaderClock provides clock) { headerCenter() } }
+                if (tabs) Box(free.measure(signed = work != null, lent = if (back == null) BACK_ROOM else 0.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalHeaderClock provides clock) { headerCenter() } }
                 else androidx.compose.runtime.CompositionLocalProvider(LocalHeaderRoom provides room) { headerCenter() }
             }
             else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
@@ -950,9 +950,9 @@ internal fun PageTitle(title: String, word: String?) {
 private class TabsRoom {
     var left by mutableStateOf(-1)
     /** Around the tabs. [signed]: the sign stands beside them and has its part already. Then only tabs that fill all the rest say something: they got wider, and the sign has to go. */
-    fun measure(signed: Boolean) = Modifier.layout { m, c ->
+    fun measure(signed: Boolean, /** Room that is only there while a window is open. */ lent: androidx.compose.ui.unit.Dp) = Modifier.layout { m, c ->
         val p = m.measure(c)
-        if (c.hasBoundedWidth) { if (!signed) left = c.maxWidth - p.width else if (p.width >= c.maxWidth) left = 0 }
+        if (c.hasBoundedWidth) { if (!signed) left = c.maxWidth - lent.roundToPx() - p.width else if (p.width >= c.maxWidth) left = 0 }
         layout(p.width, p.height) { p.place(0, 0) }
     }
 }

@@ -210,6 +210,8 @@ private fun batteryLevel(ctx: Context): Int {
 
 /** The widest the platform bar gets on a wide screen: Favorites, Recent and three platforms. */
 private val TABS_WIDTH = 384.dp
+/** The back button in a header and the gap after it. */
+internal val BACK_ROOM = 56.dp
 private val TABS_FADE = 34.dp
 
 /** Platform tabs. L1 and R1 switch the platform, and a finger can tap a tab. */
@@ -263,6 +265,8 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val need = tabsNeed(tabs)
     val always = upright()
     val clock = LocalHeaderClock.current
+    // while a window is open the back button is gone, and its room doesn't count
+    val lent = if (LocalBack.current == null) BACK_ROOM else 0.dp
     Layout({
         HintKey("L1", false, dim = true)
         // the kit's tab row as a list of its own, so any number of platforms scrolls; the active tab is quiet unless it has focus
@@ -293,7 +297,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val loose = c.copy(minWidth = 0, minHeight = 0)
         val l = l1.measure(loose); val r = r1.measure(loose); val gap = 2.dp.roundToPx()
         val keys = l.width + r.width + gap * 2
-        val beside = showKeys && (always || !c.hasBoundedWidth || c.maxWidth - clock.grows() >= need + keys)
+        val beside = showKeys && (always || !c.hasBoundedWidth || c.maxWidth - clock.grows() - lent.roundToPx() >= need + keys)
         val b = bar.measure(if (beside && c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - keys).coerceAtLeast(0)) else loose)
         val high = if (beside) maxOf(l.height, b.height, r.height) else b.height
         layout(if (beside) b.width + keys else b.width, high) {
