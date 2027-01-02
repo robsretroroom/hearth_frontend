@@ -11,6 +11,8 @@ kit beta (`d27003c`).
 - **Beside the platform tabs (Paul, 2 January):** where the tabs would get less room because of the sign, only the ember stands there, without a number and without room of its own: on 4:3 and square in the gap between the last round
   button and the time, on a phone upright in the strip left of the battery. Nothing in the header moves when work begins or ends. A tap on the ember, the time or the battery opens its window. Hearth measures the room, so this also counts for 16:9
   while the quick menu's button is there, if the number doesn't fit beside the tabs.
+- **Open, waits for Paul:** on a square screen with the quick menu, L1/R1 and a 12-hour time the open platform is cut, also without work and already in rc31. Suggested: no L1 and R1 beside the tabs where the open platform has no
+  room between them. The test `besideSquareLate32` fails until then, so the new pictures are not saved yet. Everything else has passed.
 
 Paul's points for Hearth (1 January):
 - **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
