@@ -200,7 +200,7 @@ fun DialogHost(vm: AppViewModel) {
             val below = menuLine() - FireSpec.EDGE
             FireMenuPanel(
                 dlg.title, p.fire,
-                Modifier.align(Alignment.BottomEnd).testTag("menu-start").padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).then(inside), animate = LocalAnim.current,
+                Modifier.align(Alignment.BottomEnd).padding(top = LocalTopInset.current + FireSpec.HEADER - FireSpec.EDGE, bottom = below, end = sidePad() - FireSpec.EDGE).testTag("menu-start").then(inside), animate = LocalAnim.current,
             ) { PickDialog(vm, dlg) }
             return@CompositionLocalProvider
         }

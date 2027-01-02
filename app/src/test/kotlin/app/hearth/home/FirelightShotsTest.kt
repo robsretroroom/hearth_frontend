@@ -2732,7 +2732,7 @@ abstract class FirelightShotsTest {
         for (w in listOf(Dlg.GameMenu(g), Dlg.GamePart(Dlg.GameMenu(g), true), Dlg.GamePart(Dlg.GameMenu(g), false), Dlg.PlatformMenu("snes"), Dlg.Keys(), Dlg.NotifAccess)) {
             rule.runOnUiThread { vm.leaveWindows() }; settle(300); finger(settle); val at = vm.current
             rule.runOnUiThread { vm.dialog = w }; settle(700); finger(settle)
-            val before = vm.data.value; tapAbove("Select", settle)
+            val before = vm.data.value; tapAbove(if (w.onX) "Play" else "Select", settle); if (w.onX) org.junit.Assert.assertNull("a tap on a dimmed hint only closes the menu", vm.dialog)
             org.junit.Assert.assertNull(vm.launching); org.junit.Assert.assertEquals(before.meta, vm.data.value.meta); if (w !is Dlg.PlatformMenu) org.junit.Assert.assertEquals("" + w, at, vm.current)
         }
         rule.runOnUiThread { vm.leaveWindows() }; settle(500)
@@ -3559,7 +3559,9 @@ abstract class FirelightShotsTest {
 
     /** The sign for running work in its one place: after the time on a phone held upright, at the left of the bar everywhere else. It comes and goes without moving the focus or anything on the page. */
     private fun work(shape: String, pad: Int) = real("real_work_${shape}_under", artLibrary { quick(it).copy(controllerMode = pad) }, then = { vm, settle ->
-        val root = rule.onRoot().fetchSemanticsNode().size; val upright = root.height > root.width
+        val root = rule.onRoot().fetchSemanticsNode().size; val upright = root.height > root.width; val unit = unit
+        // on a square screen a hint may go for the sign where the bar is too full (the kit's rule): there the whole bar counts
+        val bar = Rect(0f, root.height - 57 * unit, root.width.toFloat(), root.height.toFloat())
         fun off() { rule.runOnUiThread { vm.busy = null; vm.download = null; vm.stoppable = false }; settle(500) }
         fun file(n: String) = "build/screens/real_work_${shape}_$n.png"
         fun look() = Triple(texts(focusedNode()), vm.tabsPlace, tagged().map { it.boundsInRoot })
@@ -3570,7 +3572,7 @@ abstract class FirelightShotsTest {
             org.junit.Assert.assertEquals("$n: focus, tabs and buttons stay", before, look()); org.junit.Assert.assertEquals("$n: no title is cut", cutBefore, cut())
             org.junit.Assert.assertTrue("$n: in its place: $s", if (upright) s.bottom <= 36 * unit && s.left < root.width / 2 else s.top >= root.height - 57 * unit && s.left < root.width / 2)
             for (b in tagged()) org.junit.Assert.assertFalse("$n: ${texts(b)} ${b.boundsInRoot} $s", b.boundsInRoot.overlaps(s))
-            differs(n, page, bitmap(file(n)), s.inflate(8 * unit))
+            differs(n, page, bitmap(file(n)), if (shape == "square") bar else s.inflate(8 * unit))
             off(); org.junit.Assert.assertEquals(0, workSigns(words).size); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
         }
         run("home", "Artwork 112 of 1112") { vm.busy = "Artwork 112 of 1112"; vm.stoppable = true }
@@ -3746,7 +3748,7 @@ abstract class FirelightShotsTest {
             rule.onRoot().captureRoboImage("build/screens/real_onx_${name}_${if (how) "how" else "art"}.png"); rule.runOnUiThread { vm.leaveWindows() }; settle(500)
         }
         // on a page without the row of buttons the same line
-        rule.runOnUiThread { vm.openGame(g) }; settle(900); rule.runOnUiThread { vm.dialog = Dlg.GameMenu(g) }; settle(800); org.junit.Assert.assertEquals("on a game's page", line, tag("menu-x").bottom, 1.5f)
+        rule.runOnUiThread { vm.open(Screen.Game(g.id)) }; settle(900); rule.runOnUiThread { vm.dialog = Dlg.GameMenu(g) }; settle(800); org.junit.Assert.assertEquals("on a game's page", line, tag("menu-x").bottom, 1.5f)
         rule.runOnUiThread { vm.back() }; settle(500); rule.runOnUiThread { vm.back() }; settle(900)
         rule.runOnUiThread { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }; settle(700)
         if (pad == 1) send(Pad.X) else { rule.runOnUiThread { vm.dialog = Dlg.GameMenu(g) }; settle(800) }
@@ -3809,7 +3811,8 @@ abstract class FirelightShotsTest {
         fun page(n: String, go: () -> Unit) {
             off(); rule.runOnUiThread { go() }; settle(1000); repeat(4) { Thread.sleep(50); settle(200) }
             // to the end of the page, by finger
-            repeat(14) { rule.onRoot().performTouchInput { down(Offset(width * 0.6f, height * 0.62f)); for (k in 1..8) { advanceEventTime(15); moveTo(Offset(width * 0.6f, height * (0.62f - 0.37f * k / 8))) }; up() }; settle(500) }
+            fun places() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.map { texts(it) to it.boundsInRoot }
+            var was = places(); for (i in 1..80) { rule.onRoot().performTouchInput { down(Offset(width * 0.6f, height * 0.62f)); for (k in 1..8) { advanceEventTime(8); moveTo(Offset(width * 0.6f, height * (0.62f - 0.37f * k / 8))) }; up() }; settle(900); val now = places(); if (now == was) break; was = now }
             val before = tagged().map { it.boundsInRoot }; on(); val s = workSigns(words).single().boundsInRoot
             org.junit.Assert.assertTrue("$n: at the bottom left: $s", s.left < 60 && s.top > root.height * 0.6f); org.junit.Assert.assertEquals("$n: nothing moves", before, tagged().map { it.boundsInRoot })
             val all = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.width > 0 && it.boundsInRoot.height > 0 && texts(it) != listOf("42%") }
@@ -3826,7 +3829,7 @@ abstract class FirelightShotsTest {
         page("settings_home") { vm.goHome(); vm.open(Screen.Settings) }; page("page") { vm.openSettingsPage(SettingsPages.LIBRARY) }
         page("licences") { vm.dialog = Dlg.Licences() }; page("licence") { (vm.dialog as Dlg.Licences).open = 0 }
         // a game's page doesn't scroll, and its buttons stand in the corner
-        off(); rule.runOnUiThread { vm.dialog = null; vm.goHome(); vm.openGame(vm.gameById("snes-2")!!) }; settle(1000); on(); org.junit.Assert.assertEquals("no sign on a game's page", 0, workSigns(words).size)
+        off(); rule.runOnUiThread { vm.dialog = null; vm.goHome(); vm.open(Screen.Game("snes-2")) }; settle(1000); on(); org.junit.Assert.assertEquals("no sign on a game's page", 0, workSigns(words).size)
         rule.onRoot().captureRoboImage("build/screens/real_pill_${shape}_game.png")
         rule.runOnUiThread { vm.openSettingsPage(SettingsPages.VIEWS) }; settle(900)
     })
@@ -3958,7 +3961,8 @@ abstract class FirelightShotsTest {
         val edge = (page.height - 56 * (rule.onRoot().fetchSemanticsNode().let { tagged().first().layoutInfo.density.density })).toInt()
         org.junit.Assert.assertTrue("no edge above the bar: ${light(open, x, edge - 3)} ${light(open, x, edge + 3)}", kotlin.math.abs(light(open, x, edge - 3) - light(open, x, edge + 3)) <= 6)
         // a tap beside the hints still does nothing
-        if (pad == 1) { rule.onRoot().performTouchInput { click(Offset(4f, height - 4f)) }; settle(300); org.junit.Assert.assertNotNull(vm.dialog) }
+        if (pad == 1) { rule.onRoot().performTouchInput { click(Offset(4f, height - 4f)) }; settle(300); if (small) org.junit.Assert.assertNull("beside the menu on X a tap closes it, as beside the Start menu", vm.dialog) else org.junit.Assert.assertNotNull(vm.dialog)
+            if (small) { rule.runOnUiThread { vm.dialog = Dlg.GameMenu(vm.gameById("snes-2")!!) }; settle(800) } }
         org.junit.Assert.assertTrue(high > 0)
     })
     @Test fun dimmedWide32() = dimmed("real_dimmed", 1, ThemeMode.DARK, false)
