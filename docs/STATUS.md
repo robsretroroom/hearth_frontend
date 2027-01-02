@@ -1,23 +1,35 @@
 # Status
 
-Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
+Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
-## List for the next version
-**Decided by Paul (1 January). Build nothing of it before his "start":**
+## List for the next version: 0.3.0-rc32
+**Build nothing of it before Paul says "start" in this chat.** The round stands ready in the kit's repo, branch `main`: `rounds/rc32.md`, "For every app", "The sign for running work" and
+"Hearth", with kit beta (`e69be9c`, 45 in the code). Read it again at the start, it can still change. What is below counts too, even where a point is missing there.
+
+Paul's points for Hearth (1 January):
 - **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
 - **A page after a crash** (Hearth has none today), as the guide has it: "Hearth stopped", one sentence that also says what is safe, "Continue" and "Copy details". Nothing is sent by
   itself, and the details contain no keys or passwords. If Hearth crashes again right away it must not go round in a circle, because it is also the Home app: with a test.
-  **Show Paul a picture first,** in 16:9 and on a phone upright.
+  **Show Paul a picture first,** in 16:9 and on a phone upright, and wait for his yes before the page is built.
 - **"Home and layout"** on a square screen with the quick menu: smaller letters where the title doesn't fit.
 - **"Simulate screen":** the line is "Shows Hearth as on another screen".
+
+New for Hearth in the round: the blurred glass goes (Start menu and menu on X solid, `FireStill` out of the code and the tests); the cards of the settings take `fireCardHeight`; the first step
+of the setup is checked on 4:3 and square.
+
+## Open, waits for Paul
+- **The glass as a switch in the settings** ("See-through menus", off at first): he asked for it on 2 January, the guide chat shows him pictures. Nothing is decided: until then rc32 has no glass.
+- **Long names on the Continue tile:** on a square screen "Super Metroid" ends in "…" on the tile "Continue". It did before rc31 too. Not told to him yet. Suggested: smaller letters there, as for "Home and layout".
+- **Large letters:** Hearth has sizes of its own and doesn't follow Android's text size (tested in rc31: the page stays the same to the pixel). So the round's tests with large letters change
+  nothing here. Not told to him yet. Suggested: it stays so for 0.3.0.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
-- **rc31:** the blurred glass of the Start menu and the menu on X on a real handheld, on Light first, and how quickly it is there; the chime after "Check for updates", after a download and
+- **rc31:** the blurred glass of the Start menu and the menu on X, on Light first, and how quickly it is there (only matters if the glass comes back as a switch); the chime after "Check for updates", after a download and
   when a message comes while a game runs (silent); "All files access" from its row to Android and back; a download on a phone held upright; the last line of a game's page on a 3:2 handheld;
   the window "Artwork for …" on his handheld.
 - **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
@@ -71,6 +83,10 @@ Up to date on 1 January 2027. How we work is in `CLAUDE.md`; rules of the design
   keeps its name; Home has no room for "B Library" on 4:3 and for "Y Search" on a phone and a square screen (the guide's order).
 - **One name for scanning:** "Look for new games".
 - An update never starts a search for artwork through the library. "Get again" keeps Paul's own pictures for a platform and replaces them for one game.
+
+- **"Button layout" has no "›":** A switches it directly and opens no list. Only a row that opens a choice has the sign.
+- **Rows that Hearth sets** are only in the other apps: A does nothing there, without sound or hint; only a tap with the finger shows the words. Hearth itself has no such row.
+- **The window "Artwork for …"** is the only one that may cover the bar: a whole row of pictures is always in view, and the pictures get smaller before any letters do.
 
 ## Decided against
 - A "hold" animation of Hearth's own when Skewer starts, against the dark moment: Android 14 to 16 ignore it when another app opens and slide instead. Allowing it
