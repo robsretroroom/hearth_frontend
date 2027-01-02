@@ -360,6 +360,10 @@ internal fun menuLine(): Dp = if (LocalShowsHints.current) app.hearth.home.ui.fi
 @Composable
 internal fun barRoom(vm: AppViewModel): Dp = if (LocalShowsHints.current) FireSpec.BAR else if (vm.touchBars > 0) app.hearth.home.ui.firelight.FireTouchSpec.HEIGHT else 0.dp
 
+/** A square screen, or nearly: there Hearth's own button in the bar is only its icon, on every page and at all times, so its word never costs a hint. 4:3 is wide enough for it. */
+@Composable
+private fun square(): Boolean = !upright() && LocalScreenSize.current.let { it.width < it.height * ScaleSpec.UPRIGHT_RATIO }
+
 class BarAction(val label: String, val icon: List<String>, val onClick: () -> Unit)
 
 /**
@@ -388,7 +392,7 @@ fun MainBar(
     remember { vm.tourTargets.keys.filter { it.startsWith("hint-") }.forEach { vm.tourTargets.remove(it) } }
     HintBar(hints, inert, modifier = Modifier.tourTarget(vm, "bar")) {
         if (showApps) FocusBox(apps.onClick, Modifier.tourTarget(vm, "apps"), RoundedCornerShape(50), plain = true) {
-            FireBarButton(apps.label, apps.icon, p.fire, LocalItemFocused.current, animate = anim)
+            FireBarButton(apps.label, apps.icon, p.fire, LocalItemFocused.current, short = square(), animate = anim)
         }
     }
 }

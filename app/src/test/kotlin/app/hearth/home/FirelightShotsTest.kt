@@ -3560,8 +3560,9 @@ abstract class FirelightShotsTest {
     /** The sign for running work in its one place: after the time on a phone held upright, at the left of the bar everywhere else. It comes and goes without moving the focus or anything on the page. */
     private fun work(shape: String, pad: Int) = real("real_work_${shape}_under", artLibrary { quick(it).copy(controllerMode = pad) }, then = { vm, settle ->
         val root = rule.onRoot().fetchSemanticsNode().size; val upright = root.height > root.width; val unit = unit
-        // on a square screen: on Home the bar is too full, and a hint goes for the sign (the kit's rule); with the ember alone the kit lets the hints stand further apart
-        val bar = Rect(0f, root.height - 57 * unit, root.width.toFloat(), root.height.toFloat())
+        // Hearth's own button: on a square screen only its icon, on every page and also without work, and "Apps" is still read out
+        fun own(what: String) { if (pad != 1) return; val b = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("Apps") { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.singleOrNull() == "Apps" }, useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.top > root.height * 0.85f }.maxBy { it.boundsInRoot.width }.boundsInRoot.width / unit
+            org.junit.Assert.assertTrue("$what: $b", if (shape == "square") b < 60 else b > 80) }
         fun off() { rule.runOnUiThread { vm.busy = null; vm.download = null; vm.stoppable = false }; settle(500) }
         fun file(n: String) = "build/screens/real_work_${shape}_$n.png"
         fun look() = Triple(texts(focusedNode()), vm.tabsPlace, tagged().map { it.boundsInRoot })
@@ -3572,13 +3573,15 @@ abstract class FirelightShotsTest {
             org.junit.Assert.assertEquals("$n: focus, tabs and buttons stay", before, look()); org.junit.Assert.assertEquals("$n: no title is cut", cutBefore, cut())
             org.junit.Assert.assertTrue("$n: in its place: $s", if (upright) s.bottom <= 36 * unit && s.left < root.width / 2 else s.top >= root.height - 57 * unit && s.left < root.width / 2)
             for (b in tagged()) org.junit.Assert.assertFalse("$n: ${texts(b)} ${b.boundsInRoot} $s", b.boundsInRoot.overlaps(s))
-            differs(n, page, bitmap(file(n)), if (shape == "square" && n in listOf("home", "games")) bar
+            differs(n, page, bitmap(file(n)), 
                 // by touch the search has Android's cursor, which blinks right below the strip
-                else if (n == "search" && upright) s.inflate(8 * unit).let { Rect(it.left, it.top, it.right, 64 * unit) } else s.inflate(8 * unit))
+                if (n == "search" && upright) s.inflate(8 * unit).let { Rect(it.left, it.top, it.right, 64 * unit) } else s.inflate(8 * unit))
             off(); org.junit.Assert.assertEquals(0, workSigns(words).size); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
         }
+        own("Home"); if (pad == 1) org.junit.Assert.assertTrue("X is there", "Options" in hintsShown("Options"))
+        run("home_scan", AppViewModel.LOOKING) { vm.busy = AppViewModel.LOOKING }
         run("home", "Artwork 112 of 1112") { vm.busy = "Artwork 112 of 1112"; vm.stoppable = true }
-        rule.runOnUiThread { snes(vm) }; settle(900); repeat(6) { Thread.sleep(50); settle(200) }; rule.onRoot().captureRoboImage(file("games_without")); run("games", AppViewModel.LOOKING) { vm.busy = AppViewModel.LOOKING + ": SNES" }
+        rule.runOnUiThread { snes(vm) }; settle(900); repeat(6) { Thread.sleep(50); settle(200) }; rule.onRoot().captureRoboImage(file("games_without")); own("a platform"); run("games", AppViewModel.LOOKING) { vm.busy = AppViewModel.LOOKING + ": SNES" }
         run("games_percent", "Artwork 48 of 112") { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }
         rule.runOnUiThread { vm.openSettingsPage(SettingsPages.VIEWS) }; run("settings", "Downloading 52%") { vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
         rule.runOnUiThread { vm.open(Screen.Search) }; settle(700); run("search", "Artwork 48 of 112") { vm.busy = "Artwork 48 of 112" }
