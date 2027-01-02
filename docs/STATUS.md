@@ -13,27 +13,8 @@ Build nothing of it before Paul says "start".
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light`, `real_set_update`, `real_art_square_cover` and `real_pictures_in_use_scrolled` can wobble by a few pixels; once the cover was missing in `real_work_43_home`. Only watch it, never loosen the check.
 
-## What only Paul can try (not reported back yet)
-- **rc31:** the blurred glass of the Start menu and the menu on X, on Light first, and how quickly it is there (in rc32 it is behind a switch); the chime after "Check for updates", after a download and
-  when a message comes while a game runs (silent); "All files access" from its row to Android and back; a download on a phone held upright; the last line of a game's page on a 3:2 handheld;
-  the window "Artwork for …" on his handheld.
-- **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
-  controller; the quick menu from below on 4:3; the list of notifications after allowing it in the setup; TalkBack; the sound of a bar dragged with a finger;
-  the confirm window with a real controller (A, B, Start); a game that does not start, from Hearth and from Roost; a game's page with one of his own high logos.
-- **rc29:** the new menus on a real handheld, above all with root and with the quick menu; "Notification access" and the tab coming and going; holding a tile on Home;
-  Start in a tour with a real controller; B in windows over a list that was moved on; the confirm button in the setup.
-- **rc28:** a tap on the hint "A" on a real handheld, right after moving with the D-pad: on a page, in a window and in the quick menu; "Look for new games" for
-  one platform after deleting a game's file.
-- **rc27:** the setup on a real phone held upright and on a handheld (System, "Run the setup again"); hints tapped at the upper edge of the bar; the update from
-  rc26 to rc27 makes the first backup by itself.
-- **rc26:** "Play" with the SD card out, from Hearth and from Roost.
-- **rc25:** a start from Roost shows no status bar, and Roost's card goes over into Cauldron's and Skewer's without a gap; the setup on a real phone.
-- **rc24:** a start from Roost with another emulator and right after waking the device; an SD card with only the games, out and in again.
-- **rc23:** the Hearth folder on the SD card after a reboot and after the lock screen: no "not found" when the card only needs a moment.
-- **rc21:** L2 and R2 in the launch command; "Paste" from the browser; a real game with `.nutshell` and `.nsp` or `.xci`; the card out, a favorite
-  changed, the card in again; a restore in a real setup.
-- **Older:** a backup restored after a real new installation or on a second device; the first start with a big library; whether Android's gallery
-  leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
+## What only Paul can try
+Nothing open. Only what is new in a version comes here, in five short lines at most.
 
 ## Decisions that stand neither in the guide nor in the code
 - **Beside the platform tabs (rc32):** where the tabs would get less room because of the sign for running work, only its ember stands there, without a number and without room of its own: in the gap before the time, on a phone upright
