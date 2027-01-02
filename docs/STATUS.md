@@ -5,8 +5,8 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version: 0.3.0-rc32
-**Build nothing of it before Paul says "start" in this chat.** The round stands in the kit's repo, branch `main`: `rounds/rc32.md`, "For every app", "See-through menus", "The sign for running work" and
-"Hearth", with kit beta (`19a7400`, 45 in the code). Read it again at the start, it can still change. What is below counts too, even where a point is missing there.
+**Paul said "start" on 2 January; the crash page's picture was shown to him, and nothing is built before his yes to it.** The round stands in the kit's repo, branch `main`: `rounds/rc32.md`, "For every app",
+"See-through menus", "The sign for running work" and "Hearth", final, with kit beta (`d27003c`, 45 in the code). Where this list says something else, the page counts.
 
 Paul's points for Hearth (1 January):
 - **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
@@ -19,20 +19,18 @@ Paul's points for Hearth (1 January):
 New for Hearth in the round, besides what every app gets:
 - **"See-through menus",** a switch, off at first. It goes into the backup like the other settings, so **stop before the release and report.**
   - *Glass:* the Start menu; X on a game, a platform and an app; "How it plays" and "Artwork and details"; "View"; "Launch method"; the lists of `Dlg.Pick` ("Sort by", "Start screen", "Cover shape", "Favorites and
-    Recent cover shape", "Icon pack", "Preferred source", "Controller", the letter of the confirm button, "Simulate screen"); the ground of the quick menu.
-  - *Solid:* everything else, also `CreateFolder`, `MatchSticks`, `SetupSystem`, `EmuDetail` and `LaunchHelp`, which the round doesn't name, and "Restore a backup".
+    Recent cover shape", "Icon pack", "Preferred source", "Controller", the letter of the confirm button in Settings, "Simulate screen"); the ground of the quick menu.
+  - *Solid:* everything else, also "Restore a backup", "Download again", "Emulator", "Add a platform", "Bring something over", "Which letter is on that button?", and a list that opens from a window with buttons ("Cover shape" in
+    "Set up …", "Launch method" from "The game did not start").
+  - `FireStillKeep` once in `DialogHost`, for as long as any window is open. Test: a list, a solid window from it, back to the list.
 - **The dimmed layer covers the bar too** behind a window and the menu on X. Taps on the bar stay as they are.
 - **B counts only when it also went down in Hearth,** and a press is forgotten when Hearth goes to the back. B's way down has to be noted before the branches for the splash and the moving quick menu.
 - The cards of the settings take `fireCardHeight`; the first step of the setup is checked on 4:3 and square.
 
-## Open, waits for Paul (told him on 2 January, each with the suggestion)
-- **Four lists that fit no line of the table, or two:** "Download again" (replaces pictures), "Emulator" (rows have "Install" in them), "Add a platform" (only a list, but the round has it solid), "Bring something over"
-  (setup, brings things in). Suggested: all four solid.
-- **Work during the setup:** the sign isn't shown there, and the pill is the only thing that shows it today, with "Stop" while files are copied. Suggested: in the setup the pill and the card stay as they are.
-- **"Stop" behind the sign:** downloads and looking for games can't be stopped today. Suggested: "Stop" only where it works today, else only "Close".
-- **"B Cancel" in place of "B Back"** by the guide's new rule in two more windows: "Set up …" for a new platform and "Match the sticks", because B takes the change back. Suggested: yes.
-- **Long names on the Continue tile:** on a square screen "Super Metroid" ends in "…" on the tile "Continue". It did before rc31 too. Suggested: smaller letters there, as for "Home and layout".
-- **Large letters:** Hearth has sizes of its own and doesn't follow Android's text size (`Density(pxPerUnit, 1f)` in `AppRoot.kt`). So the round's tests with large letters change nothing here. Suggested: it stays so for 0.3.0.
+- **Paul's answers (2 January):** the setup keeps today's pill and download card. "Stop" only where it works today, else only "Close". "Set up …" and "Match the sticks" say "B Cancel". On the tile "Continue" only a name that
+  doesn't fit whole gets smaller letters, as "Home and layout"; if that isn't enough it ends in "…" as today. The report shows the square screen with "Super Metroid" before and after. Hearth's text size stays as it is for
+  0.3.0, and the tests with large letters don't count for Hearth.
+- **A and Start** are forgotten too when Hearth goes to the back, where they act when they are let go.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
