@@ -3560,7 +3560,7 @@ abstract class FirelightShotsTest {
     /** The sign for running work in its one place: after the time on a phone held upright, at the left of the bar everywhere else. It comes and goes without moving the focus or anything on the page. */
     private fun work(shape: String, pad: Int) = real("real_work_${shape}_under", artLibrary { quick(it).copy(controllerMode = pad) }, then = { vm, settle ->
         val root = rule.onRoot().fetchSemanticsNode().size; val upright = root.height > root.width; val unit = unit
-        // on a square screen a hint may go for the sign where the bar is too full (the kit's rule): there the whole bar counts
+        // on a square screen: on Home the bar is too full, and a hint goes for the sign (the kit's rule); with the ember alone the kit lets the hints stand further apart
         val bar = Rect(0f, root.height - 57 * unit, root.width.toFloat(), root.height.toFloat())
         fun off() { rule.runOnUiThread { vm.busy = null; vm.download = null; vm.stoppable = false }; settle(500) }
         fun file(n: String) = "build/screens/real_work_${shape}_$n.png"
@@ -3572,7 +3572,7 @@ abstract class FirelightShotsTest {
             org.junit.Assert.assertEquals("$n: focus, tabs and buttons stay", before, look()); org.junit.Assert.assertEquals("$n: no title is cut", cutBefore, cut())
             org.junit.Assert.assertTrue("$n: in its place: $s", if (upright) s.bottom <= 36 * unit && s.left < root.width / 2 else s.top >= root.height - 57 * unit && s.left < root.width / 2)
             for (b in tagged()) org.junit.Assert.assertFalse("$n: ${texts(b)} ${b.boundsInRoot} $s", b.boundsInRoot.overlaps(s))
-            differs(n, page, bitmap(file(n)), if (shape == "square") bar
+            differs(n, page, bitmap(file(n)), if (shape == "square" && n in listOf("home", "games")) bar
                 // by touch the search has Android's cursor, which blinks right below the strip
                 else if (n == "search" && upright) s.inflate(8 * unit).let { Rect(it.left, it.top, it.right, 64 * unit) } else s.inflate(8 * unit))
             off(); org.junit.Assert.assertEquals(0, workSigns(words).size); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
