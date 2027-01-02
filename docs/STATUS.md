@@ -20,6 +20,9 @@ work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 3
 - **Paul's answers (2 January):** Start closes the Start menu, as X closes its menu. X, Y, L1, R1 and Start work on a page while games, artwork or details are looked for and during downloads, but not during an import and while files are looked
   at, moved or copied (`padsFree`, `holding`): an import works on a copy of everything and writes it back whole. "How it plays" and "Artwork and details" stand on the menu's line, on a phone upright they stay in the middle. On a phone by touch
   the menu on X keeps its line on pages without the row of buttons too.
+- **Built on `firelight-kit`, not released:** the tested commit is `4f07a99`, all 978 tests passed in 12 minutes, the pictures are saved. Nothing about backups, restoring, importing, saves or moving files changed. **Waits for Paul:** on a
+  square screen the hints move a little while the ember stands alone, because the kit's bar (`FireBottomBar`) keeps the room only for a sign with its percent. Suggested: release as it is, and the kit puts it right in its next version.
+  On Home there "X Options" goes while work runs: the kit's own rule for a bar that is too full. The test `workSquare32` leaves out just these two. After "release": push `4f07a99` to `release-0.3.0`, only `docs/` has changed since.
 - **Paul said "start" on 2 January.** Stop before the release if backups, restoring, importing, saves, or deleting and moving files changed.
 
 ## Open faults
