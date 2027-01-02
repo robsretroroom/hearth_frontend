@@ -2,45 +2,15 @@
 
 Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
+**Newest test version: 0.3.0-rc32** (a pre-release, commit `f20b93e`, 955 tests), versionCode 59, kit beta (`d27003c`, 45 in the code). Newest full version: 0.2.2. A round has the same number in all seven apps.
 
-## List for the next version: 0.3.0-rc32
-**Built on `firelight-kit`, not released (2 January).** The tested commit is `f20b93e`: all 955 tests passed, the full run took under 12 minutes. The new and changed pictures are saved in `docs/firelight-pictures`. **Now wait:** the
-guide chat looks at them, and Paul says "release" ("See-through menus" goes into the backup, so it never goes out by itself). Then push `firelight-kit` to `release-0.3.0`; only `docs/` has changed since the tests. The round is
-`rounds/rc32.md` on the kit's `main`, with kit beta (`d27003c`).
-- **Beside the platform tabs (Paul, 2 January):** where the tabs would get less room because of the sign, only the ember stands there, without a number and without room of its own: on 4:3 and square in the gap between the last round
-  button and the time, on a phone upright in the strip left of the battery. Nothing in the header moves when work begins or ends. A tap on the ember, the time or the battery opens its window. Hearth measures the room, so this also counts for 16:9
-  while the quick menu's button is there, if the number doesn't fit beside the tabs.
-- **L1 and R1 beside the platform tabs (Paul, 2 January)** stand there only where every platform has room between them. Decided once for the screen: with the longest name in the row, the widest time of the chosen format and a
-  battery of 100%, never by the open platform or the moment. The buttons work as before. On a phone upright they always stay. A name too long even without them: its beginning can be read, only its end fades.
-- **Quicker tests (Paul, 2 January):** the picture tool comes from the kit's `main`, and only changed and new pictures stand in the log.
-
-Paul's points for Hearth (1 January):
-- **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
-- **A page after a crash** (Hearth has none today), as the guide has it: "Hearth stopped", one sentence that also says what is safe, "Continue" and "Copy details". Nothing is sent by
-  itself, and the details contain no keys or passwords. If Hearth crashes again right away it must not go round in a circle, because it is also the Home app: with a test.
-  Paul said yes to its picture, with six points: see `Crash.kt`, `StoppedPage.kt`, `CrashTest.kt`.
-- **"Home and layout"** on a square screen with the quick menu: smaller letters where the title doesn't fit.
-- **"Simulate screen":** the line is "Shows Hearth as on another screen".
-
-New for Hearth in the round, besides what every app gets:
-- **"See-through menus",** a switch, off at first. It goes into the backup like the other settings, so **stop before the release and report.**
-  - *Glass:* the Start menu; X on a game, a platform and an app; "How it plays" and "Artwork and details"; "View"; "Launch method"; the lists of `Dlg.Pick` ("Sort by", "Start screen", "Cover shape", "Favorites and
-    Recent cover shape", "Icon pack", "Preferred source", "Controller", the letter of the confirm button in Settings, "Simulate screen"); the ground of the quick menu.
-  - *Solid:* everything else, also "Restore a backup", "Download again", "Emulator", "Add a platform", "Bring something over", "Which letter is on that button?", and a list that opens from a window with buttons ("Cover shape" in
-    "Set up …", "Launch method" from "The game did not start").
-  - `FireStillKeep` once in `DialogHost`, for as long as any window is open. Test: a list, a solid window from it, back to the list.
-- **The dimmed layer covers the bar too** behind a window and the menu on X. Taps on the bar stay as they are.
-- **B counts only when it also went down in Hearth,** and a press is forgotten when Hearth goes to the back. B's way down has to be noted before the branches for the splash and the moving quick menu.
-- The cards of the settings take `fireCardHeight`; the first step of the setup is checked on 4:3 and square.
-
-- **Paul's answers (2 January):** the setup keeps today's pill and download card. "Stop" only where it works today, else only "Close". "Set up …" and "Match the sticks" say "B Cancel". On the tile "Continue" only a name that
-  doesn't fit whole gets smaller letters, as "Home and layout"; if that isn't enough it ends in "…" as today. The report shows the square screen with "Super Metroid" before and after. Hearth's text size stays as it is for
-  0.3.0, and the tests with large letters don't count for Hearth.
-- **A and Start** are forgotten too when Hearth goes to the back, where they act when they are let go.
+## List for the next version
+Build nothing of it before Paul says "start".
+- **The back button keeps its place (Paul, 2 January)** in the header while a window is open, dimmed like the rest, and a tap on it does nothing then. So nothing in the header moves when a window opens or closes, in every shape, with and
+  without L1 and R1, and with work going on. Then take out the code that is only there because the button leaves: the room lent for it (`BACK_ROOM`, `lent` in `Beacon.kt` and `UiKit.kt`), and the tabs' way back after a window (`away`,
+  `stood` in `PlatformTabs`).
 
 ## Open faults
-- While a window is open the back button leaves the header behind it, and what is beside it moves over (already in rc31). Suggested to Paul: it keeps its place, without doing anything.
 - The test pictures `real_touch_phone_side`, `flare_showcase_light`, `real_set_update`, `real_art_square_cover` and `real_pictures_in_use_scrolled` can wobble by a few pixels; once the cover was missing in `real_work_43_home`. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
@@ -66,6 +36,15 @@ New for Hearth in the round, besides what every app gets:
   leaves the picture folder out; the setup in the real QAM edition; Flare on the stick lights.
 
 ## Decisions that stand neither in the guide nor in the code
+- **Beside the platform tabs (rc32):** where the tabs would get less room because of the sign for running work, only its ember stands there, without a number and without room of its own: in the gap before the time, on a phone upright
+  left of the battery. Nothing in the header moves when work begins or ends. A tap on the ember, the time or the battery opens the window of the work. Hearth measures the room, so this also counts for 16:9 with the quick menu's button.
+- **L1 and R1 beside the tabs (rc32)** stand there only where every platform has room between them. Decided once for the screen: the longest name, the widest time of the chosen format and a battery of 100%. The buttons always work. On a
+  phone upright the signs always stay. A name too long even without them: its beginning can be read, only its end fades.
+- **See-through menus (rc32):** menus and lists to choose from are glass, windows with buttons are solid, also "Restore a backup", "Download again", "Emulator", "Add a platform", "Bring something over", "Which letter is on that button?",
+  and a list that opens from a window with buttons. The switch goes into the backup.
+- **The sign for running work (rc32):** the setup keeps its pill and its download card. "Stop" only where it works, else only "Close".
+- **"B Cancel"** in "Set up …" and "Match the sticks". On the tile "Continue" only a name that doesn't fit whole gets smaller letters, then "…".
+- **Hearth's text size** stays as it is for 0.3.0, and the tests with large letters don't count for Hearth.
 - **Backups, restoring and updates** stay as they are in rc30: the guide chat has checked them, nothing is changed there any more.
 - **Checking the screens (1 January):** all of them to the end first. If something is cut off, overlaps or newly scrolls, stop once and show Paul everything together, with a proposal for each.
 - **Setup, Extras, on very low screens** (640 x 320) scrolls with its five cards: Paul leaves it so.
