@@ -5,8 +5,8 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version: 0.3.0-rc32
-**Build nothing of it before Paul says "start" in this chat.** The round stands ready in the kit's repo, branch `main`: `rounds/rc32.md`, "For every app", "The sign for running work" and
-"Hearth", with kit beta (`e69be9c`, 45 in the code). Read it again at the start, it can still change. What is below counts too, even where a point is missing there.
+**Build nothing of it before Paul says "start" in this chat.** The round stands in the kit's repo, branch `main`: `rounds/rc32.md`, "For every app", "See-through menus", "The sign for running work" and
+"Hearth", with kit beta (`19a7400`, 45 in the code). Read it again at the start, it can still change. What is below counts too, even where a point is missing there.
 
 Paul's points for Hearth (1 January):
 - **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
@@ -16,20 +16,29 @@ Paul's points for Hearth (1 January):
 - **"Home and layout"** on a square screen with the quick menu: smaller letters where the title doesn't fit.
 - **"Simulate screen":** the line is "Shows Hearth as on another screen".
 
-New for Hearth in the round: the blurred glass goes (Start menu and menu on X solid, `FireStill` out of the code and the tests); the cards of the settings take `fireCardHeight`; the first step
-of the setup is checked on 4:3 and square.
+New for Hearth in the round, besides what every app gets:
+- **"See-through menus",** a switch, off at first. It goes into the backup like the other settings, so **stop before the release and report.**
+  - *Glass:* the Start menu; X on a game, a platform and an app; "How it plays" and "Artwork and details"; "View"; "Launch method"; the lists of `Dlg.Pick` ("Sort by", "Start screen", "Cover shape", "Favorites and
+    Recent cover shape", "Icon pack", "Preferred source", "Controller", the letter of the confirm button, "Simulate screen"); the ground of the quick menu.
+  - *Solid:* everything else, also `CreateFolder`, `MatchSticks`, `SetupSystem`, `EmuDetail` and `LaunchHelp`, which the round doesn't name, and "Restore a backup".
+- **The dimmed layer covers the bar too** behind a window and the menu on X. Taps on the bar stay as they are.
+- **B counts only when it also went down in Hearth,** and a press is forgotten when Hearth goes to the back. B's way down has to be noted before the branches for the splash and the moving quick menu.
+- The cards of the settings take `fireCardHeight`; the first step of the setup is checked on 4:3 and square.
 
-## Open, waits for Paul
-- **The glass as a switch in the settings** ("See-through menus", off at first): he asked for it on 2 January, the guide chat shows him pictures. Nothing is decided: until then rc32 has no glass.
-- **Long names on the Continue tile:** on a square screen "Super Metroid" ends in "…" on the tile "Continue". It did before rc31 too. Not told to him yet. Suggested: smaller letters there, as for "Home and layout".
-- **Large letters:** Hearth has sizes of its own and doesn't follow Android's text size (tested in rc31: the page stays the same to the pixel). So the round's tests with large letters change
-  nothing here. Not told to him yet. Suggested: it stays so for 0.3.0.
+## Open, waits for Paul (told him on 2 January, each with the suggestion)
+- **Four lists that fit no line of the table, or two:** "Download again" (replaces pictures), "Emulator" (rows have "Install" in them), "Add a platform" (only a list, but the round has it solid), "Bring something over"
+  (setup, brings things in). Suggested: all four solid.
+- **Work during the setup:** the sign isn't shown there, and the pill is the only thing that shows it today, with "Stop" while files are copied. Suggested: in the setup the pill and the card stay as they are.
+- **"Stop" behind the sign:** downloads and looking for games can't be stopped today. Suggested: "Stop" only where it works today, else only "Close".
+- **"B Cancel" in place of "B Back"** by the guide's new rule in two more windows: "Set up …" for a new platform and "Match the sticks", because B takes the change back. Suggested: yes.
+- **Long names on the Continue tile:** on a square screen "Super Metroid" ends in "…" on the tile "Continue". It did before rc31 too. Suggested: smaller letters there, as for "Home and layout".
+- **Large letters:** Hearth has sizes of its own and doesn't follow Android's text size (`Density(pxPerUnit, 1f)` in `AppRoot.kt`). So the round's tests with large letters change nothing here. Suggested: it stays so for 0.3.0.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light` and `real_set_update` can wobble by a few pixels. Only watch it, never loosen the check.
 
 ## What only Paul can try (not reported back yet)
-- **rc31:** the blurred glass of the Start menu and the menu on X, on Light first, and how quickly it is there (only matters if the glass comes back as a switch); the chime after "Check for updates", after a download and
+- **rc31:** the blurred glass of the Start menu and the menu on X, on Light first, and how quickly it is there (in rc32 it is behind a switch); the chime after "Check for updates", after a download and
   when a message comes while a game runs (silent); "All files access" from its row to Android and back; a download on a phone held upright; the last line of a game's page on a 3:2 handheld;
   the window "Artwork for …" on his handheld.
 - **rc30:** an update after "Install apps" was turned off in Android: allow it, come back, and it goes on by itself; both tours by finger and with the
