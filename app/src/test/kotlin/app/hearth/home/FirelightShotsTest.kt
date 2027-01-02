@@ -3562,7 +3562,7 @@ abstract class FirelightShotsTest {
             shot(n); off(); org.junit.Assert.assertNull(sign()); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
         }
         run("home") { vm.busy = "Artwork 112 of 1112"; vm.stoppable = true }
-        rule.runOnUiThread { snes(vm) }; settle(900); shot("games_without"); run("games") { vm.busy = AppViewModel.LOOKING + ": SNES" }
+        rule.runOnUiThread { snes(vm) }; settle(900); repeat(6) { Thread.sleep(50); settle(200) }; shot("games_without"); run("games") { vm.busy = AppViewModel.LOOKING + ": SNES" }
         run("games_percent") { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }
         rule.runOnUiThread { vm.openSettingsPage(SettingsPages.VIEWS) }; run("settings") { vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
         rule.runOnUiThread { vm.open(Screen.Search) }; settle(700)
