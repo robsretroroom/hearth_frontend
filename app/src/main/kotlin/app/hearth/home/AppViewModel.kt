@@ -115,9 +115,11 @@ sealed class Dlg {
     /** Pick installed apps to show as games on the Android platform. */
     object AddApps : Dlg()
     /** Pick how Hearth starts a game with its emulator. [game] null means the whole platform. */
-    data class LaunchMethod(val game: GameEntry?, val systemId: String) : Dlg()
+    data class LaunchMethod(val game: GameEntry?, val systemId: String, /** See [Pick.solid]. */ val solid: Boolean = false) : Dlg()
+    /** What is going on right now, behind the sign in the header. */
+    object Work : Dlg()
     /** A list to pick one entry from, like a drop-down. */
-    data class Pick(/** [selected] is the current entry, the others get a coal; -1 where nothing is chosen yet. */ val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, /** What it is about, as a quiet line below the title. */ val of: String? = null, val onPick: (Int) -> Unit) : Dlg()
+    data class Pick(/** [selected] is the current entry, the others get a coal; -1 where nothing is chosen yet. */ val title: String, val options: List<String>, val selected: Int, val icons: List<List<String>>? = null, /** The Start menu: a panel on the right instead of a dialog. */ val menu: Boolean = false, /** What an entry is set to, at its right. */ val values: List<String?>? = null, /** A line under each entry. */ val subs: List<String?>? = null, /** Where the focus goes after a choice, when not back to what opened the list. */ val next: androidx.compose.ui.focus.FocusRequester? = null, /** What it is about, as a quiet line below the title. */ val of: String? = null, /** Never glass: it replaces or brings things in, or it opens from a window with buttons. */ val solid: Boolean = false, val onPick: (Int) -> Unit) : Dlg()
     /** The window "View" (see Views.kt). */
     class View(val choice: app.hearth.home.ui.ViewChoice) : Dlg()
     /** The first-start tour. The step is [AppViewModel.tourStep]. */
@@ -219,7 +221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     /** An app that is being downloaded: Hearth's own update or an emulator. [progress] is 0 to 1, or null while its size is not known. */
     data class Download(val name: String, val sub: String, val progress: Float? = null, /** Hearth's own update: the row in Settings, System shows it. */ val own: Boolean = false)
-    /** Set together with [busy], and drawn in place of its line. */
+    /** Set together with [busy], and shown in its place. */
     var download by mutableStateOf<Download?>(null)
     /** The last few finished jobs: title and the time they ended. */
     var finished by mutableStateOf<List<Pair<String, String>>>(emptyList())
@@ -2214,7 +2216,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val warn = "Replaces the pictures you chose yourself too"
         dialog = Dlg.Pick(
             "Download again", listOf("Artwork", "Details", "Both"), -1, of = name,
-            subs = listOf(if (mine) warn else "Cover, background and logo", "Release date, genre, description and more", if (mine) warn else null), onPick = get,
+            subs = listOf(if (mine) warn else "Cover, background and logo", "Release date, genre, description and more", if (mine) warn else null), solid = true, onPick = get,
         )
     }
 
@@ -2283,7 +2285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // the print does not change with the layout, so the letter follows the button until the question is answered
         set { x -> x.copy(nintendoLayout = isB, confirmLetter = if (x.confirmLetter.isBlank() || x.nintendoLayout == isB) x.confirmLetter else if (x.confirmLetter == "A") "B" else "A") }
         val now = data.value.settings.confirmLetter.ifBlank { if (isB) "B" else "A" }
-        dialog = Dlg.Pick("Which letter is on that button?", listOf("A", "B"), if (now == "B") 1 else 0, next = if (current is Screen.FirstRun) focusOnceChosen else null) { i ->
+        dialog = Dlg.Pick("Which letter is on that button?", listOf("A", "B"), if (now == "B") 1 else 0, next = if (current is Screen.FirstRun) focusOnceChosen else null, solid = true) { i ->
             set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
             say("Confirm button set")
         }

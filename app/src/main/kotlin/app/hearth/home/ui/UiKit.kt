@@ -84,6 +84,7 @@ import app.hearth.home.ui.firelight.FireHintRow
 import app.hearth.home.ui.firelight.FireMode
 import app.hearth.home.ui.firelight.FirePal
 import app.hearth.home.ui.firelight.FireSpec
+import app.hearth.home.ui.firelight.fireWorkRoom
 import app.hearth.home.ui.firelight.FireSwitch
 import app.hearth.home.ui.firelight.FireType
 import app.hearth.home.ui.firelight.LocalFireSerif
@@ -229,24 +230,6 @@ val LocalShowsHints = staticCompositionLocalOf { true }
 val LocalScreenSize = staticCompositionLocalOf { androidx.compose.ui.unit.DpSize(640.dp, 467.dp) }
 /** Lets any screen show an on-screen back button for touch use. Null when there is nothing to go back to. */
 val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
-
-/** What is being downloaded, for the small sign in the header of a phone held upright. */
-internal val LocalDownload = staticCompositionLocalOf<app.hearth.home.AppViewModel.Download?> { null }
-
-/** Held upright a download is this in the header, in place of the card, which would lie over the page's name and the search. */
-@Composable
-private fun DownloadSign(d: app.hearth.home.AppViewModel.Download) {
-    val f = LocalPal.current.fire
-    val part = d.progress?.let { app.hearth.home.ui.firelight.fireDownloadPercent(it) }
-    Row(
-        Modifier.testTag("download-sign").semantics(mergeDescendants = true) { contentDescription = "Downloading " + d.name + if (part == null) "" else ", $part" },
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FireEmberDot(true, f)
-        // as wide as the longest one, so nothing beside it moves
-        if (part != null) Label(part, Modifier.widthIn(min = 38.dp).clearAndSetSemantics { }, FireType.BODY, weight = FontWeight.SemiBold)
-    }
-}
 
 /**
  * What is going on, in one line. "Looking for new games: SNES" loses the platform where it doesn't fit whole, so it is never cut; everything else ends in "…" there.
@@ -635,10 +618,10 @@ fun ChoiceRow(title: String, sub: String? = null, options: List<String>, index: 
 @Composable
 fun DropRow(
     vm: app.hearth.home.AppViewModel, title: String, sub: String? = null, options: List<String>, index: Int,
-    modifier: Modifier = Modifier, /** See [SettingRow]. */ more: String? = null, /** The value while none of them is picked. */ none: String = "", onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier, /** See [SettingRow]. */ more: String? = null, /** The value while none of them is picked. */ none: String = "", /** The row stands in a window with buttons, see [app.hearth.home.Dlg.Pick.solid]. */ solid: Boolean = false, onChange: (Int) -> Unit,
 ) {
     SettingRow(title, sub, options.getOrElse(index) { none }, modifier, more = more, opens = true) {
-        vm.dialog = app.hearth.home.Dlg.Pick(title, options, index, null, onPick = onChange)
+        vm.dialog = app.hearth.home.Dlg.Pick(title, options, index, null, solid = solid, onPick = onChange)
     }
 }
 
@@ -860,7 +843,9 @@ fun Frame(
     Column(Modifier.fillMaxSize()) {
         CameraStrip()
         val shut = LocalHeaderShut.current
-        Row(Modifier.fillMaxWidth().focusProperties { if (shut()) canFocus = false }.padding(sides).height(FireSpec.HEADER).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
+        val work = app.hearth.home.ui.firelight.LocalFireWork.current
+        val room = remember { app.hearth.home.ui.firelight.FireWorkRoom() }
+        Row(Modifier.fillMaxWidth().focusProperties { if (shut()) canFocus = false }.padding(sides).height(FireSpec.HEADER).padding(horizontal = side).fireWorkRoom(room, work != null), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) {
                 HButton(back, backModifier, icon = Icons.back, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
@@ -868,9 +853,8 @@ fun Frame(
             if (headerCenter != null) Box(Modifier.weight(1f)) { headerCenter() }
             else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
             if (!compact) { trailing() }
-            // a phone shows a download here; the Quick Access Menu's Activity has all of it
-            val loads = LocalDownload.current
-            if (loads != null && upright()) { Spacer(Modifier.width(8.dp)); DownloadSign(loads) }
+            // what goes on behind the screen; the sign decides itself how much of it has room
+            if (work != null) { Spacer(Modifier.width(8.dp)); app.hearth.home.ui.firelight.FireWorkSign(work, room, Modifier.testTag("work-sign")) }
             val searches = onSearch != null && (!compact || LocalController.current)
             if (searches) {
                 if (compact) Spacer(Modifier.width(8.dp)) else if (status) Spacer(Modifier.width(12.dp))
@@ -899,6 +883,32 @@ fun Frame(
         Box(Modifier.weight(1f).fillMaxWidth().then(if (bleed) Modifier else Modifier.padding(sides))) { content() }
         Box(Modifier.fillMaxWidth().padding(sides)) { if (bar != null) bar() else HintBar(hints, inert) }
     }
+}
+
+/**
+ * A page's name with a quiet word beside it. The name is written smaller where it doesn't fit whole ([FireType.SCREEN_TITLE_LONG]), and the word goes where there is no room for both:
+ * first for the sign of running work, which goes by the name alone.
+ */
+@Composable
+internal fun PageTitle(title: String, word: String?) = androidx.compose.ui.layout.Layout({
+    Label(title, size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
+    Label(title, Modifier.clearAndSetSemantics { }, FireType.SCREEN_TITLE_LONG, weight = FontWeight.SemiBold)
+    if (word != null) SubLabel(word, Modifier.padding(bottom = 5.dp), size = FireType.BODY, maxLines = 1)
+}, measurePolicy = PageTitlePolicy)
+
+private object PageTitlePolicy : androidx.compose.ui.layout.MeasurePolicy {
+    override fun androidx.compose.ui.layout.MeasureScope.measure(measurables: List<androidx.compose.ui.layout.Measurable>, constraints: androidx.compose.ui.unit.Constraints): androidx.compose.ui.layout.MeasureResult {
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        fun wants(i: Int) = measurables[i].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity)
+        val name = measurables[if (wants(0) <= constraints.maxWidth) 0 else 1].measure(loose)
+        val gap = 14.dp.roundToPx()
+        val word = if (measurables.size > 2 && name.width + gap + wants(2) <= constraints.maxWidth) measurables[2].measure(loose) else null
+        val h = maxOf(name.height, word?.height ?: 0)
+        return layout(name.width + if (word == null) 0 else gap + word.width, h) {
+            name.placeRelative(0, h - name.height); word?.placeRelative(name.width + gap, h - word.height)
+        }
+    }
+    override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, height: Int): Int = measurables[0].maxIntrinsicWidth(height)
 }
 
 /** Side margin of a screen: tighter on a narrow phone. */

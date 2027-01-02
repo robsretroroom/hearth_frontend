@@ -90,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.hearth.home.AppInfo
 import app.hearth.home.ui.firelight.FireAboutDialog
+import app.hearth.home.ui.firelight.FireDownloading
+import app.hearth.home.ui.firelight.fireFloat
 import app.hearth.home.ui.firelight.FireApp
 import app.hearth.home.AppViewModel
 import app.hearth.home.CoverCandidate
@@ -172,13 +174,11 @@ fun DialogHost(vm: AppViewModel) {
         .focusRequester(dialogFr)
         .onFocusChanged { hasFocus = it.hasFocus }
         .focusGroup()
-    // an open window has its own hints in the bar, and it and its dimmed layer end above them
+    // an open window has its own hints in the bar and ends above them
     val hints = windowHints(vm)
     Box(
         Modifier.fillMaxSize(),
     ) {
-      if (hints != null) WindowBar(vm, hints, Modifier.align(Alignment.BottomCenter))
-      Box(Modifier.fillMaxSize().padding(bottom = if (hints != null) FireSpec.BAR else 0.dp)) {
       // the dimmed layer behind the card, not around it: around it, it would merge the card's TalkBack titles into its own, which crashes
       val close = Modifier
             .focusProperties { canFocus = false }
@@ -191,6 +191,7 @@ fun DialogHost(vm: AppViewModel) {
           val air = if (byButton) 0f else with(dens) { 10.dp.toPx() }
           FireMenuScrim(p.fire, opener?.let { it.copy(right = it.right + air) }, key, Modifier.matchParentSize().onGloballyPositioned { at = it.positionInRoot() }.then(close))
       } else Box(Modifier.matchParentSize().background(if (popup) p.fire.scrim.copy(alpha = p.fire.scrim.alpha * 0.55f) else p.fire.scrim).then(close))
+      Box(Modifier.fillMaxSize().padding(bottom = if (hints != null) FireSpec.BAR else 0.dp)) {
       // cards and menus keep clear of the camera as a whole; the dimmed layer fills the screen
       Box(Modifier.fillMaxSize().padding(LocalCameraSides.current).onGloballyPositioned { origin = it.positionInRoot() }, contentAlignment = Alignment.Center) {
       androidx.compose.runtime.CompositionLocalProvider(LocalOnSolid provides true) {
@@ -238,7 +239,7 @@ fun DialogHost(vm: AppViewModel) {
         Column(
             (if (popup) place.width(w) else Modifier.padding(horizontal = FireSpec.EDGE).widthIn(max = if (dlg is Dlg.Cover) 720.dp else if (dlg is Dlg.TwoFolders || (dlg is Dlg.Info && dlg.body.length > LONG_TEXT)) FireDialogSpec.WIDE else FireDialogSpec.MAX_WIDTH).fillMaxWidth())
                 .heightIn(max = if (popup) screen.height - FireSpec.BAR - FireSpec.EDGE * 2 else screen.height - 16.dp - LocalTopInset.current * 2 - if (hints != null) FireSpec.BAR else 0.dp)
-                .clip(shape).fireSolid(p.fire, shape).then(inside).padding(if (popup) 10.dp else 22.dp),
+                .then(if (isGlass(dlg)) Modifier.fireFloat(p.fire, shape, animate = LocalAnim.current) else Modifier.clip(shape).fireSolid(p.fire, shape)).then(inside).padding(if (popup) 10.dp else 22.dp),
         ) {
             when (dlg) {
                 is Dlg.GameMenu, is Dlg.PlatformMenu, is Dlg.AppMenu -> {}
@@ -264,12 +265,26 @@ fun DialogHost(vm: AppViewModel) {
                 is Dlg.LaunchHelp -> LaunchHelpDialog(vm, dlg)
                 is Dlg.Pick -> PickDialog(vm, dlg)
                 is Dlg.AddApps -> AddAppsDialog(vm)
+                is Dlg.Work -> WorkDialog(vm)
             }
         }
       }
       }
       }
+      // bright on the dimmed layer, which covers the bar too
+      if (hints != null) WindowBar(vm, hints, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+/**
+ * Whether a window is glass with "See-through menus": it only offers a list to choose one thing from, and has no buttons. The menus and "View" are the kit's and know it themselves. Everything
+ * else stays solid, and so does a list that replaces something, brings something in or restores.
+ */
+internal fun isGlass(d: Dlg): Boolean = when (d) {
+    is Dlg.GamePart -> true
+    is Dlg.Pick -> !d.solid
+    is Dlg.LaunchMethod -> !d.solid
+    else -> false
 }
 
 /**
@@ -287,6 +302,9 @@ internal fun windowHints(vm: AppViewModel): List<Pair<String, String>>? =
         // nothing is left to add, so "Close" is all there is
         is Dlg.AddSystem -> if (freeSystems(vm).isEmpty()) listOf("A" to "Close") else listOf("A" to "Select", "B" to "Back")
         is Dlg.Slider -> fireSliderHints(SliderBar.focused).map { it.key to it.label }
+        is Dlg.Work -> if (vm.stoppable) listOf("A" to "Select", "B" to "Back") else listOf("A" to "Close")
+        // B takes back what was done here: the new platform goes again, the lights get their old colour
+        is Dlg.SetupSystem, is Dlg.MatchSticks -> listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Cancel")
         // several can be chosen: Start does the same as Done
         is Dlg.AddApps, is Dlg.ReplacePlatforms -> if (d is Dlg.AddApps && freeApps(vm).isEmpty()) listOf("A" to "Close") else listOf("A" to "Select", "B" to "Cancel", "Start" to "Done")
         else -> listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back")
@@ -357,6 +375,25 @@ private fun ColumnScope.MenuList(count: Int, row: @Composable (Int) -> Unit) {
 private fun MenuTitle(text: String, /** A quiet line below it. */ of: String? = null) = Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
     Label(text, size = FireType.MENU_TITLE, weight = FontWeight.SemiBold, maxLines = 2)
     if (of != null) SubLabel(of, size = FireType.SMALL, maxLines = 1)
+}
+
+/** What goes on behind the sign in the header: all of it, how far it is, and "Stop" where it can be stopped. It closes by itself when the work is over. */
+@Composable
+private fun ColumnScope.WorkDialog(vm: AppViewModel) {
+    val fr = rememberAutoFocus()
+    val work = workNow(vm)
+    // between two parts of the same work there is a moment without any
+    LaunchedEffect(work == null) { if (work == null) { kotlinx.coroutines.delay(700); if (vm.dialog == Dlg.Work) vm.dialog = null } }
+    val last = remember { arrayOf(work) }
+    if (work != null) last[0] = work
+    val w = last[0] ?: return
+    DTitle(w.title)
+    DBody { FireDownloading(w.share, LocalPal.current.fire, false, Modifier.fillMaxWidth(), LocalAnim.current) { Label(w.detail, size = FireType.ROW, maxLines = 2) } }
+    Spacer(Modifier.height(16.dp))
+    DButtons {
+        if (vm.stoppable) CButton("Stop", { vm.dialog = null; vm.stopFetch() })
+        CButton("Close", { vm.dialog = null }, Modifier.focusRequester(fr))
+    }
 }
 
 /** The buttons of a dialog, at the bottom right as everywhere in Firelight. Their order, and which one has the focus, stay each dialog's own. */
@@ -598,7 +635,7 @@ private fun ColumnScope.LaunchHelpDialog(vm: AppViewModel, h: Dlg.LaunchHelp) {
     Spacer(Modifier.height(14.dp))
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CButton("Close", { vm.dialog = null })
-        CButton("Choose method", { vm.dialog = Dlg.LaunchMethod(h.game, h.game.systemId) })
+        CButton("Choose method", { vm.dialog = Dlg.LaunchMethod(h.game, h.game.systemId, solid = true) })
         CButton("Try next method", { vm.tryNextMethod(h.game) }, Modifier.focusRequester(fr), primary = true)
     }
 }
@@ -1233,7 +1270,7 @@ private fun ColumnScope.SetupSystemDialog(vm: AppViewModel, id: String) {
         item { SectionTitle("Cover shape") }
         item {
             val shapes = app.hearth.home.COVER_SHAPES
-            DropRow(vm, "Cover shape", "Usually 2:3. You can change it later", shapes, shapes.indexOf(sys.artRatio).coerceAtLeast(0)) { i -> vm.updateSystem(id) { it.copy(artRatio = shapes[i]) } }
+            DropRow(vm, "Cover shape", "Usually 2:3. You can change it later", shapes, shapes.indexOf(sys.artRatio).coerceAtLeast(0), solid = true) { i -> vm.updateSystem(id) { it.copy(artRatio = shapes[i]) } }
         }
         item { SectionTitle(if (isPc) "GameNative export folder" else "Where are the games?") }
         item {

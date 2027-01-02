@@ -109,7 +109,7 @@ object SettingsPages {
     const val OWN = 5
 }
 
-private val settingsCards = listOf(
+internal val settingsCards = listOf(
     FireCardSpec(FireIcons.folder, "Library", "View, folders, sorting"),
     FireCardSpec(FireIcons.image, "Artwork", "Artwork, details, keys"),
     FireCardSpec(FireIcons.chip, "Emulators", "What starts your games"),
@@ -152,6 +152,7 @@ private fun SettingsHome(vm: AppViewModel, page: Int) {
     val fr = rememberAutoFocus()
     Frame("Settings", listOf("A" to "Open", "B" to "Back", "L1/R1" to "Page"), status = true, hasTrailing = false) {
         val columns = if (LocalScreenSize.current.width >= 800.dp) 3 else 2
+        val cardHeight = app.hearth.home.ui.firelight.fireCardHeight(settingsCards, (LocalScreenSize.current.width - sidePad() * 2 - FireSpec.GAP * (columns - 1)) / columns)
         LazyVerticalGrid(
             GridCells.Fixed(columns), Modifier.fillMaxSize().fireBarFade(),
             // coming back from a page further down, its card has to be on screen to take the focus
@@ -161,7 +162,7 @@ private fun SettingsHome(vm: AppViewModel, page: Int) {
         ) {
             itemsIndexed(settingsCards) { i, c ->
                 val card = if (i == SettingsPages.SYSTEM && vm.update?.newer == true) c.copy(badge = "Update") else c
-                FocusBox({ vm.parkFocus(); vm.settingsPage = i; vm.settingsDetail = true }, (if (i == page) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(138.dp), plain = true) {
+                FocusBox({ vm.parkFocus(); vm.settingsPage = i; vm.settingsDetail = true }, (if (i == page) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(cardHeight), plain = true) {
                     FireCard(card, p.fire, LocalItemFocused.current, Modifier.fillMaxSize(), LocalAnim.current)
                 }
             }
@@ -196,10 +197,7 @@ private fun SettingsDetail(vm: AppViewModel, page: Int) {
     Frame(
         "Settings", listOfNotNull(if (LastFocus.readOnly) null else "A" to "Select", "B" to "Back", "L1/R1" to "Page"), status = true, hasTrailing = false,
         headerCenter = {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Label(settingsCards[page].title, size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
-                if (wide) SubLabel("Settings", Modifier.padding(bottom = 5.dp), size = FireType.BODY, maxLines = 1)
-            }
+            PageTitle(settingsCards[page].title, if (wide) "Settings" else null)
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -374,6 +372,9 @@ private fun LookPage(vm: AppViewModel) {
         item { SectionTitle("Theme") }
         FireTheme.entries.forEachIndexed { i, t ->
             item { Ends(i == 0, false, LocalPageList.current) { SettingRow(t.word, t.sub, ember = s.theme.ordinal == i) { vm.set { x -> x.copy(theme = ThemeMode.values()[i]) } } } }
+        }
+        item {
+            ToggleRow(FireSettingWords.SEE_THROUGH, if (p.fire.mode == app.hearth.home.ui.firelight.FireMode.Amoled) FireSettingWords.SEE_THROUGH_AMOLED else FireSettingWords.SEE_THROUGH_SUB, s.seeThrough, more = FireSettingWords.SEE_THROUGH_ABOUT) { v -> vm.set { x -> x.copy(seeThrough = v) } }
         }
         item { AccentTitle(s.accent, onAccent.value) }
         accentColors.indices.chunked(6).forEach { row -> item { AccentRow(vm, 6, onAccent, row.first(), Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) } }
@@ -646,7 +647,7 @@ private fun ControlsPage(vm: AppViewModel) {
                 listOf("A confirms", "B confirms"), if (letters.confirms == "B") 1 else 0,
             ) { i -> vm.confirmWith(if (i == 1) "B" else "A") }
         }
-        item { SettingRow("Learn the confirm button", "Press here, then press the button you use to confirm", "Start") { vm.askConfirmButton() } }
+        item { SettingRow(FireSettingWords.LEARN, FireSettingWords.LEARN_SUB, "Start") { vm.askConfirmButton() } }
         item {
             DropRow(vm, FireSettingWords.LETTER, FireSettingWords.LETTER_SUB, listOf("A", "B"), listOf("A", "B").indexOf(s.confirmLetter), none = "Not set", more = "The letter printed on the button that confirms. The hints show it.") { i ->
                 vm.set { x -> x.copy(confirmLetter = if (i == 1) "B" else "A") }
@@ -740,7 +741,7 @@ private fun SystemPage(vm: AppViewModel) {
         }
         item {
             DropRow(
-                vm, "Simulate screen", "Shows Hearth as it looks on another screen shape, to check the layouts. Only the layout is simulated: sizes on the glass differ from a real device",
+                vm, "Simulate screen", "Shows Hearth as on another screen",
                 SimScreens.names, s.simScreen.coerceIn(0, SimScreens.names.lastIndex),
             ) { i -> vm.set { x -> x.copy(simScreen = i) } }
         }

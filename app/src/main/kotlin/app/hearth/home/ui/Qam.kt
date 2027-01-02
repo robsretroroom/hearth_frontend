@@ -2,6 +2,7 @@ package app.hearth.home.ui
 
 import app.hearth.home.ui.firelight.FireSound
 import app.hearth.home.ui.firelight.fireQuickPull
+import app.hearth.home.ui.firelight.fireFloat
 import app.hearth.home.ui.firelight.fireQuickPlace
 import app.hearth.home.ui.firelight.FireQuickGrip
 import app.hearth.home.ui.firelight.FireQuickMotion
@@ -279,7 +280,7 @@ fun QamPanel(vm: AppViewModel) {
         }
         Box(place.fireQuickPlace(vm.qamSlide, compact)) {
         Column(
-            Modifier.fillMaxSize().clip(shape).quickPanel(p.fire, compact)
+            Modifier.fillMaxSize().fireFloat(p.fire, shape, animate = LocalAnim.current, edge = false).quickEdge(p.fire, compact)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .focusProperties { exit = { if (vm.qamLetsGo) FocusRequester.Default else FocusRequester.Cancel } }
                 .focusRequester(fr)
@@ -323,9 +324,8 @@ fun QamPanel(vm: AppViewModel) {
     }
 }
 
-/** The dark glass of the quick menu, as the kit's FireQuickPanel draws it: opaque enough that nothing behind it shows through its text. */
-private fun Modifier.quickPanel(f: FirePal, sheet: Boolean): Modifier = this
-    .background(when (f.mode) { FireMode.Amoled -> f.solid; FireMode.Light -> f.tint(Color(0xF7FBF4EC)); FireMode.Dark -> f.tint(Color(0xF71E0F09)) })
+/** The line round the quick menu, as the kit's FireQuickPanel draws it. */
+private fun Modifier.quickEdge(f: FirePal, sheet: Boolean): Modifier = this
     .drawBehind {
         // the thin edge runs round the panel; only the side it slides in from, against the screen's edge, gets none
         val w = 1.dp.toPx(); val h = w / 2; val d = (22.dp.toPx() - h) * 2

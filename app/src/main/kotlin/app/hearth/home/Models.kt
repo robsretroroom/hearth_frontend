@@ -133,6 +133,8 @@ data class LogEntry(
 data class Settings(
     val theme: ThemeMode = ThemeMode.DARK,
     val accent: Int = 0,
+    /** "See-through menus": menus, lists to choose from and the quick menu are blurred glass. Off at first. */
+    val seeThrough: Boolean = false,
     val bgImage: String? = null,
     /** The name of its copy beside the backups, "" until there is one. See [OwnPictures]. */
     val bgSaved: String = "",

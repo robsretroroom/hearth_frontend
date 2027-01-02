@@ -57,6 +57,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi", application = android.app.Application::class)
 abstract class FirelightShotsTest {
     @get:Rule(order = -1) val quickClock = QuickClock()
+    @get:org.junit.Rule(order = -2) val freshFrames = FreshFrames()
     /** An open menu is solid in every picture, or it would depend on when it was taken; the pictures of the glass bring their own still. */
     @org.junit.Before fun solidMenus() { app.hearth.home.ui.firelight.FireStill.test = app.hearth.home.ui.firelight.FireTestStill(null) }
     @org.junit.After fun menusAsTheyAre() { app.hearth.home.ui.firelight.FireStill.test = null; app.hearth.home.ui.firelight.FireAboutFit.cut = null }
@@ -3207,7 +3208,7 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun noPreviewWithoutThePanel31() = real("real_theme_43", library(), open = { vm -> vm.openSettingsPage(SettingsPages.LOOK) }, then = { _, _ -> org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("PREVIEW", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size) })
 
     // the glass of the menus over a still of the page
-    private fun glass(name: String, theme: ThemeMode, x: Boolean) = real(name, artLibrary { it.copy(theme = theme, gameGrid = true) }, open = snes, then = { vm, settle ->
+    private fun glass(name: String, theme: ThemeMode, x: Boolean) = real(name, artLibrary { it.copy(theme = theme, gameGrid = true, seeThrough = true) }, open = snes, then = { vm, settle ->
         val file = java.io.File("build/page-$name.png"); rule.onRoot().captureRoboImage(file)
         val page = android.graphics.BitmapFactory.decodeFile(file.path)
         app.hearth.home.ui.firelight.FireStill.test = app.hearth.home.ui.firelight.FireTestStill(page)
@@ -3261,10 +3262,11 @@ abstract class FirelightShotsTest {
 
     // a phone held upright: a download is a sign in the header and covers nothing
     private fun sign(name: String, part: Float?, go: (AppViewModel) -> Unit) = real(name, artLibrary { quick(it).copy(controllerMode = 2) }, open = { vm -> go(vm); vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", part) }, then = { vm, settle ->
-        val s = rule.onNodeWithTag("download-sign").fetchSemanticsNode(); org.junit.Assert.assertEquals("Downloading Cauldron" + if (part == null) "" else ", 52%", s.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())
+        fun sign() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("work-sign"), useUnmergedTree = true).fetchSemanticsNodes()
+        val s = sign().single(); org.junit.Assert.assertEquals("Downloading" + if (part == null) "" else " 52%", s.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())
         org.junit.Assert.assertEquals("no card", 0, shown("Cauldron"))
         for (b in tagged()) org.junit.Assert.assertFalse("${b.boundsInRoot} ${s.boundsInRoot}", b.boundsInRoot.overlaps(s.boundsInRoot))
-        rule.runOnUiThread { vm.download = null; vm.busy = null }; settle(400); org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("download-sign")).fetchSemanticsNodes().size)
+        rule.runOnUiThread { vm.download = null; vm.busy = null }; settle(400); org.junit.Assert.assertEquals(0, sign().size)
         rule.runOnUiThread { vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", part) }; settle(400)
     })
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun signHome31() = sign("real_phone_sign_home", 0.52f) {}
@@ -3359,17 +3361,18 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun secondLinesSquare31() = secondLines("real_second_lines_square", 1)
 
     // "Looking for new games: SNES" is whole or has no platform
-    private fun looking(name: String, system: String, whole: Boolean) = real(name, library(), open = { vm -> vm.busy = AppViewModel.LOOKING + ": " + system }, then = { vm, settle ->
+    private fun looking(name: String, system: String) = real(name, library(), open = { vm -> vm.busy = AppViewModel.LOOKING + ": " + system }, then = { vm, settle ->
         fun check(where: String) { org.junit.Assert.assertEquals(where, emptyList<String>(), cut().filter { AppViewModel.LOOKING in it }); org.junit.Assert.assertTrue(where, rule.onAllNodes(androidx.compose.ui.test.hasText(AppViewModel.LOOKING, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) }
-        check("at the top"); org.junit.Assert.assertEquals(if (whole) 1 else 0, rule.onAllNodes(has(AppViewModel.LOOKING + ": " + system), useUnmergedTree = true).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals("the sign has no platform", AppViewModel.LOOKING, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("work-sign"), useUnmergedTree = true).fetchSemanticsNodes().single().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())
+        rule.runOnUiThread { vm.dialog = Dlg.Work }; settle(500); check("in the window"); org.junit.Assert.assertEquals("the window names the platform", 1, shown(system)); rule.runOnUiThread { vm.back() }; settle(500)
         rule.runOnUiThread { vm.qamTab = "activity"; vm.qam = true }; settle(900); check("in the quick menu")
         rule.runOnUiThread { vm.qam = false }; settle(900)
     })
     private val longest by lazy { Catalog.systems.maxBy { it.name.length }.name }
-    @Test fun lookingWide31() = looking("real_looking", "SNES", true)
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun lookingPhone31() = looking("real_phone_looking", "SNES", true)
-    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun lookingPhoneLong31() = looking("real_phone_looking_long", "$longest and everything that was ever made for it", false)
-    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun lookingSquareLong31() = looking("real_looking_square_long", "$longest and everything that was ever made for it", false)
+    @Test fun lookingWide31() = looking("real_looking", "SNES")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun lookingPhone31() = looking("real_phone_looking", "SNES")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun lookingPhoneLong31() = looking("real_phone_looking_long", "$longest and everything that was ever made for it")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun lookingSquareLong31() = looking("real_looking_square_long", "$longest and everything that was ever made for it")
 
     /** "Skip tour" stands right beside "Back", "Next" at the far right, or alone below. */
     private fun tourRow(name: String, one: Boolean) = real(name, artLibrary { it.copy(controllerMode = 2) }, then = { vm, settle ->
@@ -3497,6 +3500,259 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun artWindowSquare31() = artWindow("real_art_square", 1)
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun artWindowPhone31() = artWindow("real_art_phone", 2)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun artWindowSide31() = artWindow("real_art_side", 2)
+
+    // ---- 0.3.0-rc32
+    /** The page after a crash, drawn as MainActivity shows it: nothing of Hearth is loaded. In [theme]s, with a controller and by finger. */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    private fun stoppedPage(shape: String) {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "24")
+        @Suppress("DEPRECATION") context.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra("level", 82).putExtra("scale", 100))
+        val clock = java.util.Calendar.getInstance().apply { set(2026, 0, 15, 16, 48, 0) }.timeInMillis
+        val state = androidx.compose.runtime.mutableStateOf(ThemeMode.DARK to true)
+        var copied = 0; var on = 0
+        rule.setContent {
+            val now = state.value
+            val input = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(now) { input.requestInputMode(if (now.second) androidx.compose.ui.input.InputMode.Keyboard else androidx.compose.ui.input.InputMode.Touch) }
+            androidx.compose.runtime.CompositionLocalProvider(app.hearth.home.ui.LocalClock provides { clock }) {
+                androidx.compose.runtime.key(now) { app.hearth.home.ui.StoppedPage(Crash.Look(now.first, 0, false, ""), { copied++; true }, { on++ }, now.second) }
+            }
+        }
+        fun settle(ms: Long) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        for (theme in listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.AMOLED)) for (pad in listOf(true, false)) {
+            rule.runOnUiThread { state.value = theme to pad }; settle(700)
+            org.junit.Assert.assertEquals("$theme $pad: nothing is cut", emptyList<String>(), cut())
+            val root = rule.onRoot().fetchSemanticsNode().size
+            for (w in listOf("Hearth stopped", "Something went wrong the last time. Your games and settings are safe.")) { val b = box(w); org.junit.Assert.assertTrue("$w $b", b.top >= 0 && b.bottom <= root.height && b.left >= 0 && b.right <= root.width) }
+            val (go, copy) = listOf("Continue", "Copy details").map { w -> tagged().single { w in texts(it) } }
+            org.junit.Assert.assertTrue("side by side", go.boundsInRoot.right < copy.boundsInRoot.left && copy.boundsInRoot.bottom <= root.height)
+            if (pad) org.junit.Assert.assertEquals("it has the focus", listOf("Continue"), texts(focusedNode()))
+            rule.onRoot().captureRoboImage("build/screens/stopped_${shape}_${theme.name.lowercase()}_${if (pad) "pad" else "touch"}.png")
+        }
+        // by finger: the message, 12 above whatever is there, covers no button
+        val c = tagged().single { "Copy details" in texts(it) }.boundsInRoot
+        rule.onRoot().performTouchInput { click(c.center) }; settle(400); org.junit.Assert.assertEquals(1, copied)
+        val m = box("Copied"); org.junit.Assert.assertFalse("$m $c", m.overlaps(c))
+        rule.onRoot().captureRoboImage("build/screens/stopped_${shape}_copied.png")
+        // it waits: nothing goes on by itself
+        settle(60_000); org.junit.Assert.assertEquals(0, on)
+        val g = tagged().single { "Continue" in texts(it) }.boundsInRoot.center
+        rule.onRoot().performTouchInput { click(g) }; settle(300); org.junit.Assert.assertEquals(1, on)
+    }
+    @Test fun stoppedWide32() = stoppedPage("wide")
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun stopped4332() = stoppedPage("43")
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun stoppedSquare32() = stoppedPage("square")
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun stoppedPhone32() = stoppedPage("phone")
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun stoppedSide32() = stoppedPage("side")
+
+    /** The sign for running work: it comes and goes without moving the focus, the tabs or a button, cuts no title, and stands behind every window. */
+    private fun work(shape: String, pad: Int) = real("real_work_${shape}_under", artLibrary { quick(it).copy(controllerMode = pad) }, then = { vm, settle ->
+        fun sign() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("work-sign"), useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
+        fun off() { rule.runOnUiThread { vm.busy = null; vm.download = null; vm.stoppable = false }; settle(500) }
+        fun shot(n: String) = rule.onRoot().captureRoboImage("build/screens/real_work_${shape}_$n.png")
+        fun look() = Triple(texts(focusedNode()), vm.tabsPlace, tagged().map { it.boundsInRoot })
+        fun run(n: String, start: () -> Unit) {
+            settle(500); val before = look(); val cutBefore = cut()
+            rule.runOnUiThread { start() }; settle(150); org.junit.Assert.assertNull("$n: not at once", sign()); settle(500)
+            val s = sign()!!.boundsInRoot
+            org.junit.Assert.assertEquals("$n: focus, tabs and buttons stay", before, look()); org.junit.Assert.assertEquals("$n: no title is cut", cutBefore, cut())
+            org.junit.Assert.assertTrue("$n: in the header: $s", s.width > 0 && s.bottom < rule.onRoot().fetchSemanticsNode().size.height / 4f)
+            for (b in tagged()) org.junit.Assert.assertFalse("$n: ${texts(b)} ${b.boundsInRoot} $s", b.boundsInRoot.overlaps(s))
+            shot(n); off(); org.junit.Assert.assertNull(sign()); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
+        }
+        run("home") { vm.busy = "Artwork 112 of 1112"; vm.stoppable = true }
+        rule.runOnUiThread { snes(vm) }; run("games") { vm.busy = AppViewModel.LOOKING + ": SNES" }
+        rule.runOnUiThread { vm.openSettingsPage(SettingsPages.VIEWS) }; run("settings") { vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
+        rule.runOnUiThread { vm.open(Screen.Search) }; settle(700)
+        rule.runOnUiThread { vm.goHome() }; settle(900)
+        // a finger opens the window, and it is no focus stop
+        rule.runOnUiThread { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }; settle(700)
+        val at = sign()!!.boundsInRoot.center; rule.onRoot().performTouchInput { click(at) }; settle(600)
+        org.junit.Assert.assertEquals(Dlg.Work, vm.dialog); org.junit.Assert.assertNull("not while its window is open", sign()); org.junit.Assert.assertEquals(1, shown("Stop"))
+        shot("window")
+        // what can't be stopped has only Close
+        rule.runOnUiThread { vm.stoppable = false; vm.busy = AppViewModel.LOOKING + ": SNES" }; settle(500); org.junit.Assert.assertEquals(0, shown("Stop")); org.junit.Assert.assertTrue(shown("Close") >= 1)
+        shot("window_close")
+        // B closes it and stops nothing; when the work is over it goes by itself
+        rule.runOnUiThread { vm.stoppable = true; vm.back() }; settle(500); org.junit.Assert.assertNull(vm.dialog); org.junit.Assert.assertNotNull(vm.busy)
+        rule.runOnUiThread { vm.dialog = Dlg.Work }; settle(500); rule.runOnUiThread { vm.busy = null; vm.stoppable = false }; settle(1500); org.junit.Assert.assertNull(vm.dialog)
+        // not while a game starts
+        rule.runOnUiThread { vm.busy = "Artwork 48 of 112"; vm.launching = "EarthBound" }; settle(600); org.junit.Assert.assertNull(sign()); rule.runOnUiThread { vm.launching = null }
+        rule.runOnUiThread { vm.dialog = Dlg.Confirm("Remove SNES?", "Hearth forgets this platform, its covers and favorites. Your files are not touched.", yes = "Remove") {} }; settle(800)
+    })
+    @Test fun workWide32() = work("wide", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun work4332() = work("43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun workSquare32() = work("square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun workPhone32() = work("phone", 2)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun workSide32() = work("side", 2)
+
+    @Test fun workWords32() {
+        fun w(b: String?, d: AppViewModel.Download? = null) = app.hearth.home.ui.work(b, d)?.let { it.words + " | " + it.longest + " | " + it.title + " | " + it.detail }
+        org.junit.Assert.assertNull(w(null))
+        org.junit.Assert.assertEquals("Artwork 48 of 112 | Artwork 112 of 112 | Artwork | 48 of 112", w("Artwork 48 of 112"))
+        org.junit.Assert.assertEquals("Artwork 3 of 112 | Artwork 112 of 112 | Artwork | Super Nintendo, 3 of 112", w("Covers Super Nintendo 3 of 112"))
+        org.junit.Assert.assertEquals("Details 3 of 9 | Details 9 of 9 | Details | Nintendo 64, 3 of 9", w("Details Nintendo 64 3 of 9"))
+        org.junit.Assert.assertEquals("Copying 3 of 340 | Copying 340 of 340 | Copying | 3 of 340", w("Copying files 3 of 340"))
+        org.junit.Assert.assertEquals("Looking for new games | Looking for new games | Looking for new games | SNES", w("Looking for new games: SNES"))
+        org.junit.Assert.assertEquals("Getting artwork and details | Getting artwork and details | Getting artwork and details | Getting artwork and details for EarthBound", w("Getting artwork and details for EarthBound"))
+        org.junit.Assert.assertEquals("Uninstalling | Uninstalling | Uninstalling | Uninstalling Chrome", w("Uninstalling Chrome"))
+        org.junit.Assert.assertEquals("Downloading 43% | Downloading 100% | Downloading | Cauldron", w("Downloading Cauldron", AppViewModel.Download("Cauldron", "", 0.43f)))
+        org.junit.Assert.assertEquals("Downloading | Downloading | Downloading | Cauldron", w("Downloading Cauldron", AppViewModel.Download("Cauldron", "")))
+    }
+
+    /** In the setup everything stays as it was: the pill with "Stop", and the card of a download. */
+    @Test fun workInTheSetup32() = real("real_work_setup", setupData(1) { it.copy(controllerMode = 1) }, then = { vm, settle ->
+        rule.runOnUiThread { vm.busy = "Copying files 48 of 112"; vm.stoppable = true }; settle(700)
+        org.junit.Assert.assertEquals(1, shown("Stop")); org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("work-sign"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.runOnUiThread { vm.stoppable = false; vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }; settle(700); org.junit.Assert.assertEquals(1, shown("Cauldron"))
+        rule.runOnUiThread { vm.download = null; vm.busy = "Copying files 48 of 112"; vm.stoppable = true }; settle(700)
+    })
+
+    /** "See-through menus": each surface off and on in Dark, Light and AMOLED. What only offers a list is glass with the switch on, a question and everything with buttons never. */
+    private fun through(what: String, theme: ThemeMode) = real("real_through_${what}_${theme.name.lowercase()}_on", artLibrary { quick(it).copy(theme = theme, gameGrid = true) }, open = snes, then = { vm, settle ->
+        val name = "${what}_${theme.name.lowercase()}"
+        val file = java.io.File("build/page-through-$name.png"); rule.onRoot().captureRoboImage(file)
+        app.hearth.home.ui.firelight.FireStill.test = app.hearth.home.ui.firelight.FireTestStill(android.graphics.BitmapFactory.decodeFile(file.path))
+        val menu = Dlg.GameMenu(vm.gameById("snes-2")!!)
+        fun show() {
+            rule.runOnUiThread {
+                when (what) {
+                    "start" -> InputBus.events.tryEmit(Pad.START)
+                    "x" -> vm.dialog = menu
+                    "part" -> { vm.dialog = menu; vm.dialog = Dlg.GamePart(menu, how = false) }
+                    "view" -> app.hearth.home.ui.openViews(vm, app.hearth.home.ui.gameViews(vm))
+                    "sort" -> vm.dialog = Dlg.Pick("Sort by", listOf("A to Z", "Last played", "Most played"), 0) {}
+                    "method" -> vm.dialog = Dlg.LaunchMethod(vm.gameById("snes-2"), "snes")
+                    "question" -> vm.dialog = Dlg.Confirm("Reset times played?", "\"EarthBound\" starts again at zero.", true, yes = "Reset") {}
+                    else -> { vm.qamTab = "quick"; vm.qam = true }
+                }
+            }
+            settle(800)
+            if (what == "half") rule.onRoot().performTouchInput {
+                val reach = vm.qamSlide.reach; val a = Offset(width - reach - 6f, height / 2f); down(a)
+                for (i in 1..20) { advanceEventTime(45); moveTo(a.copy(x = a.x + reach * 0.4f * i / 20), delayMillis = 0) }
+            }
+        }
+        fun hide() { if (what == "half") { rule.onRoot().performTouchInput { up() }; settle(600) }; rule.runOnUiThread { vm.leaveWindows(); if (vm.qamUp) vm.leaveQam() }; settle(600) }
+        show(); val off = rule.onRoot().captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false); rule.onRoot().captureRoboImage("build/screens/real_through_${name}_off.png"); hide()
+        rule.runOnUiThread { vm.set { it.copy(seeThrough = true) } }; settle(300)
+        show(); val on = rule.onRoot().captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val same = off.sameAs(on)
+        org.junit.Assert.assertEquals("$name: glass", what != "question" && theme != ThemeMode.AMOLED, !same)
+    })
+    @Test fun throughStart32() = through("start", ThemeMode.DARK)
+    @Test fun throughStartLight32() = through("start", ThemeMode.LIGHT)
+    @Test fun throughStartAmoled32() = through("start", ThemeMode.AMOLED)
+    @Test fun throughX32() = through("x", ThemeMode.DARK)
+    @Test fun throughXLight32() = through("x", ThemeMode.LIGHT)
+    @Test fun throughXAmoled32() = through("x", ThemeMode.AMOLED)
+    @Test fun throughPart32() = through("part", ThemeMode.DARK)
+    @Test fun throughPartLight32() = through("part", ThemeMode.LIGHT)
+    @Test fun throughPartAmoled32() = through("part", ThemeMode.AMOLED)
+    @Test fun throughView32() = through("view", ThemeMode.DARK)
+    @Test fun throughViewLight32() = through("view", ThemeMode.LIGHT)
+    @Test fun throughViewAmoled32() = through("view", ThemeMode.AMOLED)
+    @Test fun throughSort32() = through("sort", ThemeMode.DARK)
+    @Test fun throughSortLight32() = through("sort", ThemeMode.LIGHT)
+    @Test fun throughSortAmoled32() = through("sort", ThemeMode.AMOLED)
+    @Test fun throughMethod32() = through("method", ThemeMode.DARK)
+    @Test fun throughMethodLight32() = through("method", ThemeMode.LIGHT)
+    @Test fun throughMethodAmoled32() = through("method", ThemeMode.AMOLED)
+    @Test fun throughQuestion32() = through("question", ThemeMode.DARK)
+    @Test fun throughQuestionLight32() = through("question", ThemeMode.LIGHT)
+    @Test fun throughQuestionAmoled32() = through("question", ThemeMode.AMOLED)
+    @Test fun throughQuick32() = through("quick", ThemeMode.DARK)
+    @Test fun throughQuickLight32() = through("quick", ThemeMode.LIGHT)
+    @Test fun throughQuickAmoled32() = through("quick", ThemeMode.AMOLED)
+    @Test fun throughHalf32() = through("half", ThemeMode.DARK)
+    @Test fun throughHalfLight32() = through("half", ThemeMode.LIGHT)
+    @Test fun throughHalfAmoled32() = through("half", ThemeMode.AMOLED)
+
+    /** A list, a solid window from it, back to the list: one still of the page for all of them. */
+    @Test fun oneStillForAll32() = real("real_through_back", artLibrary { it.copy(gameGrid = true, seeThrough = true) }, open = snes, then = { vm, settle ->
+        app.hearth.home.ui.firelight.FireStill.test = null
+        val was = app.hearth.home.ui.firelight.FireStills.taken
+        val menu = Dlg.GameMenu(vm.gameById("snes-2")!!)
+        rule.runOnUiThread { vm.dialog = menu }; settle(600)
+        rule.runOnUiThread { vm.dialog = Dlg.GamePart(menu, how = false) }; settle(600)
+        rule.runOnUiThread { vm.dialog = Dlg.Cover(vm.gameById("snes-2")!!) }; settle(1500)
+        rule.runOnUiThread { vm.back() }; settle(600); org.junit.Assert.assertTrue("" + vm.dialog, vm.dialog is Dlg.GamePart)
+        org.junit.Assert.assertEquals("taken once", was + 1, app.hearth.home.ui.firelight.FireStills.taken)
+        rule.runOnUiThread { vm.leaveWindows() }; settle(900)
+        app.hearth.home.ui.firelight.FireStill.test = app.hearth.home.ui.firelight.FireTestStill(null)
+    })
+
+    /** Each window in its line of the table. */
+    @Test fun glassOrSolid32() {
+        val g = GameEntry("a", "snes", "A", "/a"); fun glass(d: Dlg) = app.hearth.home.ui.isGlass(d)
+        val pick = Dlg.Pick("Sort by", listOf("a"), 0) {}
+        for (d in listOf(pick, Dlg.LaunchMethod(g, "snes"), Dlg.GamePart(Dlg.GameMenu(g), true))) org.junit.Assert.assertTrue("$d", glass(d))
+        for (d in listOf(pick.copy(solid = true), Dlg.LaunchMethod(g, "snes", solid = true), Dlg.Confirm("a", "b", yes = "Yes") {}, Dlg.Emulator("snes", null), Dlg.AddSystem, Dlg.Cover(g), Dlg.Info("a", "b"), Dlg.Keys(), Dlg.AddApps, Dlg.ReplaceOptions,
+            Dlg.ReplacePlatforms(2, false), Dlg.TwoFolders, Dlg.CreateFolder, Dlg.MatchSticks, Dlg.SetupSystem("snes"), Dlg.EmuDetail("a"), Dlg.LaunchHelp(g, "a", "b"), Dlg.InstallEmulator("a"), Dlg.FileAccess, Dlg.NotifAccess, Dlg.Work, Dlg.Update, Dlg.About)) org.junit.Assert.assertFalse("$d", glass(d))
+    }
+
+    /** The lists that stay solid, opened the way the player opens them, and the two windows whose B takes something back. */
+    @Test fun solidLists32() = real("real_sticks_cancel", artLibrary(), open = snes, then = { vm, settle ->
+        fun solid(what: String) = org.junit.Assert.assertTrue(what, (vm.dialog as Dlg.Pick).solid)
+        rule.runOnUiThread { vm.askAgain("EarthBound") {} }; solid("Download again"); rule.runOnUiThread { vm.dialog = null }; settle(300)
+        rule.runOnUiThread { vm.learnConfirm(android.view.KeyEvent.KEYCODE_BUTTON_A) }; solid("Which letter"); rule.runOnUiThread { vm.dialog = null }; settle(300)
+        rule.runOnUiThread { vm.dialog = Dlg.SetupSystem("snes") }; settle(700); org.junit.Assert.assertEquals("the button and the hint", 2, shown("Cancel")); org.junit.Assert.assertEquals(0, shown("Back"))
+        rule.runOnUiThread { vm.dialog = Dlg.MatchSticks }; settle(700); org.junit.Assert.assertEquals(2, shown("Cancel")); org.junit.Assert.assertEquals(0, shown("Back"))
+    })
+
+    /** The dimmed layer covers the bar too, with one darkness: beside the hints the lower edge is as dark as what is right above the bar. */
+    private fun dimmed(name: String, pad: Int, theme: ThemeMode, small: Boolean) = real(name, artLibrary { it.copy(controllerMode = pad, theme = theme, gameGrid = true) }, open = snes, then = { vm, settle ->
+        fun shot() = rule.onRoot().captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val page = shot(); rule.runOnUiThread { vm.dialog = if (small) Dlg.GameMenu(vm.gameById("snes-2")!!) else Dlg.Confirm("Remove SNES?", "The games stay in their folder.", yes = "Remove") {} }; settle(800); val open = shot()
+        fun light(b: android.graphics.Bitmap, x: Int, y: Int) = b.getPixel(x, y).let { android.graphics.Color.red(it) + android.graphics.Color.green(it) + android.graphics.Color.blue(it) }
+        // at the very left nothing stands, in the page and in its bar
+        val x = 4; val low = page.height - 4; val high = (page.height * 0.5f).toInt()
+        if (theme == ThemeMode.DARK) org.junit.Assert.assertTrue("the bar is dimmed: ${light(page, x, low)} ${light(open, x, low)}", light(open, x, low) < light(page, x, low) - 2)
+        val edge = (page.height - 56 * (rule.onRoot().fetchSemanticsNode().let { tagged().first().layoutInfo.density.density })).toInt()
+        org.junit.Assert.assertTrue("no edge above the bar: ${light(open, x, edge - 3)} ${light(open, x, edge + 3)}", kotlin.math.abs(light(open, x, edge - 3) - light(open, x, edge + 3)) <= 6)
+        // a tap beside the hints still does nothing
+        if (pad == 1) { rule.onRoot().performTouchInput { click(Offset(4f, height - 4f)) }; settle(300); org.junit.Assert.assertNotNull(vm.dialog) }
+        org.junit.Assert.assertTrue(high > 0)
+    })
+    @Test fun dimmedWide32() = dimmed("real_dimmed", 1, ThemeMode.DARK, false)
+    @Test fun dimmedLight32() = dimmed("real_dimmed_light", 1, ThemeMode.LIGHT, false)
+    @Test fun dimmedAmoled32() = dimmed("real_dimmed_amoled", 1, ThemeMode.AMOLED, false)
+    @Test fun dimmedX32() = dimmed("real_dimmed_x", 1, ThemeMode.DARK, true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun dimmed4332() = dimmed("real_dimmed_43", 1, ThemeMode.DARK, false)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun dimmedSquare32() = dimmed("real_dimmed_square", 1, ThemeMode.DARK, true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun dimmedPhone32() = dimmed("real_dimmed_phone", 1, ThemeMode.DARK, false)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun dimmedSide32() = dimmed("real_dimmed_side", 1, ThemeMode.LIGHT, true)
+
+    /** The names of the settings' pages are whole beside the quick menu's button, the long one in smaller letters where it has to be. */
+    private fun titles(name: String, pad: Int) = real(name, artLibrary { quick(it).copy(controllerMode = pad) }, open = { vm -> vm.openSettingsPage(0) }, then = { vm, settle ->
+        for (i in app.hearth.home.ui.settingsCards.indices) { rule.runOnUiThread { vm.settingsPage = i }; settle(500); val t = app.hearth.home.ui.settingsCards[i].title; org.junit.Assert.assertFalse("$t is cut", t in cut()) }
+        rule.runOnUiThread { vm.settingsPage = SettingsPages.VIEWS }; settle(600)
+    })
+    @Test fun titlesWide32() = titles("real_title", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun titles4332() = titles("real_title_43", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun titlesSquare32() = titles("real_title_square", 1)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun titlesPhone32() = titles("real_title_phone", 2)
+
+    /** The tile "Continue" without a picture: a name that doesn't fit is smaller, every other one stays as it is. */
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun continueSquare32() = real("real_continue_square", library(), then = { _, _ -> org.junit.Assert.assertFalse("Super Metroid" in cut()) })
+
+    /** The first step of the setup is whole on 4:3 and square screens, with the small logo. */
+    private fun firstStep(name: String, pad: Int) = real(name, setupData(0) { it.copy(controllerMode = pad, qam = true) }, then = { _, _ ->
+        org.junit.Assert.assertEquals(emptyList<String>(), cut()); val root = rule.onRoot().fetchSemanticsNode().size
+        for (n in rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes()) org.junit.Assert.assertEquals("it scrolls", 0f, n.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue(), 0.5f)
+        val t = box("Welcome to Hearth"); org.junit.Assert.assertTrue("$t", t.top > 40 && t.bottom < root.height)
+    })
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun firstStep4332() = firstStep("real_first_step_43", 1)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun firstStep43Touch32() = firstStep("real_first_step_43_touch", 2)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun firstStepSquare32() = firstStep("real_first_step_square", 1)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun firstStepSquareTouch32() = firstStep("real_first_step_square_touch", 2)
+
+    /** The row "See-through menus" stands right below the theme, off at first, and can be used on AMOLED. */
+    @Test fun seeThroughRow32() = real("real_look_amoled", library { it.copy(theme = ThemeMode.AMOLED) }, open = { vm -> vm.openSettingsPage(SettingsPages.LOOK) }, keys = List(4) { androidx.compose.ui.input.key.Key.DirectionDown }, then = { vm, settle ->
+        org.junit.Assert.assertFalse(Settings().seeThrough); org.junit.Assert.assertTrue("" + texts(focusedNode()), FireSettingWords.SEE_THROUGH in texts(focusedNode())); org.junit.Assert.assertTrue(FireSettingWords.SEE_THROUGH_AMOLED in texts(focusedNode()))
+        press(enter); settle(300); org.junit.Assert.assertTrue(vm.data.value.settings.seeThrough); press(enter); settle(300)
+    })
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */

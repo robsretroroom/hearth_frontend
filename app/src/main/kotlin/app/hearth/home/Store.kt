@@ -24,7 +24,7 @@ class Store internal constructor(context: Context) {
         /** The library of this app, the same object for Hearth's screens, what other apps ask for, and a start from Roost. Read from the disk the first time. */
         fun of(context: Context): Store = synchronized(this) {
             val app = context.applicationContext
-            one?.takeIf { it.first === app }?.second ?: Store(app).also { one = app to it }
+            one?.takeIf { it.first === app }?.second ?: Store(app).also { s -> one = app to s; Crash.secrets = { s.secrets() } }
         }
 
         /** For the tests: the next [of] reads the disk again, as after a restart. The old one writes nothing any more. */
@@ -88,6 +88,9 @@ class Store internal constructor(context: Context) {
             written = now
         }.isSuccess
     }
+
+    /** What the details of a crash must never hold, see [Crash]. */
+    internal fun secrets(): List<String> = state.value.settings.let { listOf(it.steamGridKey, it.gamesDbKey, it.igdbId, it.igdbSecret, it.ssUser, it.ssPass, it.ssDevId, it.ssDevPass) }
 
     /** JSON for backups. API keys are left out unless asked for. */
     fun exportJson(includeKeys: Boolean, data: AppData = state.value): String {

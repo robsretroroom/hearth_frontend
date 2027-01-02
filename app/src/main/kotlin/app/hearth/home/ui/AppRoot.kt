@@ -80,7 +80,6 @@ internal fun startTheme(mode: app.hearth.home.ThemeMode): Int = when (mode) {
     app.hearth.home.ThemeMode.SYSTEM -> app.hearth.home.R.style.Theme_Hearth_StartFollow
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AppRoot(vm: AppViewModel) {
     val d by vm.data.collectAsState()
@@ -149,76 +148,22 @@ fun AppRoot(vm: AppViewModel) {
     val qamOpen: (() -> Unit)? = if ((BuildConfig.QAM || LocalFakeQam.current) && d.settings.qam) ({ vm.toggleQam() }) else null
     androidx.compose.runtime.SideEffect { vm.quickMenu = qamOpen != null }
     HearthTheme(d, vm.androidStill) {
-        val p = LocalPal.current
-        // a simulated screen shape (Settings, System) is drawn centred on black
-        val sim = SimScreens.units(d.settings.simScreen)
-        BoxWithConstraints(Modifier.fillMaxSize().background(if (sim != null) Color.Black else p.bg)) {
-            val base = LocalDensity.current
-            val heightPx = with(base) { maxHeight.toPx() }
-            val widthPx = with(base) { maxWidth.toPx() }
-            val ctxSnd = androidx.compose.ui.platform.LocalContext.current
-            androidx.compose.runtime.LaunchedEffect(Unit) { Sounds.init(ctxSnd.applicationContext) }
-            app.hearth.home.ui.firelight.FireSounds.enabled = d.settings.uiSounds
-            // only when the setting changes: its slider turns the volume itself while it is open
-            androidx.compose.runtime.remember(d.settings.uiVolume) { app.hearth.home.ui.firelight.FireSounds.volume = d.settings.uiVolume / 100f; 0 }
-            // One layout unit is a fixed share of the SHORT side (about 1/420), so text and buttons keep the same
-            // physical size in portrait and landscape. The result stays close to the device's own density.
-            // The numbers live in ScaleSpec, which Cauldron shares.
-            val shortDp = minOf(widthPx, heightPx) / base.density
-            val ratio = (shortDp / ScaleSpec.REF_SHORT_DP).coerceIn(ScaleSpec.RATIO_MIN, ScaleSpec.RATIO_MAX)
-            // a simulated screen has its size set in units, and the unit size is chosen so that box fits the real screen
-            val pxPerUnit = if (sim != null) minOf(widthPx / sim.first, heightPx / sim.second) else base.density * ratio * ScaleSpec.FACTOR
-            val unitsW = sim?.first ?: (widthPx / pxPerUnit)
-            val unitsH = sim?.second ?: (heightPx / pxPerUnit)
-            val scaled = Density(pxPerUnit, 1f)
-            val compact = unitsW < ScaleSpec.COMPACT_BELOW
-            val upright = unitsH > unitsW * ScaleSpec.UPRIGHT_RATIO
-            val controller = fireControllerInUse(FireControllerMode.entries[d.settings.controllerMode.coerceIn(0, 2)])
-            // Every scrolling list leaves a little air around the focused item, so its ring is never cut off by an edge or a bar.
-            val margin = 12f * pxPerUnit
-            val airSpec = androidx.compose.runtime.remember(margin) {
-                object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-                    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                        val end = offset + size
-                        return when {
-                            size + 2 * margin > containerSize -> offset
-                            offset < margin -> offset - margin
-                            end > containerSize - margin -> end - (containerSize - margin)
-                            else -> 0f
-                        }
-                    }
-                }
-            }
+        val ctxSnd = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(Unit) { Sounds.init(ctxSnd.applicationContext) }
+        app.hearth.home.ui.firelight.FireSounds.enabled = d.settings.uiSounds
+        // only when the setting changes: its slider turns the volume itself while it is open
+        androidx.compose.runtime.remember(d.settings.uiVolume) { app.hearth.home.ui.firelight.FireSounds.volume = d.settings.uiVolume / 100f; 0 }
+        Sized(d.settings) {
             CompositionLocalProvider(
-                LocalDensity provides scaled, LocalCompact provides compact, LocalQamOpen provides qamOpen,
-                LocalUpright provides upright,
-                // the kit asks Android for the width; a simulated screen has its own
-                app.hearth.home.ui.firelight.LocalFireWidth provides sim?.first?.dp,
+                LocalQamOpen provides qamOpen,
                 LocalHeaderShut provides androidx.compose.runtime.remember(vm) { { vm.headerShut } },
                 LocalDarkenIcons provides d.settings.darkenIcons,
                 LocalTourMark provides androidx.compose.runtime.remember(vm) { { key: String -> Modifier.tourTarget(vm, key) } },
-                LocalLetters provides androidx.compose.runtime.remember(d.settings.nintendoLayout, d.settings.confirmLetter) { app.hearth.home.Letters.of(d.settings) },
-                LocalController provides controller, LocalShowsHints provides fireShowsHints(unitsW.dp, controller),
-                androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides airSpec,
+                app.hearth.home.ui.firelight.LocalFireSeeThrough provides d.settings.seeThrough,
             ) {
-                // Clear of the camera. Held upright everything starts below the strip beside it; held sideways the header, the content and the
-                // bar move in on its side. Android reports the cutout: a device without one reports none, and nothing moves.
-                val here = LocalDensity.current
-                val fake = LocalFakeCamera.current
-                val camera = rememberFireCamera()
-                val cutTop = with(here) { WindowInsets.displayCutout.union(WindowInsets.statusBars).getTop(here).toDp() }
-                val cutSides = fireCameraSides()
-                val sides = if (upright || sim != null) PaddingValues(0.dp) else if (fake != null) PaddingValues(start = fake.first, end = fake.second) else cutSides
-                CompositionLocalProvider(
-                    LocalTopInset provides (if (!upright) 0.dp else if (sim != null) 32.dp else maxOf(24.dp, cutTop)),
-                    LocalCamera provides (if (sim != null) null else camera),
-                    LocalCameraSides provides sides,
-                ) {
-                // what is left of the width beside the camera
-                CompositionLocalProvider(LocalScreenSize provides androidx.compose.ui.unit.DpSize(unitsW.dp - cameraStart() - cameraEnd(), unitsH.dp)) {
                 val canBack = (vm.stack.size > 1 || (vm.settingsDetail && vm.current is Screen.Settings) || (vm.reorderMode && vm.current is Screen.Platforms)) && vm.dialog == null
                 CompositionLocalProvider(
-                    LocalDownload provides vm.download?.takeIf { !(it.own && vm.current is Screen.Settings && vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM) },
+                    app.hearth.home.ui.firelight.LocalFireWork provides rememberWorkSign(vm),
                     LocalBack provides (if (canBack) ({ vm.back(); Unit }) else null),
                     LocalBackTap provides (if (vm.canBack()) ({ vm.back(); Unit }) else null),
                 ) {
@@ -239,23 +184,93 @@ fun AppRoot(vm: AppViewModel) {
                         Modifier.focusRequester(vm.windowPark).onFocusChanged { vm.windowParked = it.isFocused; if (!it.isFocused) vm.windowParkOn = false }
                             .focusProperties { canFocus = vm.windowParkOn }.focusable(),
                     )
+                    // one still of the page for everything that opens over it, one window after another
+                    if (vm.dialog != null) app.hearth.home.ui.firelight.FireStillKeep(LocalPal.current.fire)
                     Layer(vm.dialog) { DialogHost(vm) }
                     Overlays(vm)
                     if (vm.setupSplash) SetupSplash(vm)
                     AnimatedVisibility(vm.splash, enter = appears(), exit = goes(250)) { Splash() }
                 }
                 }
-                if (sim != null) {
-                    Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.align(Alignment.Center).size(unitsW.dp, unitsH.dp).clipToBounds().background(p.bg)) { screen() }
-                        Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50)).background(p.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                            Label("Simulating " + SimScreens.names[d.settings.simScreen.coerceIn(0, SimScreens.names.lastIndex)], size = FireType.CAPS, color = p.onAccent)
-                        }
+                screen()
+                }
+            }
+        }
+    }
+}
+
+/** Hearth's sizes for everything inside: one layout unit is a fixed share of the screen's short side, clear of the camera. It reads only [s]. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun Sized(s: app.hearth.home.Settings, content: @Composable () -> Unit) {
+    val p = LocalPal.current
+    // a simulated screen shape (Settings, System) is drawn centred on black
+    val sim = SimScreens.units(s.simScreen)
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (sim != null) Color.Black else p.bg)) {
+        val base = LocalDensity.current
+        val heightPx = with(base) { maxHeight.toPx() }
+        val widthPx = with(base) { maxWidth.toPx() }
+        // One layout unit is a fixed share of the SHORT side (about 1/420), so text and buttons keep the same
+        // physical size in portrait and landscape. The result stays close to the device's own density.
+        // The numbers live in ScaleSpec, which Cauldron shares.
+        val shortDp = minOf(widthPx, heightPx) / base.density
+        val ratio = (shortDp / ScaleSpec.REF_SHORT_DP).coerceIn(ScaleSpec.RATIO_MIN, ScaleSpec.RATIO_MAX)
+        // a simulated screen has its size set in units, and the unit size is chosen so that box fits the real screen
+        val pxPerUnit = if (sim != null) minOf(widthPx / sim.first, heightPx / sim.second) else base.density * ratio * ScaleSpec.FACTOR
+        val unitsW = sim?.first ?: (widthPx / pxPerUnit)
+        val unitsH = sim?.second ?: (heightPx / pxPerUnit)
+        val scaled = Density(pxPerUnit, 1f)
+        val compact = unitsW < ScaleSpec.COMPACT_BELOW
+        val upright = unitsH > unitsW * ScaleSpec.UPRIGHT_RATIO
+        val controller = fireControllerInUse(FireControllerMode.entries[s.controllerMode.coerceIn(0, 2)])
+        // Every scrolling list leaves a little air around the focused item, so its ring is never cut off by an edge or a bar.
+        val margin = 12f * pxPerUnit
+        val airSpec = androidx.compose.runtime.remember(margin) {
+            object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                    val end = offset + size
+                    return when {
+                        size + 2 * margin > containerSize -> offset
+                        offset < margin -> offset - margin
+                        end > containerSize - margin -> end - (containerSize - margin)
+                        else -> 0f
                     }
-                } else screen()
                 }
+            }
+        }
+        CompositionLocalProvider(
+            LocalDensity provides scaled, LocalCompact provides compact,
+            LocalUpright provides upright,
+            // the kit asks Android for the width; a simulated screen has its own
+            app.hearth.home.ui.firelight.LocalFireWidth provides sim?.first?.dp,
+            LocalLetters provides androidx.compose.runtime.remember(s.nintendoLayout, s.confirmLetter) { app.hearth.home.Letters.of(s) },
+            LocalController provides controller, LocalShowsHints provides fireShowsHints(unitsW.dp, controller),
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides airSpec,
+        ) {
+            // Clear of the camera. Held upright everything starts below the strip beside it; held sideways the header, the content and the
+            // bar move in on its side. Android reports the cutout: a device without one reports none, and nothing moves.
+            val here = LocalDensity.current
+            val fake = LocalFakeCamera.current
+            val camera = rememberFireCamera()
+            val cutTop = with(here) { WindowInsets.displayCutout.union(WindowInsets.statusBars).getTop(here).toDp() }
+            val cutSides = fireCameraSides()
+            val sides = if (upright || sim != null) PaddingValues(0.dp) else if (fake != null) PaddingValues(start = fake.first, end = fake.second) else cutSides
+            CompositionLocalProvider(
+                LocalTopInset provides (if (!upright) 0.dp else if (sim != null) 32.dp else maxOf(24.dp, cutTop)),
+                LocalCamera provides (if (sim != null) null else camera),
+                LocalCameraSides provides sides,
+            ) {
+            // what is left of the width beside the camera
+            CompositionLocalProvider(LocalScreenSize provides androidx.compose.ui.unit.DpSize(unitsW.dp - cameraStart() - cameraEnd(), unitsH.dp)) {
+            if (sim != null) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.align(Alignment.Center).size(unitsW.dp, unitsH.dp).clipToBounds().background(p.bg)) { content() }
+                    Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50)).background(p.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                        Label("Simulating " + SimScreens.names[s.simScreen.coerceIn(0, SimScreens.names.lastIndex)], size = FireType.CAPS, color = p.onAccent)
+                    }
                 }
-                }
+            } else content()
+            }
             }
         }
     }
@@ -331,13 +346,9 @@ private fun Overlays(vm: AppViewModel) {
     val download = vm.download
     val lastDownload = remember { arrayOfNulls<AppViewModel.Download>(1) }
     if (download != null) lastDownload[0] = download
-    // the Activity tab of the quick menu has its own card for it, and the panel would cover the tab's title
-    val onCard = vm.qam && vm.qamTab == "activity"
-    // and Hearth's own update runs in its row while the System page is open
-    val onRow = download?.own == true && onSystem
-    // held upright it is a small sign in the header ([DownloadSign]); only the setup has no header
-    val inHeader = upright() && vm.current !is Screen.FirstRun
-    AnimatedVisibility(download != null && !onCard && !onRow && !inHeader && launching == null, enter = appears(), exit = goes()) {
+    // only in the setup: everywhere else the small sign in the header says it, see [rememberWorkSign]
+    val setup = vm.current is Screen.FirstRun
+    AnimatedVisibility(setup && download != null && launching == null, enter = appears(), exit = goes()) {
         lastDownload[0]?.let { dl ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Row(
@@ -354,7 +365,7 @@ private fun Overlays(vm: AppViewModel) {
             }
         }
     }
-    AnimatedVisibility(busy != null && download == null && launching == null, enter = appears(), exit = goes()) {
+    AnimatedVisibility(setup && busy != null && download == null && launching == null, enter = appears(), exit = goes()) {
         // the loading line under the header, and what is going on (with Stop) on a solid pill
         val m = busy?.let { Regex("(\\d+) of (\\d+)").find(it) }
         val part = m?.let { (it.groupValues[1].toFloatOrNull() ?: 0f) / (it.groupValues[2].toFloatOrNull() ?: 1f).coerceAtLeast(1f) }

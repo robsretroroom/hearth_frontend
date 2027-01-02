@@ -473,7 +473,14 @@ private fun ContinueCard(vm: AppViewModel, g: GameEntry, on: Boolean, modifier: 
     val hasPicture = remember(m?.wide, m?.hero, m?.cover) { listOf(m?.wide, m?.hero).any { p -> p != null && File(p).exists() } || vm.coverOf(g) != null }
     if (!hasPicture) {
         // no picture at all: just the words, on the kit's tile
-        FireContinueTile(caps, g.title, sub, f, on, modifier, titleSize = FireType.SCREEN_TITLE.value, animate = LocalAnim.current)
+        // a name that doesn't fit whole is written smaller, as a page's name is; if that isn't enough it ends in "…"
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val style = fireTitle(FireType.SCREEN_TITLE, f.text).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(-0.02f, androidx.compose.ui.unit.TextUnitType.Em))
+        BoxWithConstraints(modifier) {
+            val room = constraints.maxWidth - with(LocalDensity.current) { 22.dp.roundToPx() * 2 }
+            val whole = remember(g.title, room, style) { measurer.measure(g.title, style, softWrap = false, maxLines = 1).size.width <= room }
+            FireContinueTile(caps, g.title, sub, f, on, Modifier.fillMaxSize(), titleSize = (if (whole) FireType.SCREEN_TITLE else FireType.SCREEN_TITLE_LONG).value, animate = LocalAnim.current)
+        }
         return
     }
     BoxWithConstraints(
@@ -1467,7 +1474,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                                 vm.dialog = Dlg.Confirm("Restore this backup?", "Your current platforms, favorites and settings are replaced. The folder of your games stays, and the setup goes on.", danger = true, yes = "Restore") { vm.restore(f) }
                             }
                             if (backups.size == 1) ask(backups[0])
-                            else vm.dialog = Dlg.Pick("Restore a backup", backups.map { app.hearth.home.Backup.day(it) }, -1, subs = backups.map { it.name.removeSuffix(".json").takeLast(6).let { t -> "Saved at " + t.take(2) + ":" + t.drop(2).take(2) } }) { ask(backups[it]) }
+                            else vm.dialog = Dlg.Pick("Restore a backup", backups.map { app.hearth.home.Backup.day(it) }, -1, subs = backups.map { it.name.removeSuffix(".json").takeLast(6).let { t -> "Saved at " + t.take(2) + ":" + t.drop(2).take(2) } }, solid = true) { ask(backups[it]) }
                         })
                         add(SetupCard("File access", if (access) "Allowed. Nothing is uploaded" else "Hearth reads your games. Nothing is uploaded", FireSetupTask(access, next = !access)) { vm.requestStorageAccess() })
                         add(
@@ -1525,7 +1532,7 @@ fun FirstRunScreen(vm: AppViewModel) {
                         add(SetupCard("Bring something over", "From ES-DE, Pegasus or pictures", FireSetupTask(vm.importedInSetup)) {
                             vm.dialog = Dlg.Pick(
                                 "Bring something over", listOf("ES-DE", "Pegasus", "Folder of images"), -1,
-                                subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"),
+                                subs = listOf("Pick the ES-DE folder. Favorites and covers come over", "Pick the folder with metadata.pegasus.txt. Launch commands come over", "Pictures named like the games become covers"), solid = true,
                             ) { i -> vm.pickFolder?.invoke { vm.importedInSetup = true; vm.importFrom(listOf("esde", "pegasus", "media")[i], it) } }
                         })
                         if (vm.rootAvailable) add(SetupCard("Root access", if (d.settings.rootGranted) "Allowed" else "Lists and closes running apps", FireSetupTask(d.settings.rootGranted)) { if (!d.settings.rootGranted) vm.requestRoot() })

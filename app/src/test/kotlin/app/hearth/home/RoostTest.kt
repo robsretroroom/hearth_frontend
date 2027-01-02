@@ -32,6 +32,7 @@ import java.io.FileNotFoundException
 @Config(sdk = [34], application = android.app.Application::class)
 class RoostTest {
     @get:org.junit.Rule(order = -1) val quickClock = QuickClock()
+    @get:org.junit.Rule(order = -2) val freshFrames = FreshFrames()
     @get:Rule val tmp = TemporaryFolder()
     private val context get() = org.robolectric.RuntimeEnvironment.getApplication()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }

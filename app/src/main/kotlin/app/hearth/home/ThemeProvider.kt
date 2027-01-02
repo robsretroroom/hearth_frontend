@@ -31,7 +31,7 @@ object ThemeShare {
     const val COLUMN_LETTER = "confirmLetter"
     /** How much the pictures behind the screens are blurred, 0 to 30. */
     const val COLUMN_BLUR = "backgroundBlur"
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("shared-look", Context.MODE_PRIVATE)
+    internal fun prefs(ctx: Context) = ctx.getSharedPreferences("shared-look", Context.MODE_PRIVATE)
     private fun look(d: AppData) = d.settings.let { s -> SharedLook(s.theme, s.accent, s.nintendoLayout, s.suiteFolder, s.romRoot, s.uiVolume.coerceIn(0, 100), shapes(d), s.confirmLetter, s.bgBlur.coerceIn(0, 30)) }
 
     /** "snes=4:3,nes=2:3,favorites=2:3": each system's id with the shape of its covers, and at the end the one of Favorites and Recent. */
