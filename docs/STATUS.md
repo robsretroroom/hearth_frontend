@@ -5,14 +5,15 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version: 0.3.0-rc32
-**Paul said "start" on 2 January; the crash page's picture was shown to him, and nothing is built before his yes to it.** The round stands in the kit's repo, branch `main`: `rounds/rc32.md`, "For every app",
-"See-through menus", "The sign for running work" and "Hearth", final, with kit beta (`d27003c`, 45 in the code). Where this list says something else, the page counts.
+**Built on `firelight-kit`, not released (2 January).** It waits for two answers of Paul's: where the sign for running work stands beside the platform tabs on narrow screens, and his yes to the release, because "See-through menus"
+goes into the backup. After that: one more full run, save the pictures in `docs/firelight-pictures`, then `release-0.3.0`. The round is `rounds/rc32.md` on the kit's `main`, with kit beta (`d27003c`).
+- **Open: the sign beside the platform tabs** on 4:3, square and a phone upright cuts the open platform. Proposed to him: there only the ember, in the place of the battery, on a phone beside it in the strip at the top; nothing moves then.
 
 Paul's points for Hearth (1 January):
 - **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
 - **A page after a crash** (Hearth has none today), as the guide has it: "Hearth stopped", one sentence that also says what is safe, "Continue" and "Copy details". Nothing is sent by
   itself, and the details contain no keys or passwords. If Hearth crashes again right away it must not go round in a circle, because it is also the Home app: with a test.
-  **Show Paul a picture first,** in 16:9 and on a phone upright, and wait for his yes before the page is built.
+  Paul said yes to its picture, with six points: see `Crash.kt`, `StoppedPage.kt`, `CrashTest.kt`.
 - **"Home and layout"** on a square screen with the quick menu: smaller letters where the title doesn't fit.
 - **"Simulate screen":** the line is "Shows Hearth as on another screen".
 
