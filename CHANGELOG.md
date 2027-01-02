@@ -13,7 +13,7 @@
 - The Start menu stands still from the first moment on.
 - Cauldron, Skewer, Wildfire and Woodpile can take over "See-through menus" from Hearth, with their own test version 0.3.0-rc33.
 
-For developers: this version uses kit gamma, https://github.com/robsretroroom/firelight_kit/tree/a0cf8f7
+For developers: this version uses kit gamma, https://github.com/robsretroroom/firelight_kit/tree/3246816
 
 ## 0.3.0-rc32
 **Firelight:** solid menus with glass as a choice, one small sign for work that goes on, and a page after a crash. This is a test version. **Make a backup first** (Settings, Backup): to go back to 0.2.2 you have to uninstall Hearth.

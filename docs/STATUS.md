@@ -5,7 +5,7 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc32** (a pre-release, commit `f20b93e`, 955 tests), versionCode 59, kit beta (`d27003c`, 45 in the code). Newest full version: 0.2.2. A round has the same number in all seven apps.
 
 ## List for the next version: 0.3.0-rc33, kit gamma
-Build nothing of it before Paul says "start". Kit gamma is commit `a0cf8f71c6be965228ed46d54a8151a32290cded`, 46 in the code. The round is `rounds/rc33.md` on the kit's `main`: "For every app", "The menu on X", "The sign for running
+Build nothing of it before Paul says "start". Kit gamma is commit `32468163ac945b26bab823ab6d84d5debcf93922`, 46 in the code. The round is `rounds/rc33.md` on the kit's `main`: "For every app", "The menu on X", "The sign for running
 work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 36, 37 and 38 there. Here stands only what it means in Hearth's code.
 - **The menu on X** (`Dlg.GameMenu`, `PlatformMenu`, `AppMenu` in `DialogHost`): out of `ownBar` and `windowHints`, so the page's bar stays; `FireMenuScrim` with "hint-X" and "key-X" (`MENU_MARKS` in `Tour.kt` lets only the Start menu's
   places through today). X closes it with the sound of going back: `PadEffect` hears nothing while a window is open, so it needs a listener of its own, and the same press must not open it again. The `room` ends at the Start menu's line, on a
@@ -20,8 +20,8 @@ work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 3
 - **Paul's answers (2 January):** Start closes the Start menu, as X closes its menu. X, Y, L1, R1 and Start work on a page while games, artwork or details are looked for and during downloads, but not during an import and while files are looked
   at, moved or copied (`padsFree`, `holding`): an import works on a copy of everything and writes it back whole. "How it plays" and "Artwork and details" stand on the menu's line, on a phone upright they stay in the middle. On a phone by touch
   the menu on X keeps its line on pages without the row of buttons too.
-- **"Apps" in the bar of a square screen (Paul, 2 January)** is only its icon, on every page and also without work: its word would cost a hint while the sign is there. Other shapes and the row of touch buttons keep the word. The room for the
-  ember alone is put right in the next kit.
+- **"Apps" in the bar of a square screen (Paul, 2 January)** is only its icon, on every page and also without work: its word would cost a hint while the sign is there. Other shapes and the row of touch buttons keep the word. The ember
+  alone takes the same room as the percent (kit gamma from `3246816` on).
 - **Paul said "start" on 2 January.** Stop before the release if backups, restoring, importing, saves, or deleting and moving files changed.
 
 ## Open faults
