@@ -247,6 +247,11 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val by = if (start < 0) start else if (end > 0) minOf(end, start) else 0f
         if (by != 0f) { if (anim) state.animateScrollBy(by) else state.scrollBy(by) }
     }
+    // while a window is open the back button is gone and the bar is wider, which can push its end along. Afterwards it stands where it stood
+    val away by androidx.compose.runtime.rememberUpdatedState(LocalBack.current == null)
+    val stood = remember(state) { arrayOf(at to vm.tabsPlace) }
+    LaunchedEffect(state, at) { snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { if (!away) stood[0] = at to it } }
+    LaunchedEffect(away) { val (of, place) = stood[0]; if (!away && of == at) state.scrollToItem(place.first, place.second) }
     val fadeStart by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsStart")
     val fadeEnd by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsEnd")
     // the D-pad goes from one platform to the next, also to one that is only half in view, and leaves the bar at its ends
