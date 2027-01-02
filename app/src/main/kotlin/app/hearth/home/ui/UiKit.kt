@@ -945,13 +945,13 @@ internal fun PageTitle(title: String, word: String?) {
     )
 }
 
-/** How much room the platform tabs leave in the header while no sign stands beside them, in pixels. Nothing until it is known. */
+/** How much room the platform tabs leave in the header beside them, in pixels. Nothing until it is known. */
 private class TabsRoom {
     var left by mutableStateOf(-1)
-    /** Around the tabs: [signed] while the sign takes a part of the room, which is no time to measure. */
+    /** Around the tabs. [signed]: the sign stands beside them and has its part already. Then only tabs that fill all the rest say something: they got wider, and the sign has to go. */
     fun measure(signed: Boolean) = Modifier.layout { m, c ->
         val p = m.measure(c)
-        if (!signed && c.hasBoundedWidth) left = c.maxWidth - p.width
+        if (c.hasBoundedWidth) { if (!signed) left = c.maxWidth - p.width else if (p.width >= c.maxWidth) left = 0 }
         layout(p.width, p.height) { p.place(0, 0) }
     }
 }
@@ -962,7 +962,7 @@ private fun signRoom(): Int {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = fireText(FireType.BODY, Color.Unspecified, FontWeight.Medium)
     val dens = androidx.compose.ui.platform.LocalDensity.current
-    return remember(style, dens) { with(dens) { (8.dp + 4.dp + 8.dp + 8.dp + 4.dp).roundToPx() } + measurer.measure("100%", style, softWrap = false, maxLines = 1).size.width }
+    return remember(style, dens) { with(dens) { (8.dp + 4.dp + 8.dp + 8.dp + 5.dp).roundToPx() } + measurer.measure("100%", style, softWrap = false, maxLines = 1).size.width }
 }
 
 /** The room a page's name had last, so the next page starts with the right size. */

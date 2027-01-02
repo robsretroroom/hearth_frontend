@@ -48,6 +48,8 @@ internal fun workNow(vm: AppViewModel): Work? = work(vm.busy, vm.download)
 @Composable
 internal fun rememberWorkSign(vm: AppViewModel): FireWorkNow? {
     val now = workNow(vm)
+    // one and the same as long as the app runs: a new one in the middle of a tap would lose the tap
+    val open = remember(vm) { { Sounds.tap(FireSound.Select) { vm.dialog = Dlg.Work } } }
     // what is over at once shows nothing
     var on by remember { mutableStateOf(false) }
     LaunchedEffect(now == null) { if (now != null) { kotlinx.coroutines.delay(300); on = true } else on = false }
@@ -55,6 +57,6 @@ internal fun rememberWorkSign(vm: AppViewModel): FireWorkNow? {
     val inRow = vm.download?.own == true && vm.current is Screen.Settings && vm.settingsDetail && vm.settingsPage == SettingsPages.SYSTEM
     if (now == null || !on || inRow || vm.current is Screen.FirstRun || vm.launching != null || vm.dialog == Dlg.Work) return null
     // over an open window or a page for typing a tap would close it
-    val tap: (() -> Unit)? = if (vm.dialog != null) null else ({ Sounds.tap(FireSound.Select) { vm.dialog = Dlg.Work } })
+    val tap: (() -> Unit)? = if (vm.dialog != null) null else open
     return FireWorkNow(now.words, LocalPal.current.fire, now.share, now.longest, LocalAnim.current, tap)
 }

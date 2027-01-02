@@ -3623,7 +3623,8 @@ abstract class FirelightShotsTest {
         if (ember) {
             org.junit.Assert.assertTrue("high enough for a finger: ${s.height / den}", s.height / den >= 29f)
             for (c in listOf(Offset(s.left + 12 * den, s.center.y), at(time).boundsInRoot.center, at(battery).boundsInRoot.center)) {
-                rule.onRoot().performTouchInput { click(c) }; settle(500); org.junit.Assert.assertEquals("$c", Dlg.Work, vm.dialog); rule.runOnUiThread { vm.back() }; settle(500); org.junit.Assert.assertNotNull(vm.busy)
+                val there = "$c: window ${vm.dialog}, sign ${sign()?.boundsInRoot} at first $s, there: " + rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("here") { n -> n.boundsInRoot.contains(c) }, useUnmergedTree = true).fetchSemanticsNodes().map { n -> "" + n.boundsInRoot + n.config.toList().map { it.key.name } }
+                rule.onRoot().performTouchInput { click(c) }; settle(500); org.junit.Assert.assertEquals(there, Dlg.Work, vm.dialog); rule.runOnUiThread { vm.back() }; settle(500); org.junit.Assert.assertNotNull(vm.busy)
             }
         }
     })
