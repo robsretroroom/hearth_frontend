@@ -210,6 +210,12 @@ internal fun tourRings(rects: List<Rect>, pad: Float, stroke: Float, width: Floa
     return rects.map { r -> Rect(maxOf(r.left - p, stroke), maxOf(r.top - p, stroke), minOf(r.right + p, width - stroke), minOf(r.bottom + p, height - stroke)) }
 }
 
+/** The hole [ring] around the hint [of] ends where the next hint begins and the one before ends: on a square screen they stand close. [others]: where all the hints are. */
+internal fun hintHole(ring: Rect, of: Rect, others: Collection<Rect>): Rect = Rect(
+    maxOf(ring.left, others.filter { it.right <= of.left + 0.5f }.maxOfOrNull { it.right } ?: ring.left), ring.top,
+    minOf(ring.right, others.filter { it.left >= of.right - 0.5f }.minOfOrNull { it.left } ?: ring.right), ring.bottom,
+)
+
 /** What a tap on a game does in the view that is open. */
 internal fun tapSays(s: app.hearth.home.Settings, upright: Boolean): String = when {
     s.gameStyle == 1 && !upright && s.gamePageFirst -> "Tap a game to open it"
@@ -267,7 +273,9 @@ fun TourOverlay(vm: AppViewModel, cardMod: Modifier) {
         val rowHole = with(dens) { FireTourSpec.HOLE_ROW.toPx() }
         val rings = tourRings(rects, with(dens) { FireSpec.EDGE.toPx() }, 0f, wPx, hPx).mapIndexed { i, ring ->
             val r = rects[i]
-            if (vm.tourRows[marks[i].first] != true) ring
+            val key = marks[i].first
+            if (key.startsWith("hint-")) at(key)?.let { own -> hintHole(ring, own.translate(-origin), vm.tourTargets.filterKeys { it.startsWith("hint-") && it != key }.values.map { it.translate(-origin) }) } ?: ring
+            else if (vm.tourRows[key] != true) ring
             else Rect(maxOf(r.left - rowHole, 0f), maxOf(r.top - rowHole, 0f), minOf(r.right + rowHole, wPx), minOf(r.bottom + rowHole, hPx))
         }
         FireTourVeil(p.fire, rects, rings, marks.map { (k, r) -> if (k == "platform" || k == "game") minOf(with(dens) { (if (vm.tourRows[k] == true) FireSpec.ROW_RADIUS else FireSpec.TILE_RADIUS).toPx() }, r.height / 2) else r.height / 2 })

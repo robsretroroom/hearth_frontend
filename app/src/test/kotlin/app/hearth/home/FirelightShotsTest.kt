@@ -2838,6 +2838,9 @@ abstract class FirelightShotsTest {
         val card = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tour-card")).fetchSemanticsNodes().single().boundsInRoot
         val marks = (if (pad == 1) listOf("add", "hint-Y", "hint-Start") else listOf("add", "apps", "search", if (vm.tourTargets["menu"] != null) "menu" else "hint-Start")).associateWith { vm.tourTargets[it] ?: vm.tourTargets["search"] }
         for ((k, r) in marks) org.junit.Assert.assertTrue("$k at $r under the card $card", r != null && !r.overlaps(card))
+        // the light around one hint never reaches the next
+        val hints = vm.tourTargets.filterKeys { it.startsWith("hint-") }; val edge = 12 * unit
+        for ((k, r) in hints) { val hole = app.hearth.home.ui.hintHole(Rect(r.left - edge, r.top - edge, r.right + 7 * unit + edge, r.bottom + edge), r, (hints - k).values); for ((o, x) in hints - k) org.junit.Assert.assertFalse("$k $hole and $o $x", hole.overlaps(x)) }
         org.junit.Assert.assertEquals(if (pad == 1) 1 else 0, rule.onAllNodes(androidx.compose.ui.test.hasText("After the tour, Start opens the menu", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size)
     })
     @Test fun tourCardClear() = cardClear("real_tour_clear", 1)
