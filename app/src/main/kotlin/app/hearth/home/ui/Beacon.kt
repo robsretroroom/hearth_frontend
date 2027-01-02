@@ -261,6 +261,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     // longest name, and by the room that is left with the widest time and a full battery. On a phone held upright the time isn't in the header, and they always stay
     val showKeys = LocalShowsHints.current
     val need = tabsNeed(tabs)
+    val always = upright()
     val clock = LocalHeaderClock.current
     Layout({
         HintKey("L1", false, dim = true)
@@ -292,7 +293,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val loose = c.copy(minWidth = 0, minHeight = 0)
         val l = l1.measure(loose); val r = r1.measure(loose); val gap = 2.dp.roundToPx()
         val keys = l.width + r.width + gap * 2
-        val beside = showKeys && (compact || !c.hasBoundedWidth || c.maxWidth - clock.grows() >= need + keys)
+        val beside = showKeys && (always || !c.hasBoundedWidth || c.maxWidth - clock.grows() >= need + keys)
         val b = bar.measure(if (beside && c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - keys).coerceAtLeast(0)) else loose)
         val high = if (beside) maxOf(l.height, b.height, r.height) else b.height
         layout(if (beside) b.width + keys else b.width, high) {
