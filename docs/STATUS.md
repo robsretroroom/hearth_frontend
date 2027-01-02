@@ -4,11 +4,21 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 
 **Newest test version: 0.3.0-rc32** (a pre-release, commit `f20b93e`, 955 tests), versionCode 59, kit beta (`d27003c`, 45 in the code). Newest full version: 0.2.2. A round has the same number in all seven apps.
 
-## List for the next version
-Build nothing of it before Paul says "start".
-- **The back button keeps its place (Paul, 2 January)** in the header while a window is open, dimmed like the rest, and a tap on it does nothing then. So nothing in the header moves when a window opens or closes, in every shape, with and
-  without L1 and R1, and with work going on. Then take out the code that is only there because the button leaves: the room lent for it (`BACK_ROOM`, `lent` in `Beacon.kt` and `UiKit.kt`), and the tabs' way back after a window (`away`,
-  `stood` in `PlatformTabs`).
+## List for the next version: 0.3.0-rc33, kit gamma
+Build nothing of it before Paul says "start". Kit gamma is commit `a0cf8f71c6be965228ed46d54a8151a32290cded`, 46 in the code. The round is `rounds/rc33.md` on the kit's `main`: "For every app", "The menu on X", "The sign for running
+work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 36, 37 and 38 there. Here stands only what it means in Hearth's code.
+- **The menu on X** (`Dlg.GameMenu`, `PlatformMenu`, `AppMenu` in `DialogHost`): out of `ownBar` and `windowHints`, so the page's bar stays; `FireMenuScrim` with "hint-X" and "key-X" (`MENU_MARKS` in `Tour.kt` lets only the Start menu's
+  places through today). X closes it with the sound of going back: `PadEffect` hears nothing while a window is open, so it needs a listener of its own, and the same press must not open it again. The `room` ends at the Start menu's line, on a
+  phone used by touch at `MENU_BUTTON_TOP`, also on pages without the row of buttons.
+- **The sign:** in `CameraStrip` upright, in `HintBar` with `workRoom` on every page elsewhere, never in the bars of windows and the quick menu; `FireWorkPill` at the bottom left on a square screen used by touch. Out: `spot`, `TabsRoom`,
+  `signRoom`, `LocalHeaderRoom` and `fireWorkRoom` in `UiKit.kt`, `workTap` and the strip's own ember in `Beacon.kt`, `longest` in `Work.kt`. The setup keeps its pill. `HeaderClock` stays: L1 and R1 need it.
+- **The back button keeps its place** in the header while a window is open, dimmed like the rest, and a tap does nothing then. Out: `BACK_ROOM`, `lent`, and the tabs' way back after a window (`away`, `stood`).
+- **The Start menu** stands still from the first picture on, tested with real `SettingRow`s in every shape. The same for the menu on X.
+- **`seeThrough`,** 0 or 1, in `SharedLook`, `ThemeShare` and `ThemeProvider`; a saved look without it is read anew from Hearth's own data. Nothing about backups changes.
+- **Waits for Paul's answer:**
+  1. Start doesn't close the Start menu in Hearth today; only B and a tap do. Suggested: Start closes it, as X closes its menu.
+  2. While work runs, X, Y, L1, R1 and Start do nothing on a page (`PadEffect`), though the bar shows them; by touch they work. Suggested: they work then too.
+  3. "How it plays" and "Artwork and details" stand beside the game too. With kit gamma they move to the lower edge. Suggested: on the same line as the menu they come from.
 
 ## Open faults
 - The test pictures `real_touch_phone_side`, `flare_showcase_light`, `real_set_update`, `real_art_square_cover` and `real_pictures_in_use_scrolled` can wobble by a few pixels; once the cover was missing in `real_work_43_home`. Only watch it, never loosen the check.
