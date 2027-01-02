@@ -3572,7 +3572,9 @@ abstract class FirelightShotsTest {
             org.junit.Assert.assertEquals("$n: focus, tabs and buttons stay", before, look()); org.junit.Assert.assertEquals("$n: no title is cut", cutBefore, cut())
             org.junit.Assert.assertTrue("$n: in its place: $s", if (upright) s.bottom <= 36 * unit && s.left < root.width / 2 else s.top >= root.height - 57 * unit && s.left < root.width / 2)
             for (b in tagged()) org.junit.Assert.assertFalse("$n: ${texts(b)} ${b.boundsInRoot} $s", b.boundsInRoot.overlaps(s))
-            differs(n, page, bitmap(file(n)), if (shape == "square") bar else s.inflate(8 * unit))
+            differs(n, page, bitmap(file(n)), if (shape == "square") bar
+                // by touch the search has Android's cursor, which blinks right below the strip
+                else if (n == "search" && upright) s.inflate(8 * unit).let { Rect(it.left, it.top, it.right, 64 * unit) } else s.inflate(8 * unit))
             off(); org.junit.Assert.assertEquals(0, workSigns(words).size); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
         }
         run("home", "Artwork 112 of 1112") { vm.busy = "Artwork 112 of 1112"; vm.stoppable = true }
@@ -3744,7 +3746,7 @@ abstract class FirelightShotsTest {
         for (how in listOf(true, false)) {
             val menu = Dlg.GameMenu(g); rule.runOnUiThread { vm.dialog = menu }; settle(500); rule.runOnUiThread { vm.dialog = Dlg.GamePart(menu, how) }; settle(800); val b = tag("part")
             if (h > root.width) org.junit.Assert.assertTrue("$b", b.center.y in h * 0.4f..h * 0.6f) else org.junit.Assert.assertEquals("$how", line, b.bottom, 1.5f)
-            org.junit.Assert.assertTrue("$b", b.top >= 0); if (pad == 1) org.junit.Assert.assertEquals(listOf("Select", "Back"), hints())
+            org.junit.Assert.assertTrue("$b", b.top >= 0); if (pad == 1) { org.junit.Assert.assertEquals(listOf("Select", "Back"), hintsShown("Select", "Back")); org.junit.Assert.assertTrue(covered(vm)) }
             rule.onRoot().captureRoboImage("build/screens/real_onx_${name}_${if (how) "how" else "art"}.png"); rule.runOnUiThread { vm.leaveWindows() }; settle(500)
         }
         // on a page without the row of buttons the same line
