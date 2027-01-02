@@ -1,5 +1,15 @@
 package app.hearth.home.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import app.hearth.home.ui.firelight.FireWorkEmber
+import app.hearth.home.ui.firelight.fireTap
+import app.hearth.home.ui.firelight.fireText
 import app.hearth.home.ui.firelight.FireSpec
 import app.hearth.home.ui.firelight.FireSound
 import androidx.compose.ui.focus.focusProperties
@@ -138,11 +148,48 @@ private fun timeAndBattery(): Pair<String, Int?> {
 
 /** Held upright: the time and the battery beside the camera, first on every screen. The background goes on behind it. */
 @Composable
-fun CameraStrip() {
+fun CameraStrip(/** Work that goes on, when the header below has no room for its sign: then an ember stands left of the battery. */ work: app.hearth.home.ui.firelight.FireWorkNow? = null) {
     if (!upright()) return
     val (time, level) = timeAndBattery()
-    FireCameraStrip(time, level, LocalPal.current.fire, side = 28.dp, camera = LocalCamera.current, height = LocalTopInset.current)
+    val fire = LocalPal.current.fire
+    val high = LocalTopInset.current
+    val camera = LocalCamera.current
+    if (work == null) { FireCameraStrip(time, level, fire, side = 28.dp, camera = camera, height = high); return }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        FireCameraStrip(time, level, fire, side = 28.dp, camera = camera, height = high)
+        // where the kit's strip has the time and the battery: both move aside for a camera in a corner
+        val gap = app.hearth.home.ui.firelight.FIRE_CAMERA_GAP
+        val start = if (camera != null && camera.left < maxWidth / 4) camera.right + gap else 28.dp
+        val end = if (camera != null && camera.right > maxWidth * 3 / 4) maxWidth - camera.left + gap else 28.dp
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val style = fireText(FireType.SMALL, fire.text, FontWeight.SemiBold)
+        val dens = LocalDensity.current
+        fun wide(t: String) = with(dens) { measurer.measure(t, style, softWrap = false, maxLines = 1).size.width.toDp() }
+        // 44 high where there is room, and never as low as a button or the tabs in the header, which begin 5 below the strip
+        val area = minOf(44.dp, high + 5.dp)
+        val top = ((high - area) / 2).coerceAtLeast(0.dp)
+        val battery = if (level == null) 0.dp else wide("$level%") + 10.dp
+        Box(Modifier.align(Alignment.TopStart).requiredStrip(top, area).width(start + wide(time) + 12.dp).workTap(work, spoken = false))
+        Box(Modifier.align(Alignment.TopEnd).requiredStrip(top, area).width(end + battery + 8.dp + 12.dp).testTag("work-sign").workTap(work)) {
+            Box(Modifier.height((high - top * 2).coerceAtMost(area)).padding(start = 12.dp), contentAlignment = Alignment.Center) { FireWorkEmber(app.hearth.home.ui.firelight.FireWork.Working, fire, animate = work.animate) }
+        }
+    }
 }
+
+/** An area for the finger that is higher than the strip it belongs to. It takes no room. */
+private fun Modifier.requiredStrip(top: Dp, high: Dp): Modifier = this.layout { m, c ->
+    val p = m.measure(c.copy(minHeight = high.roundToPx(), maxHeight = high.roundToPx()))
+    layout(p.width, 0) { p.place(0, top.roundToPx()) }
+}
+
+/** A tap opens the window of the work. Read out it says all the words ("Artwork 48 of 112"). No focus stop, as the kit's sign. */
+internal fun Modifier.workTap(work: app.hearth.home.ui.firelight.FireWorkNow, /** False for a second area of the same sign. */ spoken: Boolean = true): Modifier =
+    this.fireTap(null, work.onTap).clearAndSetSemantics {
+        if (spoken) {
+            contentDescription = work.words
+            work.onTap?.let { tap -> role = androidx.compose.ui.semantics.Role.Button; onClick { tap(); true } }
+        }
+    }
 
 @Composable
 fun StatusBar() {
@@ -185,15 +232,8 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val fadePx = with(LocalDensity.current) { TABS_FADE.toPx() }
     // moves only as far as needed: the open platform always stands clear of the faded ends
     val room by remember(state) { androidx.compose.runtime.derivedStateOf { state.layoutInfo.viewportSize.width } }
-    // the sign of running work takes some of the room while it is there: the tabs stay where they are when it comes and when it goes
-    val sign by androidx.compose.runtime.rememberUpdatedState(app.hearth.home.ui.firelight.LocalFireWork.current != null)
-    val shown = remember { arrayOf<Any?>(null, false, 0L) }
-    androidx.compose.runtime.SideEffect { if (shown[1] != sign) { shown[1] = sign; shown[2] = System.currentTimeMillis() } }
     LaunchedEffect(at, tabs.size, room) {
         if (at < 0) return@LaunchedEffect
-        val same = shown[0] == at to tabs.size
-        shown[0] = at to tabs.size
-        if (same && (sign || System.currentTimeMillis() - (shown[2] as Long) < 500)) return@LaunchedEffect
         snapshotFlow { state.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
         if (state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
         val info = state.layoutInfo

@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -831,6 +832,8 @@ fun Frame(
     onArt: Boolean = false,
     /** A button at the very end of the header, right of the clock. */
     last: (@Composable () -> Unit)? = null,
+    /** The header holds the platform tabs: the sign for running work never takes room from them. */
+    tabs: Boolean = false,
     /** For the back arrow, when a screen has to hand it the focus. */
     backModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -840,17 +843,25 @@ fun Frame(
     val p = LocalPal.current
     val compact = LocalCompact.current
     val side = if (compact) 16.dp else 28.dp
+    val running = app.hearth.home.ui.firelight.LocalFireWork.current
+    // beside tabs there is the sign only where it fits with its number and the tabs keep all their room; else an ember stands where nothing makes way for it
+    val free = remember(LocalScreenSize.current, LocalQamOpen.current != null) { TabsRoom() }
+    val need = signRoom()
+    val spot = running?.takeIf { tabs && free.left < need }
     Column(Modifier.fillMaxSize()) {
-        CameraStrip()
+        CameraStrip(spot)
         val shut = LocalHeaderShut.current
-        val work = app.hearth.home.ui.firelight.LocalFireWork.current
+        val work = if (spot != null) null else running
         val room = remember { app.hearth.home.ui.firelight.FireWorkRoom() }
         Row(Modifier.fillMaxWidth().focusProperties { if (shut()) canFocus = false }.padding(sides).height(FireSpec.HEADER).padding(horizontal = side).fireWorkRoom(room, work != null), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) {
                 HButton(back, backModifier, icon = Icons.back, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
             }
-            if (headerCenter != null) Box(Modifier.weight(1f)) { androidx.compose.runtime.CompositionLocalProvider(LocalHeaderRoom provides room) { headerCenter() } }
+            if (headerCenter != null) Box(Modifier.weight(1f)) {
+                if (tabs) Box(free.measure(signed = work != null)) { headerCenter() }
+                else androidx.compose.runtime.CompositionLocalProvider(LocalHeaderRoom provides room) { headerCenter() }
+            }
             else Label(title, Modifier.weight(1f), FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)
             if (!compact) { trailing() }
             // what goes on behind the screen; the sign decides itself how much of it has room
@@ -868,8 +879,18 @@ fun Frame(
             }
             // held upright the time and the battery are in the strip beside the camera
             if (status && !upright()) {
-                Spacer(Modifier.width(16.dp))
-                if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp)) { StatusBar() } } else StatusBar()
+                Box {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(16.dp))
+                        if (onArt) FireArtLabel(p.fire) { Box(Modifier.offset(x = (-4).dp)) { StatusBar() } } else StatusBar()
+                    }
+                    // in the gap between the last round button and the time, which is 24 wide (16 before a label). The area for the finger begins where the button ends
+                    if (spot != null) Box(Modifier.matchParentSize().wrapContentHeight(Alignment.CenterVertically, unbounded = true)) {
+                        Box(Modifier.fillMaxWidth().height(44.dp).testTag("work-sign").workTap(spot), contentAlignment = Alignment.CenterStart) {
+                            app.hearth.home.ui.firelight.FireWorkEmber(app.hearth.home.ui.firelight.FireWork.Working, p.fire, Modifier.padding(start = if (onArt) 4.dp else 8.dp), animate = spot.animate)
+                        }
+                    }
+                }
             }
             if (last != null) { Spacer(Modifier.width(12.dp)); last() }
         }
@@ -922,6 +943,26 @@ internal fun PageTitle(title: String, word: String?) {
             override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>, height: Int): Int = if (small) little else large
         },
     )
+}
+
+/** How much room the platform tabs leave in the header while no sign stands beside them, in pixels. Nothing until it is known. */
+private class TabsRoom {
+    var left by mutableStateOf(-1)
+    /** Around the tabs: [signed] while the sign takes a part of the room, which is no time to measure. */
+    fun measure(signed: Boolean) = Modifier.layout { m, c ->
+        val p = m.measure(c)
+        if (!signed && c.hasBoundedWidth) left = c.maxWidth - p.width
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
+}
+
+/** What the kit's sign takes in a header with its number, and the gap before it. */
+@Composable
+private fun signRoom(): Int {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = fireText(FireType.BODY, Color.Unspecified, FontWeight.Medium)
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    return remember(style, dens) { with(dens) { (8.dp + 4.dp + 8.dp + 8.dp + 4.dp).roundToPx() } + measurer.measure("100%", style, softWrap = false, maxLines = 1).size.width }
 }
 
 /** The room a page's name had last, so the next page starts with the right size. */

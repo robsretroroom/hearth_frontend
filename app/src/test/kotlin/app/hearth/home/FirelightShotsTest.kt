@@ -3588,6 +3588,59 @@ abstract class FirelightShotsTest {
     @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun workPhone32() = work("phone", 2)
     @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun workSide32() = work("side", 2)
 
+    /** Beside the platform tabs: where they would lose room there is only an ember, which takes none. Every part of the header stays where it is, and the open platform is whole. [late]: a 12-hour time and a full battery. */
+    private fun beside(name: String, pad: Int, late: Boolean, ember: Boolean, change: (Settings) -> Settings = { it }) = real("real_beside_$name", artLibrary { change(quick(it)).copy(controllerMode = pad) }, then = { vm, settle ->
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        if (late) {
+            android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "12")
+            @Suppress("DEPRECATION") context.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra("level", 100).putExtra("scale", 100))
+        }
+        rule.runOnUiThread { snes(vm) }; settle(1200); repeat(6) { Thread.sleep(50); settle(200) }
+        val root = rule.onRoot().fetchSemanticsNode().size
+        fun words() = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 && it.boundsInRoot.top < root.height * 0.16f && it.boundsInRoot.top < 110 }
+        fun header() = words().map { texts(it).first() to it.boundsInRoot } + tagged().filter { it.boundsInRoot.top < 110 }.map { "button" to it.boundsInRoot }
+        fun sign() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("work-sign"), useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
+        val (time, battery) = if (late) "4:48 PM" to "100%" else "16:48" to "82%"
+        fun at(t: String) = words().single { n -> texts(n).any { it.replace('\u202f', ' ') == t } }
+        // without work: nothing to tap, and the open platform is whole
+        for (t in listOf(time, battery)) { val c = at(t).boundsInRoot.center; rule.onRoot().performTouchInput { click(c) }; settle(300); org.junit.Assert.assertNull("without work", vm.dialog) }
+        fun whole(what: String) { val n = words().filter { "SNES" in texts(it) }.minByOrNull { it.boundsInRoot.left }!!; org.junit.Assert.assertEquals("$what: the open platform is whole: ${n.boundsInRoot}", n.size.width.toFloat(), n.boundsInRoot.width, 1f) }
+        rule.onRoot().captureRoboImage("build/screens/real_beside_${name}_without.png")
+        val before = header(); whole("without work")
+        fun run(busy: String) { rule.runOnUiThread { vm.busy = busy; vm.stoppable = true }; settle(700) }
+        fun over() { rule.runOnUiThread { vm.busy = null; vm.stoppable = false }; settle(500) }
+        for (busy in listOf("Artwork 48 of 112", "Artwork 1112 of 1112", "Importing")) {
+            run(busy); whole(busy)
+            val s = sign()!!; org.junit.Assert.assertEquals("read out", busy, s.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())
+            if (ember) org.junit.Assert.assertEquals("$busy: nothing moves, and no number", before, header())
+            else org.junit.Assert.assertEquals("$busy: nothing moves", before, header().filter { (w, b) -> before.any { it.first == w && it.second == b } })
+            for (b in tagged()) org.junit.Assert.assertFalse("${b.boundsInRoot} ${s.boundsInRoot}", b.boundsInRoot.overlaps(s.boundsInRoot))
+            for (t in words().filter { n -> texts(n).any { it in listOf("Favorites", "Recent", "GBA", "SNES", "PSX", "N64") } }) org.junit.Assert.assertFalse("" + texts(t), t.boundsInRoot.overlaps(s.boundsInRoot))
+            over(); org.junit.Assert.assertNull(sign()); org.junit.Assert.assertEquals("$busy is over", before, header())
+        }
+        // a finger on the ember, the time and the battery
+        run("Artwork 48 of 112"); val s = sign()!!.boundsInRoot; val den = tagged().first().layoutInfo.density.density
+        if (ember) {
+            org.junit.Assert.assertTrue("high enough for a finger: ${s.height / den}", s.height / den >= 29f)
+            for (c in listOf(Offset(s.left + 12 * den, s.center.y), at(time).boundsInRoot.center, at(battery).boundsInRoot.center)) {
+                rule.onRoot().performTouchInput { click(c) }; settle(500); org.junit.Assert.assertEquals("$c", Dlg.Work, vm.dialog); rule.runOnUiThread { vm.back() }; settle(500); org.junit.Assert.assertNotNull(vm.busy)
+            }
+        }
+    })
+    @Test fun besideWide32() = beside("wide", 1, late = false, ember = true)
+    @Test fun besideWideLate32() = beside("wide_late", 1, late = true, ember = true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun beside4332() = beside("43", 1, late = false, ember = true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun beside43Late32() = beside("43_late", 1, late = true, ember = true)
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun beside43Showcase32() = beside("43_showcase", 1, late = false, ember = true) { it.copy(gameStyle = 1) }
+    @Test @Config(qualifiers = "w960dp-h720dp-land-mdpi") fun beside43Plain32() = beside("43_no_menu", 1, late = false, ember = true) { it.copy(qam = false) }
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun besideSquare32() = beside("square", 1, late = false, ember = true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun besideSquareLate32() = beside("square_late", 1, late = true, ember = true)
+    @Test @Config(qualifiers = "w720dp-h720dp-mdpi") fun besideSquarePlain32() = beside("square_no_menu", 1, late = false, ember = true) { it.copy(qam = false) }
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun besidePhone32() = beside("phone", 2, late = false, ember = true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun besidePhoneLate32() = beside("phone_late", 2, late = true, ember = true)
+    @Test @Config(qualifiers = "w576dp-h1280dp-port-mdpi") fun besidePhonePad32() = beside("phone_pad", 1, late = false, ember = true)
+    @Test @Config(qualifiers = "w1280dp-h576dp-land-mdpi") fun besideSide32() = beside("side", 2, late = false, ember = false)
+
     @Test fun workWords32() {
         fun w(b: String?, d: AppViewModel.Download? = null) = app.hearth.home.ui.work(b, d)?.let { it.words + " | " + it.longest + " | " + it.title + " | " + it.detail }
         org.junit.Assert.assertNull(w(null))

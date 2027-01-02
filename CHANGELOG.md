@@ -7,7 +7,7 @@
 - One small sign shows what is going on.
 - After a crash Hearth says so, and waits for you.
 - "See-through menus" stands in Settings, Look and sound, and is off at first. On, the menus, the lists to choose from and the quick menu are blurred glass. Questions and windows with buttons stay solid, and so does everything on AMOLED.
-- The sign stands in the header, beside the search and the time: "Artwork 48 of 112", "Downloading 43%". It takes the place of the line, the pill and the card of a download and covers nothing. A tap on it shows what is going on, with "Stop" where it can be stopped.
+- The sign stands in the header, beside the search and the time: "Artwork 48 of 112", "Downloading 43%". It takes the place of the line, the pill and the card of a download and covers nothing. Beside the platform tabs, where there is less room, only its ember stands left of the time or the battery. A tap shows what is going on, with "Stop" where it can be stopped.
 - "Hearth stopped" comes the next time Hearth is opened after a crash. Your games and settings are safe. "Copy details" copies a report without keys, passwords and web addresses; nothing is sent by itself. A game started from Roost works without it.
 - Closing an app with B leads back to where Hearth was, such as "Apps", and no longer on to Home.
 - Behind an open window the whole screen is dimmed, the bar at the bottom too.

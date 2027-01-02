@@ -675,6 +675,7 @@ fun GamesScreen(vm: AppViewModel, s: Screen.Games) {
         hints,
         trailing = {},
         onSearch = { vm.open(Screen.Search) },
+        tabs = !s.hidden && (special || sys != null),
         headerCenter = {
             if (!s.hidden && (special || sys != null)) PlatformTabs(vm, d.systems, s.systemId)
             else Label(title, size = FireType.SCREEN_TITLE, weight = FontWeight.SemiBold)

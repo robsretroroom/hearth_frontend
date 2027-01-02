@@ -5,9 +5,12 @@ Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design
 **Newest test version: 0.3.0-rc31** (a pre-release, commit `b9b16a7`, 863 tests), versionCode 58, kit alpha (`283e6b6`, 44 in the code). Newest full version: 0.2.2. From now on a round has the same number in all seven apps.
 
 ## List for the next version: 0.3.0-rc32
-**Built on `firelight-kit`, not released (2 January).** It waits for two answers of Paul's: where the sign for running work stands beside the platform tabs on narrow screens, and his yes to the release, because "See-through menus"
-goes into the backup. After that: one more full run, save the pictures in `docs/firelight-pictures`, then `release-0.3.0`. The round is `rounds/rc32.md` on the kit's `main`, with kit beta (`d27003c`).
-- **Open: the sign beside the platform tabs** on 4:3, square and a phone upright cuts the open platform. Proposed to him: there only the ember, in the place of the battery, on a phone beside it in the strip at the top; nothing moves then.
+**Built on `firelight-kit`, not released (2 January).** The guide chat has read the code and found it right. Paul asked for one more change, the ember beside the platform tabs. When every test has passed, the pictures are saved
+in `docs/firelight-pictures`; then **wait**: the guide chat looks at them, and Paul says "release" ("See-through menus" goes into the backup, so it never goes out by itself). The round is `rounds/rc32.md` on the kit's `main`, with
+kit beta (`d27003c`).
+- **Beside the platform tabs (Paul, 2 January):** where the tabs would get less room because of the sign, only the ember stands there, without a number and without room of its own: on 4:3 and square in the gap between the last round
+  button and the time, on a phone upright in the strip left of the battery. Nothing in the header moves when work begins or ends. A tap on the ember, the time or the battery opens its window. Hearth measures the room, so this also counts for 16:9
+  while the quick menu's button is there, if the number doesn't fit beside the tabs.
 
 Paul's points for Hearth (1 January):
 - **One small sign for running work,** in place of the loading line, the pill at the top and the card of a download. The rule stands in the guide (`FIRELIGHT.md` on the kit's `main`).
