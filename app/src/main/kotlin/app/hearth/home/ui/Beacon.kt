@@ -297,7 +297,7 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val b = bar.measure(if (beside && c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - keys).coerceAtLeast(0)) else loose)
         val high = if (beside) maxOf(l.height, b.height, r.height) else b.height
         layout(if (beside) b.width + keys else b.width, high) {
-            fun mid(h: Int) = (high - h) / 2
+            fun mid(h: Int) = Alignment.CenterVertically.align(h, high)
             if (beside) { l.place(0, mid(l.height)); b.place(l.width + gap, mid(b.height)); r.place(l.width + gap * 2 + b.width, mid(r.height)) } else b.place(0, 0)
         }
     }
