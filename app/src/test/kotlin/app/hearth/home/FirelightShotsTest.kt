@@ -1996,7 +1996,7 @@ abstract class FirelightShotsTest {
                     Dlg.GameMenu(g), Dlg.GamePart(Dlg.GameMenu(g), true), Dlg.GamePart(Dlg.GameMenu(g), false), Dlg.PlatformMenu("snes"), Dlg.Keys(), Dlg.NotifAccess, Dlg.FileAccess, Dlg.Cover(g), Dlg.AppMenu(app), Dlg.Confirm("Remove SNES?", long, yes = "Remove") {}, Dlg.Emulator("snes", null), Dlg.Emulator("snes", g.id), Dlg.AddSystem, Dlg.CreateFolder, Dlg.TwoFolders,
                     Dlg.ReplaceOptions, Dlg.ReplacePlatforms(2, false), Dlg.Slider("Background blur", 0, 30, 12, "") {}, Dlg.MatchSticks, Dlg.InstallEmulator(emu.id), Dlg.SetupSystem("snes"), Dlg.SetupSystem("android"),
                     Dlg.Text("Name of the game", "Chrono") {}, Dlg.Info("What happened", long), Dlg.About, Dlg.Licences(), Dlg.Update, Dlg.Changes, Dlg.View(views), Dlg.EmuDetail(emu.id), Dlg.AddPcGame, Dlg.AddApps, Dlg.LaunchMethod(null, "snes"), Dlg.LaunchMethod(g, "snes"),
-                    Dlg.Pick("Sort games by", List(20) { "Entry $it" }, 4) {}, Dlg.Tour, Dlg.QamTour, Dlg.Tip(0), Dlg.Tip(1, "snes"), Dlg.LaunchHelp(g, long, "Standard"),
+                    Dlg.Pick("Sort games by", List(20) { "Entry $it" }, 4) {}, Dlg.Tour, Dlg.QamTour, Dlg.Tip(0), Dlg.Tip(1, "snes"), Dlg.LaunchHelp(g, long, "Standard"), Dlg.Work,
                 )
                 val kinds = Dlg::class.java.declaredClasses.filter { Dlg::class.java.isAssignableFrom(it) }.map { it.simpleName }.toSet()
                 org.junit.Assert.assertEquals("windows this test does not know", emptySet<String>(), kinds - all.map { it.javaClass.simpleName }.toSet())
@@ -2428,7 +2428,7 @@ abstract class FirelightShotsTest {
                     // from a round button A goes to the row beside it, so the rows above are walked too
                     if (pad) { openAt(tab); walk(at, androidx.compose.ui.input.key.Key.DirectionUp) }
                     if (tab == "apps") { openAt(tab); if (pad) { rule.runOnUiThread { vm.back() }; settle(300) }; // an answer about root that comes late would empty the list again
-                        repeat(4) { rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(100); Thread.sleep(80) }; rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(500); if (pad && texts(focusedNode()).isEmpty()) { press(enter); settle(300) }; rowsOf(at) }
+                        repeat(15) { rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(100); Thread.sleep(80) }; rule.runOnUiThread { vm.running = someRunning; vm.runningState = 2 }; settle(500); if (pad && texts(focusedNode()).isEmpty()) { press(enter); settle(300) }; rowsOf(at) }
                 }
                 rule.runOnUiThread { vm.leaveQam() }; settle(500)
             }
@@ -3364,7 +3364,7 @@ abstract class FirelightShotsTest {
     private fun looking(name: String, system: String) = real(name, library(), open = { vm -> vm.busy = AppViewModel.LOOKING + ": " + system }, then = { vm, settle ->
         fun check(where: String) { org.junit.Assert.assertEquals(where, emptyList<String>(), cut().filter { AppViewModel.LOOKING in it }); org.junit.Assert.assertTrue(where, rule.onAllNodes(androidx.compose.ui.test.hasText(AppViewModel.LOOKING, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) }
         org.junit.Assert.assertEquals("the sign has no platform", AppViewModel.LOOKING, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("work-sign"), useUnmergedTree = true).fetchSemanticsNodes().single().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single())
-        rule.runOnUiThread { vm.dialog = Dlg.Work }; settle(500); check("in the window"); org.junit.Assert.assertEquals("the window names the platform", 1, shown(system)); rule.runOnUiThread { vm.back() }; settle(500)
+        val before = shown(system); rule.runOnUiThread { vm.dialog = Dlg.Work }; settle(500); check("in the window"); org.junit.Assert.assertEquals("the window names the platform", before + 1, shown(system)); rule.runOnUiThread { vm.back() }; settle(500)
         rule.runOnUiThread { vm.qamTab = "activity"; vm.qam = true }; settle(900); check("in the quick menu")
         rule.runOnUiThread { vm.qam = false }; settle(900)
     })
@@ -3609,6 +3609,8 @@ abstract class FirelightShotsTest {
         rule.runOnUiThread { vm.download = null; vm.busy = "Copying files 48 of 112"; vm.stoppable = true }; settle(700)
     })
 
+    private fun bitmap(path: String): android.graphics.Bitmap { val f = java.io.File(path); rule.onRoot().captureRoboImage(f); return android.graphics.BitmapFactory.decodeFile(f.path) }
+
     /** "See-through menus": each surface off and on in Dark, Light and AMOLED. What only offers a list is glass with the switch on, a question and everything with buttons never. */
     private fun through(what: String, theme: ThemeMode) = real("real_through_${what}_${theme.name.lowercase()}_on", artLibrary { quick(it).copy(theme = theme, gameGrid = true) }, open = snes, then = { vm, settle ->
         val name = "${what}_${theme.name.lowercase()}"
@@ -3635,9 +3637,9 @@ abstract class FirelightShotsTest {
             }
         }
         fun hide() { if (what == "half") { rule.onRoot().performTouchInput { up() }; settle(600) }; rule.runOnUiThread { vm.leaveWindows(); if (vm.qamUp) vm.leaveQam() }; settle(600) }
-        show(); val off = rule.onRoot().captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false); rule.onRoot().captureRoboImage("build/screens/real_through_${name}_off.png"); hide()
+        show(); val off = bitmap("build/screens/real_through_${name}_off.png"); hide()
         rule.runOnUiThread { vm.set { it.copy(seeThrough = true) } }; settle(300)
-        show(); val on = rule.onRoot().captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        show(); val on = bitmap("build/page-through-$name-on.png")
         val same = off.sameAs(on)
         org.junit.Assert.assertEquals("$name: glass", what != "question" && theme != ThemeMode.AMOLED, !same)
     })
@@ -3670,7 +3672,7 @@ abstract class FirelightShotsTest {
     @Test fun throughHalfAmoled32() = through("half", ThemeMode.AMOLED)
 
     /** A list, a solid window from it, back to the list: one still of the page for all of them. */
-    @Test fun oneStillForAll32() = real("real_through_back", artLibrary { it.copy(gameGrid = true, seeThrough = true) }, open = snes, then = { vm, settle ->
+    @Test @Config(shadows = [NoPixelCopy::class]) fun oneStillForAll32() = real("real_through_back", artLibrary { it.copy(gameGrid = true, seeThrough = true) }, open = snes, then = { vm, settle ->
         app.hearth.home.ui.firelight.FireStill.test = null
         val was = app.hearth.home.ui.firelight.FireStills.taken
         val menu = Dlg.GameMenu(vm.gameById("snes-2")!!)
@@ -3703,7 +3705,7 @@ abstract class FirelightShotsTest {
 
     /** The dimmed layer covers the bar too, with one darkness: beside the hints the lower edge is as dark as what is right above the bar. */
     private fun dimmed(name: String, pad: Int, theme: ThemeMode, small: Boolean) = real(name, artLibrary { it.copy(controllerMode = pad, theme = theme, gameGrid = true) }, open = snes, then = { vm, settle ->
-        fun shot() = rule.onRoot().captureToImage().asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        fun shot() = bitmap("build/page-$name.png")
         val page = shot(); rule.runOnUiThread { vm.dialog = if (small) Dlg.GameMenu(vm.gameById("snes-2")!!) else Dlg.Confirm("Remove SNES?", "The games stay in their folder.", yes = "Remove") {} }; settle(800); val open = shot()
         fun light(b: android.graphics.Bitmap, x: Int, y: Int) = b.getPixel(x, y).let { android.graphics.Color.red(it) + android.graphics.Color.green(it) + android.graphics.Color.blue(it) }
         // at the very left nothing stands, in the page and in its bar
@@ -3753,6 +3755,15 @@ abstract class FirelightShotsTest {
         org.junit.Assert.assertFalse(Settings().seeThrough); org.junit.Assert.assertTrue("" + texts(focusedNode()), FireSettingWords.SEE_THROUGH in texts(focusedNode())); org.junit.Assert.assertTrue(FireSettingWords.SEE_THROUGH_AMOLED in texts(focusedNode()))
         press(enter); settle(300); org.junit.Assert.assertTrue(vm.data.value.settings.seeThrough); press(enter); settle(300)
     })
+}
+
+/** Robolectric takes a copy of the screen by drawing it at once, in the middle of Compose's own work. Here it is never taken: only how often it is asked for counts. */
+@org.robolectric.annotation.Implements(android.view.PixelCopy::class)
+class NoPixelCopy {
+    companion object {
+        @JvmStatic @org.robolectric.annotation.Implementation
+        fun request(source: android.view.Window, dest: android.graphics.Bitmap, listener: android.view.PixelCopy.OnPixelCopyFinishedListener, handler: android.os.Handler) = Unit
+    }
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */

@@ -185,8 +185,15 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     val fadePx = with(LocalDensity.current) { TABS_FADE.toPx() }
     // moves only as far as needed: the open platform always stands clear of the faded ends
     val room by remember(state) { androidx.compose.runtime.derivedStateOf { state.layoutInfo.viewportSize.width } }
+    // the sign of running work takes some of the room while it is there: the tabs stay where they are when it comes and when it goes
+    val sign by androidx.compose.runtime.rememberUpdatedState(app.hearth.home.ui.firelight.LocalFireWork.current != null)
+    val shown = remember { arrayOf<Any?>(null, false, 0L) }
+    androidx.compose.runtime.SideEffect { if (shown[1] != sign) { shown[1] = sign; shown[2] = System.currentTimeMillis() } }
     LaunchedEffect(at, tabs.size, room) {
         if (at < 0) return@LaunchedEffect
+        val same = shown[0] == at to tabs.size
+        shown[0] = at to tabs.size
+        if (same && (sign || System.currentTimeMillis() - (shown[2] as Long) < 500)) return@LaunchedEffect
         snapshotFlow { state.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
         if (state.layoutInfo.visibleItemsInfo.none { it.index == at }) state.scrollToItem(at)
         val info = state.layoutInfo
