@@ -2,39 +2,28 @@
 
 Up to date on 2 January 2027. How we work is in `CLAUDE.md`; rules of the design are in `firelight_kit/FIRELIGHT.md` and not repeated here.
 
-**Newest test version: 0.3.0-rc32** (a pre-release, commit `f20b93e`, 955 tests), versionCode 59, kit beta (`d27003c`, 45 in the code). Newest full version: 0.2.2. A round has the same number in all seven apps.
+**Newest test version: 0.3.0-rc33** (a pre-release, commit `2eadd03`, 983 tests), versionCode 60, kit gamma (`3246816`, 46 in the code). Newest full version: 0.2.2. A round has the same number in all seven apps.
 
-## List for the next version: 0.3.0-rc33, kit gamma
-Build nothing of it before Paul says "start". Kit gamma is commit `32468163ac945b26bab823ab6d84d5debcf93922`, 46 in the code. The round is `rounds/rc33.md` on the kit's `main`: "For every app", "The menu on X", "The sign for running
-work", "See-through menus follows Match Hearth" and "Hearth"; pictures 29, 33, 36, 37 and 38 there. Here stands only what it means in Hearth's code.
-- **The menu on X** (`Dlg.GameMenu`, `PlatformMenu`, `AppMenu` in `DialogHost`): out of `ownBar` and `windowHints`, so the page's bar stays; `FireMenuScrim` with "hint-X" and "key-X" (`MENU_MARKS` in `Tour.kt` lets only the Start menu's
-  places through today). X closes it with the sound of going back: `PadEffect` hears nothing while a window is open, so it needs a listener of its own, and the same press must not open it again. The `room` ends at the Start menu's line, on a
-  phone used by touch at `MENU_BUTTON_TOP`, also on pages without the row of buttons.
-- **The sign:** in `CameraStrip` upright, in `HintBar` with `workRoom` on every page elsewhere, never in the bars of windows and the quick menu; `FireWorkPill` at the bottom left on a square screen used by touch. Out: `spot`, `TabsRoom`,
-  `signRoom`, `LocalHeaderRoom` and `fireWorkRoom` in `UiKit.kt`, `workTap` and the strip's own ember in `Beacon.kt`, `longest` in `Work.kt`. The setup keeps its pill. `HeaderClock` stays: L1 and R1 need it.
-- **The back button keeps its place** in the header while a window is open, dimmed like the rest, and a tap does nothing then. Out: `BACK_ROOM`, `lent`, and the tabs' way back after a window (`away`, `stood`).
-- **The Start menu** stands still from the first picture on, tested with real `SettingRow`s in every shape. The same for the menu on X.
-- **`seeThrough`,** 0 or 1, in `SharedLook`, `ThemeShare` and `ThemeProvider`; a saved look without it is read anew from Hearth's own data. Nothing about backups changes.
-- **The pill, more exactly** (the round's additions of 2 January, 14:00): on every narrow screen without strip and bar, 4:3 too. A page that scrolls always has its room at the end (`pillRoom`); a page that can't scroll and has something in
-  that corner has no sign: a game's page, Showcase, Home with its tiles in a row, "Running apps". The licences and the search have Hearth's own bar with the sign.
-- **Paul's answers (2 January):** Start closes the Start menu, as X closes its menu. X, Y, L1, R1 and Start work on a page while games, artwork or details are looked for and during downloads, but not during an import and while files are looked
-  at, moved or copied (`padsFree`, `holding`): an import works on a copy of everything and writes it back whole. "How it plays" and "Artwork and details" stand on the menu's line, on a phone upright they stay in the middle. On a phone by touch
-  the menu on X keeps its line on pages without the row of buttons too.
-- **"Apps" in the bar of a square screen (Paul, 2 January)** is only its icon, on every page and also without work: its word would cost a hint while the sign is there. Other shapes and the row of touch buttons keep the word. The ember
-  alone takes the same room as the percent (kit gamma from `3246816` on).
-- **A game's page (Paul, 2 January)** has the sign only on a phone held upright, in the strip. Elsewhere it has none and its bar keeps no room for it (`Frame(sign = false)`): its last line stands beside the hints. Cauldron does the same.
-- **Paul said "start" on 2 January.** Stop before the release if backups, restoring, importing, saves, or deleting and moving files changed.
+## List for the next version
+Empty. Build nothing before Paul says "start".
 
 ## Open faults
-- During an import a change made by finger can still get lost: `importFrom` works on a copy of everything and writes it back whole (`store.replace`). Paul knows; the import stays as it is in rc33.
+- During an import a change made by finger can still get lost: `importFrom` works on a copy of everything and writes it back whole (`store.replace`). Paul knows; the import stays as it is for now.
 - The test pictures `real_touch_phone_side`, `flare_showcase_light`, `real_set_update`, `real_art_square_cover` and `real_pictures_in_use_scrolled` can wobble by a few pixels; once the cover was missing in `real_work_43_home`. Only watch it, never loosen the check.
 
 ## What only Paul can try
-Nothing open. Only what is new in a version comes here, in five short lines at most.
+New in rc33, on a real device:
+- X opens its menu and closes it again, Start too, each with one press.
+- Y, X, L1, R1 and Start during a real search for artwork.
+- "See-through menus" taken over by another app from Hearth.
 
 ## Decisions that stand neither in the guide nor in the code
-- **Beside the platform tabs (rc32):** where the tabs would get less room because of the sign for running work, only its ember stands there, without a number and without room of its own: in the gap before the time, on a phone upright
-  left of the battery. Nothing in the header moves when work begins or ends. A tap on the ember, the time or the battery opens the window of the work. Hearth measures the room, so this also counts for 16:9 with the quick menu's button.
+- **Where the sign for running work stands (rc33):** in the strip upright, in the page's bar elsewhere, never in the bars of windows and the quick menu. On a narrow screen without strip and bar it is a pill at the bottom left: a page that
+  scrolls always has room for it at its end (`pillRoom`); a page that can't scroll and has something in that corner has no sign: Showcase, Home with its tiles in a row, "Running apps".
+- **A game's page (rc33)** has the sign only on a phone held upright. Elsewhere it has none and its bar keeps no room for it (`Frame(sign = false)`), because its last line stands beside the hints. Cauldron does the same.
+- **"Apps" in the bar of a square screen (rc33)** is only its icon, on every page and also without work. TalkBack still says "Apps". Other shapes and the row of touch buttons keep the word.
+- **Buttons beside work (rc33):** X, Y, L1, R1 and Start work while games, artwork or details are looked for and during downloads, but not during an import and while files are looked at, moved or copied (`padsFree`, `holding`).
+- **The menu on X (rc33):** X closes it, Start closes the Start menu. "How it plays" and "Artwork and details" stand on the menu's line, on a phone upright in the middle.
 - **L1 and R1 beside the tabs (rc32)** stand there only where every platform has room between them. Decided once for the screen: the longest name, the widest time of the chosen format and a battery of 100%. The buttons always work. On a
   phone upright the signs always stay. A name too long even without them: its beginning can be read, only its end fades.
 - **See-through menus (rc32):** menus and lists to choose from are glass, windows with buttons are solid, also "Restore a backup", "Download again", "Emulator", "Add a platform", "Bring something over", "Which letter is on that button?",
