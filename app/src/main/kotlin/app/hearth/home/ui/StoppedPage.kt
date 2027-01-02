@@ -40,7 +40,8 @@ fun StoppedPage(look: Crash.Look, copy: () -> Boolean, goOn: () -> Unit, control
     HearthTheme(AppData(settings = s), still = true) {
         Sized(s) {
             val fire = LocalPal.current.fire
-            val fr = rememberAutoFocus()
+            // by finger nothing has the focus
+            val fr = if (controller == false) remember { androidx.compose.ui.focus.FocusRequester() } else rememberAutoFocus()
             var said by remember { mutableStateOf<Boolean?>(null) }
             var times by remember { mutableIntStateOf(0) }
             LaunchedEffect(times) { if (times > 0) { kotlinx.coroutines.delay(3000); said = null } }

@@ -3562,7 +3562,8 @@ abstract class FirelightShotsTest {
             shot(n); off(); org.junit.Assert.assertNull(sign()); org.junit.Assert.assertEquals("$n: and afterwards", before, look())
         }
         run("home") { vm.busy = "Artwork 112 of 1112"; vm.stoppable = true }
-        rule.runOnUiThread { snes(vm) }; run("games") { vm.busy = AppViewModel.LOOKING + ": SNES" }
+        rule.runOnUiThread { snes(vm) }; settle(900); shot("games_without"); run("games") { vm.busy = AppViewModel.LOOKING + ": SNES" }
+        run("games_percent") { vm.busy = "Artwork 48 of 112"; vm.stoppable = true }
         rule.runOnUiThread { vm.openSettingsPage(SettingsPages.VIEWS) }; run("settings") { vm.busy = "Downloading Cauldron"; vm.download = AppViewModel.Download("Cauldron", "Downloading", 0.52f) }
         rule.runOnUiThread { vm.open(Screen.Search) }; settle(700)
         rule.runOnUiThread { vm.goHome() }; settle(900)
@@ -3755,15 +3756,6 @@ abstract class FirelightShotsTest {
         org.junit.Assert.assertFalse(Settings().seeThrough); org.junit.Assert.assertTrue("" + texts(focusedNode()), FireSettingWords.SEE_THROUGH in texts(focusedNode())); org.junit.Assert.assertTrue(FireSettingWords.SEE_THROUGH_AMOLED in texts(focusedNode()))
         press(enter); settle(300); org.junit.Assert.assertTrue(vm.data.value.settings.seeThrough); press(enter); settle(300)
     })
-}
-
-/** Robolectric takes a copy of the screen by drawing it at once, in the middle of Compose's own work. Here it is never taken: only how often it is asked for counts. */
-@org.robolectric.annotation.Implements(android.view.PixelCopy::class)
-class NoPixelCopy {
-    companion object {
-        @JvmStatic @org.robolectric.annotation.Implementation
-        fun request(source: android.view.Window, dest: android.graphics.Bitmap, listener: android.view.PixelCopy.OnPixelCopyFinishedListener, handler: android.os.Handler) = Unit
-    }
 }
 
 /** The tests above, dealt out to four classes, so the build can run them side by side. Every test is in exactly one of them: a new one goes in by itself. */
