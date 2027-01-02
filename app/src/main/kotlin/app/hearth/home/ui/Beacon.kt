@@ -243,7 +243,6 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val end = item.offset + item.size + (if (at < tabs.lastIndex) fadePx else 0f) - info.viewportEndOffset
         // a name that is too long for the bar: its beginning is in view, and only its end fades
         val by = if (start < 0) start else if (end > 0) minOf(end, start) else 0f
-        TabsTrace.add("effect at $at room $room start $start end $end by $by")
         if (by != 0f) { if (anim) state.animateScrollBy(by) else state.scrollBy(by) }
     }
     val fadeStart by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(if (anim) 160 else 0), label = "tabsStart")
@@ -254,7 +253,8 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
     // with the D-pad on the bar, the item with the focus stays clear of the fade as well
     val clear = remember(fadePx) {
         object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = TabsTrace.add("into view $offset $size in $containerSize").let {                 if (offset < fadePx) offset - fadePx else if (offset + size > containerSize - fadePx) minOf(offset + size - (containerSize - fadePx), offset - fadePx) else 0f }
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                if (offset < fadePx) offset - fadePx else if (offset + size > containerSize - fadePx) minOf(offset + size - (containerSize - fadePx), offset - fadePx) else 0f
         }
     }
     // L1 and R1 stand beside the bar where every platform has room between them, whichever is open. That never changes while the page is used: it goes by the
@@ -295,7 +295,6 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         val keys = l.width + r.width + gap * 2
         val beside = showKeys && (always || !c.hasBoundedWidth || c.maxWidth - clock.grows() >= need + keys)
         val b = bar.measure(if (beside && c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - keys).coerceAtLeast(0)) else loose)
-        TabsTrace.add("measure ${c.maxWidth} grows ${clock.grows()} need $need keys $keys beside $beside bar ${b.width}")
         val high = if (beside) maxOf(l.height, b.height, r.height) else b.height
         layout(if (beside) b.width + keys else b.width, high) {
             fun mid(h: Int) = Alignment.CenterVertically.align(h, high)
@@ -303,8 +302,6 @@ fun PlatformTabs(vm: AppViewModel, systems: List<SystemCfg>, activeId: String) {
         }
     }
 }
-
-val TabsTrace = ArrayList<String>()
 
 /** What the bar needs so that each of [tabs] can stand in it whole and clear of its faded ends, in pixels. */
 @Composable

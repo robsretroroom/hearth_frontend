@@ -3624,10 +3624,10 @@ abstract class FirelightShotsTest {
             org.junit.Assert.assertTrue("high enough for a finger: ${s.height / den}", s.height / den >= 29f)
             for (c in listOf(Offset(s.left + 12 * den, s.center.y), at(time).boundsInRoot.center, at(battery).boundsInRoot.center)) {
                 val there = "$c: window ${vm.dialog}, sign ${sign()?.boundsInRoot} at first $s, there: " + rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("here") { n -> n.boundsInRoot.contains(c) }, useUnmergedTree = true).fetchSemanticsNodes().map { n -> "" + n.boundsInRoot + n.config.toList().map { it.key.name } }
-                rule.onRoot().performTouchInput { click(c) }; val trace = ArrayList<String>(); trace.add(app.hearth.home.ui.TabsTrace.takeLast(6).toString()); app.hearth.home.ui.TabsTrace.clear()
+                rule.onRoot().performTouchInput { click(c) }; val trace = ArrayList<String>()
                 fun step(what: String) = repeat(12) { settle(40); val n = what + " " + rule.onAllNodes(androidx.compose.ui.test.isFocused(), useUnmergedTree = true).fetchSemanticsNodes().map { n -> "" + texts(n) + n.boundsInRoot } + " tabs ${vm.tabsPlace} open ${vm.dialog != null}"; if (trace.lastOrNull() != n) trace.add(n) }
                 step("tapped"); org.junit.Assert.assertEquals(there, Dlg.Work, vm.dialog); rule.runOnUiThread { vm.back() }; step("closed"); org.junit.Assert.assertNotNull(vm.busy)
-                org.junit.Assert.assertEquals("closing the window moves nothing: $trace ${app.hearth.home.ui.TabsTrace}", before, header())
+                org.junit.Assert.assertEquals("closing the window moves nothing: $trace", before, header())
             }
         }
     })
